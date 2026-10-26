@@ -87,7 +87,11 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
 ### 3.2. Modul Project
 - **Tujuan:** Mengelompokkan aplikasi-aplikasi yang berada di bawah satu inisiatif bisnis atau produk strategis.
 - **Atribut:** `id` (UUID), `function_id`, `name`, `code` (Unique), `description`, `status` (`ACTIVE`, `ON_HOLD`, `ARCHIVED`).
-- **Penugasan User:** Melalui tabel pivot `user_projects`. Manajer atau pimpinan proyek yang ditugaskan pada Project secara otomatis mewarisi hak akses tinjauan ke seluruh Application di bawah Project tersebut.
+- **Penugasan & Scoping Akses (4-Tier Hierarchy):**
+  - **VP (`ROLE_VP`):** Memiliki akses lintas divisi (*cross-function*), otomatis membuka seluruh Project dan Application di perusahaan.
+  - **Manager (`ROLE_MANAGER`):** Otomatis membuka (*unlock*) seluruh Project dan Application yang berada di bawah Divisi/Function miliknya (`project.function_id == user.function_id`).
+  - **Team Leader (`ROLE_TEAM_LEADER` / `ROLE_ASST_MANAGER`):** Ditugaskan ke Project spesifik via tabel pivot `user_projects`, otomatis membuka Project tersebut dan **seluruh Application** di dalamnya.
+  - **PIC / Developer (`ROLE_PIC`):** Ditugaskan secara granular ke aplikasi tertentu via tabel pivot `user_applications`.
 - **Relasi:** 1 Project membawahi banyak Application (1:N).
 
 ### 3.3. Modul Application

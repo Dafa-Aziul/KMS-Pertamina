@@ -43,6 +43,7 @@ Detailed architectural directives, security guards, and coding guidelines are mo
 
 ## 3. Specialized Runbooks / Skills Index (`.agents/skills/`)
 Multi-step procedures and runbooks are loaded on demand via Antigravity Skills:
+- **Authentication & Dynamic RBAC Engine**: [.agents/skills/kms-auth-and-rbac/SKILL.md](.agents/skills/kms-auth-and-rbac/SKILL.md)
 - **Approval Engine & Cryptographic Integrity**: [.agents/skills/kms-approval-flow/SKILL.md](.agents/skills/kms-approval-flow/SKILL.md)
 - **Version Deep-Cloning (`addVersion`)**: [.agents/skills/kms-version-cloning/SKILL.md](.agents/skills/kms-version-cloning/SKILL.md)
 - **Virtual Mindmap Aggregation**: [.agents/skills/kms-virtual-mindmap/SKILL.md](.agents/skills/kms-virtual-mindmap/SKILL.md)
