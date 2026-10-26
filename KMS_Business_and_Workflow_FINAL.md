@@ -1,0 +1,429 @@
+# Knowledge Management System (KMS)
+# Business Requirement & Workflow Specification — FINAL (`KMS_Business_and_Workflow_FINAL.md`)
+
+**Document Identifier:** Enterprise KMS — Master Business & Workflow Specification  
+**Version:** 2.0.0-PROD (FINAL)  
+**Status:** Approved & Locked for Implementation  
+**Audience:** System Architects, Lead Developers, Junior Developers, QA Engineers, & Autonomous AI Agents  
+**Language Specification:** Bilingual (Indonesian for Business/Domain Context; English for Technical Terms & Workflow States)  
+
+---
+
+## Lembar Pengesahan & Kontrol Dokumen
+
+| Properti | Detail Spesifikasi |
+|---|---|
+| **Nama Sistem** | Enterprise Knowledge Management System (KMS) Backend & System Documentation |
+| **Versi Dokumen** | 2.0.0-PROD (FINAL CONSOLIDATED) |
+| **Basis Arsitektur** | Function $\rightarrow$ Project $\rightarrow$ Application $\rightarrow$ Application Version (Immutable Snapshot) $\rightarrow$ 10 Documentation Sections |
+| **Engine Basis Data** | MySQL 8.0+ / MariaDB (UUIDv4 Primary Keys) |
+| **Model Hak Akses** | PBAC (Permission-Based Access Control) + Resource-Level Scoping (`user_projects`, `user_applications`) |
+| **Prinsip Integritas** | Strict Immutability of Published Versions, Cryptographic Audit Trail (SHA-256 + HMAC-SHA256) |
+
+---
+
+## 1. Overview Sistem & Konteks Bisnis
+
+### 1.1. Latar Belakang Masalah
+Dalam ekosistem enterprise modern, dokumentasi sistem informasi sering kali menghadapi berbagai tantangan krusial:
+1. **Dokumentasi Tercecer & Usang (*Outdated*):** Informasi arsitektur, API, konfigurasi server, dan kredensial akses tersebar di berbagai platform (Confluence, Google Docs, Notion, Word lokal) tanpa kontrol versi yang jelas.
+2. **Ketiadaan Validasi Bertingkat (*Approval Governance*):** Dokumen teknis diperbarui tanpa otorisasi penanggung jawab teknis (PIC), manajer proyek, atau pimpinan divisi (VP), mengakibatkan informasi yang beredar tidak dapat dipertanggungjawabkan keabsahannya.
+3. **Risiko Modifikasi Siluman (*Tampering & Repudiation*):** Tidak adanya jejak audit kriptografis memungkinkan data dokumentasi diubah secara sepihak saat terjadi kegagalan audit atau insiden operasional.
+4. **Kesulitan Onboarding & Transfer Pengetahuan:** Pengembang baru atau pihak manajemen kesulitan memahami keterhubungan fungsional, modul, peran pengguna, dan tumpukan teknologi dari suatu aplikasi tanpa membaca ratusan halaman dokumen statis.
+
+### 1.2. Solusi & Visi Enterprise KMS
+KMS dirancang sebagai **Single Source of Truth** dokumentasi aplikasi perusahaan dengan arsitektur snapshot berbasis versi:
+- **Hierarki Organisasi yang Bersih:** Mengorganisir aset digital berdasarkan Divisi (*Function*), Gugus Aplikasi (*Project*), dan Entitas Sistem (*Application*).
+- **Snapshot Immutability:** Dokumentasi yang telah terbit (*PUBLISHED*) dikunci secara permanen (*read-only*). Segala pembaruan harus melalui siklus pembuatan versi baru (*Add Version* melalui deep-cloning otomatis) dan verifikasi ulang.
+- **Multi-Tier Approval Workflow:** Validasi berjenjang mulai dari Lead Developer (PIC) hingga Vice President (VP), dengan target tingkat persetujuan dinamis sesuai kritikalitas sistem.
+- **Cryptographic Audit Trail:** Setiap persetujuan mengkalkulasi sidik jari digital (SHA-256 *content hash*) dari seluruh isi dokumen dan menandatanganinya dengan HMAC-SHA256 berstempel waktu serta metadata penandatangan (IP Address & User-Agent).
+- **Virtual Mindmap Dinamis:** Visualisasi hubungan 4 cabang sistem (Users, Features, Tech Stack, Documents) yang digenerasi secara dinamis (*on-the-fly*) tanpa redundansi penyimpanan data.
+
+---
+
+## 2. Hierarki Organisasi & Struktur Dokumentasi
+
+```
+FUNCTION (Divisi: IT Digital, Finance, HC, Procurement, dll.)
+   │
+   ▼ (1:N)
+PROJECT (Container Inisiatif Bisnis; Dikelola Asst. Manager, Manager, VP)
+   │
+   ▼ (1:N)
+APPLICATION (Entitas Teknis; Dikelola PIC Lead Developer & Tim)
+   │
+   ▼ (1:N)
+APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
+   │
+   ▼ (1:10 Relasi Eksklusif per version_id)
+10 DOCUMENTATION SECTIONS:
+   ├── 1. About (Deskripsi, Tujuan, Ruang Lingkup)
+   ├── 2. Information (Tipe Aplikasi, Repositori, Host, Server, DB, Port, dll.)
+   ├── 3. Links (Figma, Postman, CI/CD, Swagger, Production URL)
+   ├── 4. Roles (Aktor Sistem & Hak Akses Fungsional)
+   ├── 5. Features (Katalog Fitur, Alur Proses/Flow, & Mockup Layar)
+   ├── 6. Architecture Layers (Lapisan Arsitektur: Presentation, Logic, Data, dll.)
+   ├── 7. Technology Stack (Framework, Bahasa, DB, Library, Cloud Provider)
+   ├── 8. Development History (Changelog, Patch Notes, Migrasi)
+   ├── 9. Team Developers (Personel Pengembang & Peran Teknis)
+   └── 10. Documents (File Fisik: BRD, FSD, PBI, Diagram dengan Checksum SHA-256)
+```
+
+### 2.1. Aturan Kepemilikan Dokumentasi
+- **Application** adalah entitas induk statis (memiliki identitas global seperti `name`, `app_code`, `project_id`, dan `approval_tier_target`).
+- **10 Dokumen Teknis HANYA terikat pada `version_id`**, BUKAN langsung pada `application_id`.
+- Setiap kali versi baru dibuat, seluruh 10 seksi dokumen diduplikasi secara mendalam (*deep-cloned*), memastikan versi lama yang sudah terbit tidak pernah berubah.
+
+---
+
+## 3. Spesifikasi Modul Bisnis Inti
+
+### 3.1. Modul Function (Divisi / Departemen)
+- **Tujuan:** Merepresentasikan unit organisasi tingkat tertinggi dalam perusahaan.
+- **Atribut:** `id` (UUID), `name` (e.g., "IT Digital Development"), `code` (e.g., "IT-DEV", Unique), `description`.
+- **Relasi:** 1 Function membawahi banyak Project (1:N). 1 Function memiliki banyak User (1:N).
+- **Aturan Bisnis:** Penghapusan Function dicegah jika masih terdapat Project aktif di dalamnya (*Restricted Foreign Key*).
+
+### 3.2. Modul Project
+- **Tujuan:** Mengelompokkan aplikasi-aplikasi yang berada di bawah satu inisiatif bisnis atau produk strategis.
+- **Atribut:** `id` (UUID), `function_id`, `name`, `code` (Unique), `description`, `status` (`ACTIVE`, `ON_HOLD`, `ARCHIVED`).
+- **Penugasan User:** Melalui tabel pivot `user_projects`. Manajer atau pimpinan proyek yang ditugaskan pada Project secara otomatis mewarisi hak akses tinjauan ke seluruh Application di bawah Project tersebut.
+- **Relasi:** 1 Project membawahi banyak Application (1:N).
+
+### 3.3. Modul Application
+- **Tujuan:** Entitas perangkat lunak atau sistem teknologi spesifik yang dibangun dan dipelihara.
+- **Atribut:**
+  - `id` (UUID)
+  - `project_id` (FK ke `projects`)
+  - `name` (Nama resmi aplikasi)
+  - `app_code` (Kode identifikasi unik enterprise, e.g., "APP-KMS-001")
+  - `description`
+  - `application_type` (`WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM`)
+  - `development_status` (`DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED`)
+  - `approval_tier_target` (`PIC`, `TEAM_LEADER`, `MANAGER`, `VP` — batas jenjang persetujuan sebelum otomatis terbit)
+- **Penugasan User:** Melalui tabel pivot `user_applications` (PIC / Lead Developer ditugaskan secara eksplisit).
+
+### 3.4. Modul Application Version
+- **Tujuan:** Wadah snapshot siklus hidup dokumentasi sistem.
+- **Atribut:**
+  - `id` (UUID)
+  - `application_id` (FK)
+  - `version_number` (String, format semver: `v1.0.0`, `v1.1.0`, `v2.0.0`)
+  - `release_notes` (Catatan rilis versi)
+  - `status` (`DRAFT`, `IN_REVIEW`, `PUBLISHED`, `REJECTED`)
+  - `is_active` (Boolean — hanya 1 versi per aplikasi yang bernilai `true` sebagai versi terbit aktif)
+  - `published_at` (Timestamp penerbitan)
+  - `created_by` (User pencipta)
+- **Aturan Unik:** Kombinasi (`application_id`, `version_number`) harus unik.
+- **Integritas Penunjuk Aktif:** Hanya versi berstatus `PUBLISHED` yang diizinkan memiliki `is_active = true`.
+
+### 3.5. Modul 10 Seksi Dokumentasi Teknis
+Seluruh 10 seksi berikut terikat langsung ke `version_id`:
+
+#### 1. Application About (`application_about`)
+- Snapshot deskripsi mendalam sistem pada versi tertentu.
+- Kolom: `id`, `version_id`, `summary`, `business_value`, `scope_included`, `scope_excluded`.
+
+#### 2. Application Information (`application_information`)
+- Spesifikasi operasional dan infrastruktur hosting sistem.
+- Kolom: `id`, `version_id`, `repo_url`, `host_type` (On-Premise, AWS, GCP, Azure), `server_ip`, `database_type`, `database_host`, `database_name`, `app_port`, `environment` (`DEV`, `STAGING`, `PROD`).
+
+#### 3. Application Links (`application_links`)
+- Katalog tautan pendukung pengembangan dan akses.
+- Kolom: `id`, `version_id`, `title`, `url`, `link_type` (`FIGMA`, `SWAGGER`, `POSTMAN`, `CI_CD`, `PRODUCTION`, `DOCUMENTATION`).
+
+#### 4. Application Roles (`application_roles`)
+- Peran aktor fungsional sistem beserta deskripsi kewenangannya.
+- Kolom: `id`, `version_id`, `role_name`, `description`. Digunakan sebagai cabang **Users** dalam Virtual Mindmap.
+
+#### 5. Application Features & Modul Fungsional (`application_features`)
+- Struktur hierarki fitur aplikasi (Fitur Induk $\rightarrow$ Sub-fitur).
+- Kolom: `id`, `version_id`, `parent_id` (Self-referential 1:N), `feature_name`, `description`, `complexity` (`LOW`, `MEDIUM`, `HIGH`).
+- Didukung tabel anak:
+  - `role_feature_access` (Matriks akses: Role mana yang dapat mengakses Feature ini).
+  - `feature_flows` (Tahapan langkah/flow proses bisnis fitur).
+  - `feature_screens` (Mockup antarmuka / screen mockups dan URL prototipe).
+- Digunakan sebagai cabang **Features** dalam Virtual Mindmap.
+
+#### 6. Architecture Layers (`application_architecture_layers`)
+- Deskripsi lapisan arsitektur perangkat lunak.
+- Kolom: `id`, `version_id`, `layer_order`, `layer_name` (e.g., Presentation, API Gateway, Application Service, Data Persistence), `description`, `technology_used`.
+
+#### 7. Technology Stack (`application_technology_stack`)
+- Rincian tumpukan teknologi yang digunakan.
+- Kolom: `id`, `version_id`, `tech_category` (`LANGUAGE`, `FRAMEWORK`, `DATABASE`, `CACHE`, `DEVOPS`, `SECURITY`), `tech_name`, `version_string`, `purpose`.
+- Digunakan sebagai cabang **Technology** dalam Virtual Mindmap.
+
+#### 8. Development History (`application_development_history`)
+- Kronologi perubahan teknis, riwayat migrasi, atau insiden operasional.
+- Kolom: `id`, `version_id`, `event_date`, `title`, `description`, `category` (`FEATURE_RELEASE`, `BUGFIX`, `INFRASTRUCTURE_MIGRATION`, `SECURITY_PATCH`).
+
+#### 9. Team Developers (`application_team_developers`)
+- Personel tim rekayasa perangkat lunak yang bertindak pada versi ini.
+- Kolom: `id`, `version_id`, `user_id` (opsional link ke user internal), `full_name`, `role_title` (Tech Lead, Senior BE, Frontend Dev, QA Engineer), `email`.
+
+#### 10. Documents (`application_documents`)
+- Manajemen file fisik dokumen resmi (BRD, FSD, PBI, Arsitektur Network).
+- Kolom: `id`, `version_id`, `document_type` (`BRD`, `FSD`, `SOP`, `USER_MANUAL`, `ARCHITECTURE_DIAGRAM`), `file_name`, `file_path`, `file_size_bytes`, `mime_type`, `file_hash` (Checksum SHA-256 wajib).
+- Digunakan sebagai cabang **Documents** dalam Virtual Mindmap.
+
+---
+
+## 4. Alur Kerja Bisnis (End-to-End Workflows)
+
+### 4.1. Workflow 1: Pengorganisasian Hierarki Enterprise
+Mengatur inisiasi struktur organisasi sebelum aplikasi didokumentasikan.
+
+```mermaid
+flowchart TD
+    SA[Super Admin] -->|1. Create Function| FN[functions Table: Divisi IT Digital]
+    SA -->|2. Create Project| PR[projects Table: Core Banking Modernization]
+    PR -->|3. Assign Leadership| UP[user_projects: Asst. Manager / Manager]
+    MGR[Project Manager / Super Admin] -->|4. Create Application| APP[applications Table: KMS Backend]
+    APP -->|5. Set Approval Target| TGT[approval_tier_target: MANAGER]
+    APP -->|6. Assign Technical PIC| UA[user_applications: Lead Developer PIC]
+    UA -->|7. Generate Initial Version| V1[application_versions: v1.0.0 DRAFT]
+```
+
+1. **Super Admin** mendefinisikan Function (`IT Digital`) dan Project (`KMS System`).
+2. **Super Admin / Dept Head** menugaskan manajer ke Project melalui tabel `user_projects`.
+3. **Manager / Super Admin** mendaftarkan Application baru di bawah Project dan menentukan `approval_tier_target` (misal: `MANAGER`).
+4. **Manager** menugaskan PIC Lead Developer ke Application melalui `user_applications`.
+5. Sistem secara otomatis membuat entri versi perdana `v1.0.0` berstatus `DRAFT`.
+
+---
+
+### 4.2. Workflow 2: Siklus Hidup Versi (Versioning Lifecycle: Normal Edit vs Add Version)
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT : Create Application / Add Version (Deep-Clone)
+    
+    state DRAFT {
+        [*] --> Editable : Boleh Ubah 10 Seksi Dokumen
+        Editable --> Editable : Normal Edit (Update Draft)
+    }
+
+    DRAFT --> IN_REVIEW : PIC Submit Review
+    
+    state IN_REVIEW {
+        [*] --> LockedForReview : Dokumen Terkunci dari Edit
+        LockedForReview --> PIC_Review : Tier 1 (PIC)
+        PIC_Review --> TEAM_LEADER_Review : Tier 2 (Team Leader)
+        TEAM_LEADER_Review --> MANAGER_Review : Tier 3 (Manager)
+        MANAGER_Review --> VP_Review : Tier 4 (VP)
+    }
+
+    IN_REVIEW --> REJECTED : Ditolak di Salah Satu Tier (Dengan Catatan)
+    REJECTED --> DRAFT : PIC Perbaiki Dokumen & Re-submit
+
+    IN_REVIEW --> PUBLISHED : Disetujui Tier Target (Auto-Publish Transisi)
+    
+    state PUBLISHED {
+        [*] --> ReadOnlyPermanen : STRICT IMMUTABILITY
+        ReadOnlyPermanen --> [*] : Tidak Boleh Diedit Selamanya
+    }
+
+    PUBLISHED --> DRAFT : Add Version (Kloning Seluruh 10 Seksi ke Versi Baru)
+```
+
+#### Aturan Immutability & Penguncian Data:
+- **Versi `DRAFT`**: Terbuka untuk perubahan (*Full Read-Write*) bagi PIC dan kontributor yang ditugaskan.
+- **Versi `IN_REVIEW`**: Terkunci (*Read-Only*) untuk mencegah perubahan konten saat pejabat berwenang sedang melakukan peninjauan.
+- **Versi `REJECTED`**: Kembali ke status `DRAFT` atau ditandai `REJECTED` agar pengembang dapat meninjau catatan penolakan (*notes*) dan melakukan perbaikan.
+- **Versi `PUBLISHED`**: **PERMANEN READ-ONLY**. Sistem menolak segala bentuk operasi `UPDATE`, `PUT`, `PATCH`, atau `DELETE` pada tabel `application_versions` maupun 10 tabel seksi turunannya.
+
+#### Prosedur Pembaruan Aplikasi Melalui `Add Version`:
+Jika aplikasi yang sudah memiliki versi `PUBLISHED` (misal: `v1.0.0`) perlu diperbarui:
+1. PIC memanggil endpoint `POST /api/v1/applications/:appId/versions`.
+2. Request menyertakan `new_version_number` (misal: `v1.1.0` atau `v2.0.0`) dan `release_notes`.
+3. Backend menjalankan transaksi database atomik (`prisma.$transaction`):
+   - Membuat baris baru di `application_versions` dengan status `DRAFT` dan `is_active = false`.
+   - Mengambil seluruh rekaman dari 10 seksi dokumentasi milik versi sumber (`v1.0.0`).
+   - Melakukan kloning mendalam (*deep-cloning*) dengan menyalin seluruh data ke versi baru (`v1.1.0`), termasuk menyalin relasi hierarki fitur (`application_features` dan anak-anaknya).
+   - Menghasilkan ID baru untuk setiap entitas hasil kloning.
+4. PIC kini dapat mengedit draf versi baru tersebut tanpa mengganggu dokumentasi versi `PUBLISHED` yang sedang aktif digunakan organisasi.
+
+---
+
+### 4.3. Workflow 3: Multi-Tier Approval Workflow Engine
+Persetujuan bertingkat menjamin tata kelola dokumentasi formal perusahaan.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor PIC as Tier 1: PIC Lead Dev
+    actor TL as Tier 2: Team Leader
+    actor MGR as Tier 3: Manager
+    actor VP as Tier 4: Vice President
+    participant SVR as KMS Backend Engine
+    participant DB as MySQL Database
+
+    Note over PIC,SVR: Versi Berada dalam Status DRAFT
+    PIC->>SVR: Submit for Review (POST /versions/:id/submit)
+    SVR->>DB: Update status = 'IN_REVIEW'
+    
+    alt Approval Target = PIC
+        PIC->>SVR: Approve (POST /approvals/:id/action)
+        SVR->>DB: Hitung Hash & Sign HMAC -> Catat Log
+        SVR->>DB: Auto-Publish -> is_active=true, status='PUBLISHED'
+    else Approval Target >= TEAM_LEADER
+        PIC->>SVR: Approve Tier 1 (PIC)
+        SVR->>DB: Catat approval_logs (Tier: PIC, Action: APPROVED)
+        
+        TL->>SVR: Approve Tier 2 (TEAM_LEADER)
+        SVR->>DB: Catat approval_logs (Tier: TEAM_LEADER, Action: APPROVED)
+        
+        alt Approval Target == TEAM_LEADER
+            SVR->>DB: Auto-Publish Transisi
+        else Approval Target >= MANAGER
+            MGR->>SVR: Approve Tier 3 (MANAGER)
+            SVR->>DB: Catat approval_logs (Tier: MANAGER, Action: APPROVED)
+            
+            alt Approval Target == MANAGER
+                SVR->>DB: Auto-Publish Transisi
+            else Approval Target == VP
+                VP->>SVR: Approve Tier 4 (VP)
+                SVR->>DB: Catat approval_logs (Tier: VP, Action: APPROVED)
+                SVR->>DB: Auto-Publish Transisi
+            end
+        end
+    end
+    
+    opt Alur Penolakan (Rejection)
+        Note over TL,SVR: Jika salah satu Approver Menolak
+        TL->>SVR: Reject (POST /approvals/:id/action, action: REJECTED, notes: 'Revisi Arsitektur')
+        SVR->>DB: Catat approval_logs (Action: REJECTED)
+        SVR->>DB: Update application_versions status = 'REJECTED'
+        SVR-->>PIC: Notifikasi Ditolak & Tampilkan Catatan Revisi
+    end
+```
+
+#### Aturan Urutan & Validasi Persetujuan:
+1. **Urutan Wajib:** $\text{PIC (Tier 1)} \longrightarrow \text{ASST\_MANAGER (Tier 2)} \longrightarrow \text{MANAGER (Tier 3)} \longrightarrow \text{VP (Tier 4)}$.
+2. **Pemeriksaan Prasyarat:** Pejabat di Tier $N$ hanya dapat melakukan tindakan jika Tier $N-1$ telah berstatus `APPROVED`. Tindakan di luar urutan akan ditolak dengan error `400 BAD_REQUEST: PREVIOUS_TIER_NOT_APPROVED`.
+3. **Penyelesaian Otomatis (*Auto-Publish Transition*):**
+   - Saat tier yang menyetujui cocok dengan nilai `applications.approval_tier_target`, sistem otomatis memicu prosedur publikasi dalam satu transaksi database:
+     1. Menonaktifkan versi yang sebelumnya aktif: `UPDATE application_versions SET is_active = false WHERE application_id = :appId AND is_active = true`.
+     2. Mengaktifkan versi ini: `UPDATE application_versions SET status = 'PUBLISHED', is_active = true, published_at = NOW() WHERE id = :versionId`.
+
+---
+
+### 4.4. Workflow 4: Alur Kriptografi Integritas Data & On-Demand Audit Trail
+Menjamin prinsip *Non-Repudiation* (penyangkalan data) dan mendeteksi perubahan ilegal di tingkat basis data.
+
+```mermaid
+flowchart TD
+    A[Approver Menyetujui Versi] --> B[Ekstrak Seluruh Data Versi & 10 Seksi]
+    B --> C[Urutkan Kunci JSON Secara Deterministik: Canonical JSON]
+    C --> D[Hitung SHA-256 Checksum: content_hash]
+    D --> E[Sign content_hash dengan APP_CRYPTO_SECRET: signature_hash HMAC-SHA256]
+    E --> F[Generate Unique approval_code: APV-YYYYMMDD-UUID]
+    F --> G[Tangkap IP Address & User-Agent Klien]
+    G --> H[Simpan ke version_approval_logs dalam Transaksi DB]
+
+    subgraph On-Demand Verification
+        V1[Auditor / User Klik 'Verifikasi Keaslian'] --> V2[Backend Ambil Data Terkini dari DB]
+        V2 --> V3[Generate Ulang Canonical JSON & SHA-256 Hash Baru]
+        V3 --> V4{Hash Baru == stored content_hash?}
+        V4 -- MATCH --> V5[Status: INTEGRITY_VERIFIED - Data Murni & Sah]
+        V4 -- MISMATCH --> V6[Status: DATA_TAMPERED - Terdeteksi Manipulasi Basis Data!]
+    end
+```
+
+#### Komponen Kriptografi dalam `version_approval_logs`:
+1. `approval_code`: String unik berformat acak terstruktur (e.g., `APV-20261015-8F334B3C`).
+2. `content_hash`: Hash SHA-256 64-karakter heksadesimal yang dihitung dari *Canonical JSON* (seluruh 10 seksi dokumen diurutkan abjad kuncinya).
+3. `signature_hash`: Tanda tangan HMAC-SHA256 yang dibentuk dari `content_hash` menggunakan rahasia server `APP_CRYPTO_SECRET`.
+4. `ip_address` & `user_agent`: Metadata lingkungan jaringan penandatangan untuk audit forensik.
+
+#### Paradigma Verifikasi *On-Demand*:
+- Sistem **TIDAK** menghitung ulang hash kriptografis pada setiap request baca (*GET*) biasa demi menjaga kecepatan respon dan skalabilitas server.
+- Verifikasi integritas dilakukan secara **On-Demand** saat pengguna atau auditor menekan tombol `[ 🛡️ Cek Keaslian Data / Verify Integrity ]` pada UI.
+
+---
+
+### 4.5. Workflow 5: Virtual Mindmap (Derived Dynamic View)
+KMS menyajikan visualisasi grafis relasi sistem tanpa menciptakan tabel fisik `application_mindmaps`.
+
+```mermaid
+graph TD
+    APP[Application Version Node] --> B1[Users Branch: application_roles]
+    APP --> B2[Features Branch: application_features]
+    APP --> B3[Technology Branch: application_technology_stack]
+    APP --> B4[Documents Branch: application_documents]
+
+    B1 --> R1[Role: Administrator]
+    B1 --> R2[Role: Field Officer]
+
+    B2 --> F1[Feature: Single Sign-On]
+    B2 --> F2[Feature: Payment Gateway]
+    F2 --> SF1[Sub-feature: QRIS Processing]
+
+    B3 --> T1[Category: Language / TypeScript]
+    B3 --> T2[Category: Database / MySQL 8.0]
+    B3 --> T3[Category: Framework / Express.js]
+
+    B4 --> D1[Doc: System Architecture Diagram.pdf]
+    B4 --> D2[Doc: Business Requirement Doc.docx]
+```
+
+- Endpoint `GET /api/v1/applications/:appId/versions/:versionId/mindmap` memicu query paralel ke 4 tabel:
+  1. `application_roles` $\rightarrow$ Cabang Aktor Sistem (*Users*).
+  2. `application_features` (beserta self-relation hierarki `parent_id`) $\rightarrow$ Cabang Fitur & Sub-fitur.
+  3. `application_technology_stack` (dikelompokkan berdasarkan `tech_category`) $\rightarrow$ Cabang Teknologi.
+  4. `application_documents` (berisi nama dokumen, ukuran file, dan checksum) $\rightarrow$ Cabang Berkas Resmi.
+- Respon disatukan ke dalam struktur pohon JSON standar siap render oleh komponen diagram frontend (D3.js / React Flow / GoJS).
+
+---
+
+### 4.6. Workflow 6: Search & Discovery (Global Omnibox & Multi-Criteria Filtering)
+Untuk memudahkan penemuan aset digital perusahaan yang terus bertambah, KMS menyediakan dua mode pencarian:
+
+```mermaid
+flowchart LR
+    User[Pengguna / Auditor / Developer] --> Mode{Pilih Mode Pencarian}
+    Mode -->|Header Omnibox| GSearch[Global Search: GET /search?q=...]
+    Mode -->|Halaman Katalog| CSearch[Per-Module Search & Filters]
+
+    GSearch --> PSearch[Pencarian Paralel 4 Entitas Database]
+    PSearch --> R1[Kategori Aplikasi]
+    PSearch --> R2[Kategori Proyek]
+    PSearch --> R3[Kategori Fitur Sistem]
+    PSearch --> R4[Kategori Berkas Dokumen]
+
+    CSearch --> MFilter[Filter Multi-Kriteria: Divisi + Status + Tipe]
+    MFilter --> MPag[Pagination: page=1&limit=10&sortBy=created_at]
+    MPag --> MResult[Tabel Data + Metadata Halaman]
+```
+
+1. **Global Omnibox Search (`GET /api/v1/search?q=keyword`):**
+   - Menjalankan pencarian teks bebas secara instan melintasi 4 domain data: Aplikasi (`applications`), Proyek (`projects`), Fitur (`application_features`), dan Dokumen Resmi (`application_documents`).
+   - Menyajikan hasil terkelompok (*grouped categories*) maksimal 5 item per kategori beserta tautan navigasi langsung (*deep-link*) ke aplikasi terkait.
+2. **Katalog Terfilter & Terpaginasi (*Per-Module Catalog*):**
+   - Mendukung pencarian spesifik di tabel data dengan pagination terstandar (`page`, `limit` batas aman maks 100).
+   - Mendukung kombinasi pencarian kata kunci dengan multi-filter (contoh: cari aplikasi bernama "KMS" yang bertipe `WEB_APPLICATION` dan berstatus `PRODUCTION` pada Divisi `IT-DEV`).
+
+---
+
+## 5. Matriks Matang: Status, Hak Akses, & Penguncian Data
+
+| Status Versi | Hak PIC / Kontributor | Hak Approver (TL, Mgr, VP) | Hak Viewer Publik | Modifikasi Konten (10 Seksi) | Aksi Sistem yang Diizinkan |
+|---|---|---|---|---|---|
+| `DRAFT` | Read & Write | Read Only | Dilarang Akses | **DIIZINKAN (Normal Edit)** | Submit for Review, Delete Draft |
+| `IN_REVIEW` | Read Only | Read & Action (Approve / Reject) | Dilarang Akses | **DILOCK (Terkunci)** | Approve, Reject |
+| `PUBLISHED` | Read Only | Read Only | **Read Only (Published View)** | **DILARANG PERMANEN** | Add Version (Clone to New Draft) |
+| `REJECTED` | Read & Update (Perbaikan) | Read Only | Dilarang Akses | **DIIZINKAN (Setelah Re-open)** | Resubmit for Review, Delete Draft |
+
+---
+
+## 6. Kriteria Penerimaan Bisnis (Acceptance Criteria)
+
+1. **AC-01 (Strict Lock):** Upaya `PUT / PATCH / DELETE` pada dokumen teknis milik versi berstatus `PUBLISHED` harus mengembalikan HTTP `403 FORBIDDEN: PUBLISHED_VERSION_IMMUTABLE`.
+2. **AC-02 (Atomic Add Version):** Pemanggilan `POST /versions` berhasil menyalin 10 seksi dokumen secara utuh ke draf versi baru dalam transaksi database atomik tunggal; kegagalan pada salah satu seksi membatalkan seluruh operasi (*rollback*).
+3. **AC-03 (Enforced Approval Order):** Approver Tier 3 (Manager) tidak dapat memberikan persetujuan sebelum Tier 1 (PIC) dan Tier 2 (Asst. Manager) berstatus `APPROVED`.
+4. **AC-04 (Auto-Publish Switch):** Persetujuan pada tier yang menyamai `approval_tier_target` langsung mengubah versi terkait menjadi `PUBLISHED` dan `is_active = true`, serta menonaktifkan versi aktif sebelumnya.
+5. **AC-05 (Cryptographic Proof):** Setiap persetujuan tersimpan dengan `approval_code`, `content_hash` SHA-256 valid, dan `signature_hash` HMAC yang dapat diverifikasi ulang keasliannya kapan saja melalui fitur verifikasi on-demand.
+6. **AC-06 (No Mindmap Table):** Basis data tidak memiliki tabel fisik `application_mindmaps`; mindmap dihasilkan secara murni dari agregasi dinamis 4 cabang data.
+7. **AC-07 (Standardized Pagination & Search):** Seluruh endpoint listing data wajib mendukung query pagination (`page`, `limit` batas aman maks 100, `sortBy`, `sortOrder`), menyertakan amplop `meta` (`total_items`, `total_pages`, `has_next`, `has_prev`), dan endpoint `GET /api/v1/search` merespons hasil lintas entitas secara instan.
+

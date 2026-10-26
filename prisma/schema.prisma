@@ -1,0 +1,436 @@
+// Knowledge Management System (KMS) — Prisma Schema Specification v2.0
+// Configured for MySQL 8.0+ (Compatible with XAMPP, Laragon, & MySQL Server)
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. ORGANISASI & KONTAINER INTI
+// ==========================================
+
+model functions {
+  id          String     @id @default(uuid()) @db.VarChar(36)
+  name        String     @unique @db.VarChar(100)
+  description String?    @db.Text
+  created_at  DateTime   @default(now())
+  updated_at  DateTime   @default(now()) @updated_at
+
+  projects    projects[]
+  users       users[]
+
+  @@map("functions")
+}
+
+model projects {
+  id              String             @id @default(uuid()) @db.VarChar(36)
+  project_name    String             @db.VarChar(150)
+  function_id     String             @db.VarChar(36)
+  team_leader_id  String?            @db.VarChar(36)
+  manager_id      String?            @db.VarChar(36)
+  vp_id           String?            @db.VarChar(36)
+  description     String?            @db.Text
+  image_url       String?            @db.VarChar(255)
+  created_at      DateTime           @default(now())
+  updated_at      DateTime           @default(now()) @updated_at
+
+  function        functions          @relation(fields: [function_id], references: [id], onDelete: Restrict)
+  team_leader     users?             @relation("ProjectTeamLeader", fields: [team_leader_id], references: [id], onDelete: SetNull)
+  manager         users?             @relation("ProjectManager", fields: [manager_id], references: [id], onDelete: SetNull)
+  vp              users?             @relation("ProjectVp", fields: [vp_id], references: [id], onDelete: SetNull)
+
+  applications    applications[]
+  members         user_projects[]
+
+  @@index([function_id], map: "idx_projects_function")
+  @@map("projects")
+}
+
+// ==========================================
+// 2. DYNAMIC RBAC, USER, & ASSIGNMENTS
+// ==========================================
+
+model roles {
+  id               String             @id @default(uuid()) @db.VarChar(36)
+  role_name        String             @db.VarChar(100)
+  role_code        String             @unique @db.VarChar(50)
+  description      String?            @db.Text
+  is_system        Boolean            @default(false)
+  created_at       DateTime           @default(now())
+  updated_at       DateTime           @default(now()) @updated_at
+
+  users            users[]
+  role_permissions role_permissions[]
+
+  @@map("roles")
+}
+
+model permissions {
+  id               String             @id @default(uuid()) @db.VarChar(36)
+  permission_code  String             @unique @db.VarChar(100)
+  permission_name  String             @db.VarChar(150)
+  module           String             @db.VarChar(50)
+  type             String             @db.VarChar(30)
+  description      String?            @db.Text
+
+  role_permissions role_permissions[]
+
+  @@map("permissions")
+}
+
+model role_permissions {
+  id            String      @id @default(uuid()) @db.VarChar(36)
+  role_id       String      @db.VarChar(36)
+  permission_id String      @db.VarChar(36)
+
+  role          roles       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission    permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@unique([role_id, permission_id], map: "uq_role_permission")
+  @@map("role_permissions")
+}
+
+model users {
+  id          String   @id @default(uuid()) @db.VarChar(36)
+  function_id String   @db.VarChar(36)
+  role_id     String   @db.VarChar(36)
+  name        String   @db.VarChar(150)
+  email       String   @unique @db.VarChar(150)
+  password    String   @db.VarChar(255)
+  job_title   String?  @db.VarChar(100)
+  status      String   @default("ACTIVE") @db.VarChar(20)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @default(now()) @updated_at
+
+  function    functions @relation(fields: [function_id], references: [id], onDelete: Restrict)
+  role        roles     @relation(fields: [role_id], references: [id], onDelete: Restrict)
+
+  managed_lead_projects projects[]          @relation("ProjectTeamLeader")
+  managed_mgr_projects  projects[]          @relation("ProjectManager")
+  managed_vp_projects   projects[]          @relation("ProjectVp")
+  pic_applications      applications[]      @relation("AppPic")
+
+  created_versions      application_versions[] @relation("VersionCreator")
+  assigned_projects     user_projects[]
+  assigned_applications user_applications[]
+  approval_actions      version_approval_logs[]
+
+  @@map("users")
+}
+
+model user_projects {
+  id          String   @id @default(uuid()) @db.VarChar(36)
+  user_id     String   @db.VarChar(36)
+  project_id  String   @db.VarChar(36)
+  assigned_at DateTime @default(now())
+
+  user        users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  project     projects @relation(fields: [project_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, project_id], map: "uq_user_project")
+  @@index([user_id], map: "idx_user_projects_user")
+  @@map("user_projects")
+}
+
+model user_applications {
+  id             String       @id @default(uuid()) @db.VarChar(36)
+  user_id        String       @db.VarChar(36)
+  application_id String       @db.VarChar(36)
+  assigned_at    DateTime     @default(now())
+
+  user           users        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  application    applications @relation(fields: [application_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, application_id], map: "uq_user_application")
+  @@index([user_id], map: "idx_user_apps_user")
+  @@map("user_applications")
+}
+
+// ==========================================
+// 3. APLIKASI & STATE MACHINE VERSIONING
+// ==========================================
+
+model applications {
+  id                   String                 @id @default(uuid()) @db.VarChar(36)
+  project_id           String                 @db.VarChar(36)
+  application_name     String                 @db.VarChar(150)
+  application_type     String                 @db.VarChar(50)
+  pic_id               String?                @db.VarChar(36)
+  approval_tier_target String                 @default("TEAM_LEADER") @db.VarChar(30)
+  description          String?                @db.Text
+  development_status   String                 @default("DEVELOPMENT") @db.VarChar(30)
+  image_url            String?                @db.VarChar(255)
+  created_at           DateTime               @default(now())
+  updated_at           DateTime               @default(now()) @updated_at
+
+  project              projects               @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  pic                  users?                 @relation("AppPic", fields: [pic_id], references: [id], onDelete: SetNull)
+
+  versions             application_versions[]
+  members              user_applications[]
+
+  @@index([project_id], map: "idx_applications_project")
+  @@map("applications")
+}
+
+model application_versions {
+  id             String         @id @default(uuid()) @db.VarChar(36)
+  application_id String         @db.VarChar(36)
+  version_number String         @db.VarChar(30)
+  status         String         @default("DRAFT") @db.VarChar(30)
+  is_active      Boolean        @default(false)
+  change_note    String?        @db.Text
+  created_by     String         @db.VarChar(36)
+  created_at     DateTime       @default(now())
+  updated_at     DateTime       @default(now()) @updated_at
+
+  application    applications   @relation(fields: [application_id], references: [id], onDelete: Cascade)
+  author         users          @relation("VersionCreator", fields: [created_by], references: [id], onDelete: Restrict)
+
+  approval_logs  version_approval_logs[]
+  about          application_about?
+  information    application_information?
+  links          application_links[]
+  roles          application_roles[]
+  features       application_features[]
+  layers         application_architecture_layers[]
+  tech_stacks    application_technology_stack[]
+  history        application_development_history[]
+  team           application_team_developers[]
+  documents      application_documents[]
+
+  @@unique([application_id, version_number], map: "uq_app_version")
+  @@index([application_id], map: "idx_app_versions_app")
+  @@map("application_versions")
+}
+
+// ==========================================
+// 4. MULTI-TIER APPROVAL & KRIPTOGRAFI AUDIT
+// ==========================================
+
+model version_approval_logs {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  tier_level             String               @db.VarChar(30)
+  approver_id            String               @db.VarChar(36)
+  action                 String               @db.VarChar(30)
+  approval_code          String               @unique @db.VarChar(50)
+  content_hash           String               @db.VarChar(64)
+  signature_hash         String               @db.VarChar(128)
+  ip_address             String               @db.VarChar(45)
+  user_agent             String               @db.Text
+  comments               String?              @db.Text
+  action_at              DateTime             @default(now())
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+  approver               users                @relation(fields: [approver_id], references: [id], onDelete: Restrict)
+
+  @@index([approval_code], map: "idx_approval_code")
+  @@map("version_approval_logs")
+}
+
+// ==========================================
+// 5. DOKUMENTASI DETAIL (VERSION-SCOPED)
+// ==========================================
+
+model application_about {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @unique @db.VarChar(36)
+  overview               String               @db.Text
+  objective              String               @db.Text
+  target_user            String               @db.Text
+  created_at             DateTime             @default(now())
+  updated_at             DateTime             @default(now()) @updated_at
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@map("application_about")
+}
+
+model application_information {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @unique @db.VarChar(36)
+  status                 String?              @db.VarChar(50)
+  first_developed        DateTime?            @db.Date
+  last_updated           DateTime?            @db.Date
+  total_users            String?              @db.VarChar(50)
+  developer              String?              @db.VarChar(150)
+  created_at             DateTime             @default(now())
+  updated_at             DateTime             @default(now()) @updated_at
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@map("application_information")
+}
+
+model application_links {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  link_type              String               @db.VarChar(50)
+  label                  String               @db.VarChar(100)
+  url                    String               @db.VarChar(255)
+  created_at             DateTime             @default(now())
+  updated_at             DateTime             @default(now()) @updated_at
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_links_version")
+  @@map("application_links")
+}
+
+model application_roles {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  role_name              String               @db.VarChar(100)
+  access_level           String?              @db.VarChar(100)
+  description            String?              @db.Text
+  created_at             DateTime             @default(now())
+  updated_at             DateTime             @default(now()) @updated_at
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+  feature_accesses       role_feature_access[]
+
+  @@index([application_version_id], map: "idx_roles_version")
+  @@map("application_roles")
+}
+
+model application_features {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  feature_name           String               @db.VarChar(150)
+  description            String               @db.Text
+  build_date             DateTime?            @db.Date
+  last_updated           DateTime?            @db.Date
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+  role_accesses          role_feature_access[]
+  flows                  feature_flows[]
+  screens                feature_screens[]
+
+  @@index([application_version_id], map: "idx_features_version")
+  @@map("application_features")
+}
+
+model role_feature_access {
+  id         String               @id @default(uuid()) @db.VarChar(36)
+  role_id    String               @db.VarChar(36)
+  feature_id String               @db.VarChar(36)
+  created_at DateTime             @default(now())
+
+  role       application_roles    @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  feature    application_features @relation(fields: [feature_id], references: [id], onDelete: Cascade)
+
+  @@unique([role_id, feature_id], map: "uq_role_feature")
+  @@map("role_feature_access")
+}
+
+model feature_flows {
+  id          String               @id @default(uuid()) @db.VarChar(36)
+  feature_id  String               @db.VarChar(36)
+  flow_name   String               @db.VarChar(150)
+  flow_type   String               @db.VarChar(50)
+  source_url  String?              @db.VarChar(255)
+  preview_url String               @db.VarChar(255)
+  description String?              @db.Text
+  created_at  DateTime             @default(now())
+  updated_at  DateTime             @default(now()) @updated_at
+
+  feature     application_features @relation(fields: [feature_id], references: [id], onDelete: Cascade)
+
+  @@index([feature_id], map: "idx_flows_feature")
+  @@map("feature_flows")
+}
+
+model feature_screens {
+  id          String               @id @default(uuid()) @db.VarChar(36)
+  feature_id  String               @db.VarChar(36)
+  screen_name String               @db.VarChar(150)
+  description String?              @db.Text
+  image_url   String               @db.VarChar(255)
+  created_at  DateTime             @default(now())
+  updated_at  DateTime             @default(now()) @updated_at
+
+  feature     application_features @relation(fields: [feature_id], references: [id], onDelete: Cascade)
+
+  @@index([feature_id], map: "idx_screens_feature")
+  @@map("feature_screens")
+}
+
+model application_architecture_layers {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  layer_order            Int
+  layer_name             String               @db.VarChar(100)
+  layer_type             String               @db.VarChar(50)
+  description            String?              @db.Text
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_arch_version")
+  @@map("application_architecture_layers")
+}
+
+model application_technology_stack {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  category               String               @db.VarChar(100)
+  technology_name        String               @db.VarChar(100)
+  value                  String?              @db.Text
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_tech_version")
+  @@map("application_technology_stack")
+}
+
+model application_development_history {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  history_date           DateTime             @db.Date
+  title                  String               @db.VarChar(150)
+  description            String               @db.Text
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_history_version")
+  @@map("application_development_history")
+}
+
+model application_team_developers {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  role                   String               @db.VarChar(100)
+  name                   String               @db.VarChar(150)
+  contact                String?              @db.VarChar(150)
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_team_version")
+  @@map("application_team_developers")
+}
+
+model application_documents {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  document_name          String               @db.VarChar(150)
+  category               String               @db.VarChar(100)
+  version_number         String               @db.VarChar(30)
+  summary                String?              @db.Text
+  total_pages            Int?
+  file_name              String               @db.VarChar(255)
+  file_path              String               @db.VarChar(255)
+  file_hash              String               @db.VarChar(64)
+  file_extension         String               @db.VarChar(20)
+  file_size              BigInt
+  last_updated           DateTime             @default(now())
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_docs_version")
+  @@map("application_documents")
+}
