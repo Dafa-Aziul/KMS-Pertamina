@@ -1,0 +1,17 @@
+{
+  "typescript-quality-gate": {
+    "enabled": true,
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/typecheck.js",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
