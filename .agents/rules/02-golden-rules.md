@@ -2,10 +2,12 @@
 
 Any code modification that violates these rules is considered a **CRITICAL SYSTEM DEFECT**:
 
-### Golden Rule 1: Strict Immutability of Published Versions
+### Golden Rule 1: Strict Immutability of Published Versions & Single Pipeline
 * A version with status `PUBLISHED` is **PERMANENTLY LOCKED / READ-ONLY**.
 * **NEVER** write an update endpoint or allow mutations on any documentation section belonging to a `PUBLISHED` version.
-* All modifications to existing applications **MUST** occur through the `addVersion` cloning mechanism.
+* All modifications to existing applications **MUST** occur through the `addVersion` cloning mechanism (with explicit SemVer string and change note).
+* **Single Pipeline Constraint**: An application can have at most **ONE non-published version (`DRAFT` or `IN_REVIEW`)** at any given time to eliminate documentation merge conflicts.
+* **Auto-Init v1.0.0**: `POST /applications` automatically initializes Version `1.0.0` in `DRAFT` status and registers `pic_id` to `user_applications`.
 
 ### Golden Rule 2: Multi-Tier Approval Chain Sequence
 * Approval progression must follow this exact order:
@@ -16,13 +18,20 @@ Any code modification that violates these rules is considered a **CRITICAL SYSTE
   2. Activate this version: `status = 'PUBLISHED'`, `is_active = true`.
 
 ### Golden Rule 3: Atomic Mutation via Database Transactions (`tx`)
-* Both `addVersion` (deep-cloning 10 sections) and `publishVersion` (switching active pointers) **MUST** be wrapped in `prisma.$transaction(async (tx) => { ... })`. Never execute partial writes outside transactions.
+* All multi-entity state mutations **MUST** be wrapped in `prisma.$transaction(async (tx) => { ... })`:
+  1. `POST /applications`: Creating application + auto-syncing `pic_id` to `user_applications` + creating Version `1.0.0` DRAFT.
+  2. `POST /roles` & `PUT /roles/:roleId`: Unified All-in-One role creation & mutation persisting role identity and `role_permissions` atomically (refreshing `PermissionCache` post-commit).
+  3. `addVersion`: Deep-cloning all 10 documentation sections into the new DRAFT.
+  4. `publishVersion`: Deactivating previous active version and activating the published version.
+* Never execute partial writes outside transactions.
 
-### Golden Rule 4: The 3 Mandatory Middleware Guards
+### Golden Rule 4: The 3 Mandatory Middleware Guards & Strict App Isolation
 Protected endpoints must pass through the pipeline in strict order:
 1. `authGuard`: Validates HttpOnly cookie JWT $\rightarrow$ attaches `req.user`.
 2. `requirePermission(code)`: Validates role permissions from DB or token. Super Admin (`ROLE_SUPER_ADMIN`) bypasses.
 3. `requireResourceAccess('project' | 'application')`: Validates user assignment in `user_projects` or `user_applications`.
+* **Strict App Isolation**: Collaborator developers assigned via `user_applications` (including cross-division loans) can ONLY access the explicitly assigned application. They cannot inspect or access other applications or projects in that division.
+* **Dual-Directional User Assignment**: Managed operationally by PIC/Team Leader at `POST /applications/:appId/users`, or centrally during onboarding by Super Admin at `PUT /users/:userId/applications`.
 
 ### Golden Rule 5: Cryptographic Integrity Calculation on Approval
 * Every approval action recorded in `version_approval_logs` **MUST** include:

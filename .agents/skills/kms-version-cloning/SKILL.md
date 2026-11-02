@@ -10,11 +10,19 @@ description: >-
 
 Because published versions in KMS are strictly immutable (Golden Rule 1), all edits to an existing application require creating a new draft version via deep-cloning.
 
-## 1. Preconditions & Validation
-- Ensure caller has permission `APP_VERSION_CREATE`.
+## 0. Initial Version Auto-Creation (On `POST /applications`)
+When a new application is created in KMS:
+- The system executes an atomic transaction `prisma.$transaction`.
+- Automatically assigns `pic_id` to `user_applications` (auto-sync).
+- Automatically initializes **Version `1.0.0`** with status `DRAFT`, `is_active = false`, and `created_by = pic_id` so the engineering team can immediately begin authoring the 10 documentation sections without extra manual steps.
+
+## 1. Preconditions & Validation for `addVersion`
+- Ensure caller has permission `VERSION_CREATE`.
 - Ensure caller has resource access to the target application (`requireResourceAccess('application')`).
-- Verify the new version string follows semver format (e.g., `1.1.0` or `2.0.0`) and is unique for the application.
-- Locate the source version to clone from (typically the currently active `PUBLISHED` version).
+- **Single Pipeline Constraint (Pencegahan Konflik Dokumen)**: Verify that **NO** version with status `DRAFT` or `IN_REVIEW` currently exists for this application. If an active draft exists, reject with `400 ACTIVE_DRAFT_EXISTS` (*"Aplikasi ini masih memiliki versi berjalan (DRAFT atau IN_REVIEW). Harap selesaikan atau batalkan versi tersebut terlebih dahulu."*).
+- **Manual SemVer Input**: User/PIC explicitly inputs `version_number` (e.g. `1.1.0` or `2.0.0`) and `change_note`.
+- Verify the new version string is unique for this application (`uq_app_version`).
+- Locate the source version to clone from (the currently active `PUBLISHED` version where `is_active = true`).
 
 ## 2. The 10 Documentation Sections to Clone
 The cloning process **MUST** copy records across all 10 documentation sections atomically:

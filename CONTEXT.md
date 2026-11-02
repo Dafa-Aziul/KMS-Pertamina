@@ -23,13 +23,13 @@
 - **DevStatus:** `DEVELOPMENT` | `PRODUCTION` | `MAINTENANCE` | `DEPRECATED`
 
 ## 4. The 8 Golden Rules
-1. **Strict Immutability:** `PUBLISHED` versions are **PERMANENTLY LOCKED**. Updates MUST use `addVersion` (deep-clone to `DRAFT`).
+1. **Strict Immutability & Single Pipeline:** `PUBLISHED` versions are **PERMANENTLY LOCKED**. Updates MUST use `addVersion` (SemVer manual input, deep-clone to `DRAFT`). Single Pipeline: Max 1 active non-published version (`DRAFT`/`IN_REVIEW`) per app. `POST /applications` supports direct logo upload, auto-creates Version `1.0.0` DRAFT & auto-syncs `pic_id` to `user_applications` in atomic transaction.
 2. **Approval Sequence:** Sequential: PIC $\rightarrow$ Team Leader $\rightarrow$ Manager $\rightarrow$ VP. Stops at `approval_tier_target`. Final tier approval auto-switches `is_active = true` and locks old version.
 3. **Database Transactions:** `addVersion` and `publishVersion` MUST use `prisma.$transaction`.
-4. **The 3 Security Guards:** Protect routes with `authGuard` $\rightarrow$ `requirePermission(code)` $\rightarrow$ `requireResourceAccess('project' | 'application')`.
+4. **The 3 Security Guards & Strict App Isolation:** Protect routes with `authGuard` $\rightarrow$ `requirePermission(code)` (In-Memory 0ms, covers ALL modules, 44 granular permissions) $\rightarrow$ `requireResourceAccess('project' | 'application')`. Unified All-in-One role creation & mutation (`POST /roles` and `PUT /roles/:roleId`). Dual-directional user assignments (`POST /applications/:id/users` by PIC/TL; `/users/:id/applications` by Admin). Strict app isolation for collaborator devs.
 5. **Cryptographic Signing:** Approvals generate `approval_code`, SHA-256 `content_hash`, HMAC `signature_hash`, and log `ip_address` + `user_agent`.
 6. **Virtual Mindmap:** Dynamic query from 4 tables (`application_roles`, `features`, `tech_stack`, `documents`). No physical mindmap table!
-7. **Clean Controller:** Controllers only parse HTTP & call Services. Zero business logic in controllers.
+7. **Clean Controller & Anti-Spaghetti (DRY):** Controllers only parse HTTP & call Services. Zero business logic or Prisma queries in controllers. Flat DTOs, centralized DTO formatters, guard clauses / early returns, max 60 lines per method. See `07-clean-code-and-dry.md` and skill `kms-clean-code`.
 8. **Pagination & Search:** Listing endpoints MUST parse `?page=1&limit=10&search=...` (max limit 100). Database queries MUST execute `Promise.all([findMany, count])`. Global search at `GET /api/v1/search?q=...`.
 
 ## 5. API Response Envelopes & Pagination (`src/utils/api-response.ts`, `src/utils/pagination.ts`)

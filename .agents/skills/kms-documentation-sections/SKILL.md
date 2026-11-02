@@ -17,11 +17,17 @@ const version = await prisma.application_versions.findUnique({
 });
 
 if (!version) {
-  throw new Error('VERSION_NOT_FOUND');
+  const error: any = new Error('Versi aplikasi tidak ditemukan.');
+  error.statusCode = 404;
+  error.errorConstant = 'VERSION_NOT_FOUND';
+  throw error;
 }
 
 if (version.status !== 'DRAFT') {
-  throw new Error('IMMUTABLE_VERSION: Documentation can only be modified while version is in DRAFT state.');
+  const error: any = new Error('Dokumentasi hanya dapat dimodifikasi ketika versi berstatus DRAFT.');
+  error.statusCode = 422;
+  error.errorConstant = 'IMMUTABLE_VERSION';
+  throw error;
 }
 ```
 

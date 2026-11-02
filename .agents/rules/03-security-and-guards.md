@@ -1,9 +1,15 @@
 # Security & Middleware Guards
 
 Protected endpoints must pass through the pipeline in strict order:
-1. `authGuard`: Validates HttpOnly cookie JWT $\rightarrow$ attaches `req.user`.
-2. `requirePermission(code)`: Validates role permissions from DB or token. Super Admin (`ROLE_SUPER_ADMIN`) bypasses.
-3. `requireResourceAccess('project' | 'application')`: Validates user assignment in `user_projects` or `user_applications`.
+1. `authGuard`: Validates HttpOnly cookie JWT + checks 0 ms `PermissionCache.isUserInactive(userId)` (blocking `INACTIVE` / `NON-ACTIVE` users immediately) $\rightarrow$ attaches `req.user`.
+2. `requirePermission(code)`: Validates role permissions with 0 ms DB latency via In-Memory `PermissionCache`. Super Admin (`ROLE_SUPER_ADMIN`) bypasses. Covers ALL modules (User Management, Role Management, Function, Project, Application, Version, Documents, Approvals) across 44 granular permissions.
+3. `requireResourceAccess('project' | 'application')`: Validates 4-tier hierarchical resource scoping (VP $\rightarrow$ Manager $\rightarrow$ Team Leader $\rightarrow$ PIC) + Assignment-Driven Scoping (`user_projects` & `user_applications`). **Applies ONLY to hierarchical resources** (`project` and `application`). Non-hierarchical modules (`/users`, `/roles`, `/functions`, `/notifications`, `/dashboard`) are governed by Guard 1 and Guard 2.
+
+### Critical Dynamic PBAC Directives:
+- **Default Lockdown:** By default, User Management (`/users`) and Role Management (`/roles`) are inaccessible to VP, Manager, Team Leader, and PIC.
+- **Dynamic Delegation & Unified Update:** Super Admin can flexibly grant or revoke any permission to any role at runtime via `PUT /api/v1/roles/:roleId/permissions`, or update role metadata and permissions simultaneously via `PUT /api/v1/roles/:roleId` (Unified All-in-One).
+- **Project View-Only:** Roles with `PROJECT_VIEW` (e.g. Team Leader or PIC) can view/browse the projects catalog, but cannot create or modify projects unless granted `PROJECT_CREATE` or `PROJECT_UPDATE`.
+- **Frontend Sync Contract:** The frontend queries `GET /api/v1/auth/me` on startup. Menus and action buttons render conditionally based on `permissions.includes(...)`.
 
 ---
 
@@ -81,6 +87,7 @@ export function requirePermission(permissionCode: string) {
 
 ## 3. Resource Access Guard (`src/middlewares/resource.middleware.ts`)
 Implements 4-tier organizational scoping: VP $\rightarrow$ Manager $\rightarrow$ Team Leader $\rightarrow$ PIC.
+*Note: Guard 3 is only attached to routes operating on a specific Project (`/projects/:projectId/...`) or Application (`/applications/:appId/...`). Global administrative modules (`/users`, `/roles`) do NOT use Guard 3.*
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
@@ -166,3 +173,19 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
   };
 }
 ```
+
+---
+
+## 4. Strict Application Isolation & Dual-Directional User Assignment
+
+1. **Strict Application Isolation**:
+   - Any collaborator developer assigned via `user_applications` (including cross-division loaned engineers, e.g. IT developer working on a Finance app) receives access **ONLY to that specific application**.
+   - They cannot view, list, or access other applications or the parent project in that division.
+   - `applications.pic_id` represents the **Single Responsible PIC** who holds the sole authority to submit draft documentation to the approval pipeline (Tier 1).
+
+2. **Dual-Directional Assignment Workflow**:
+   - **Operational Field Entry (Self-Service)**: Team Leader and PIC can manage their application developer team directly via:
+     - `POST /applications/:appId/users` (assign members)
+     - `DELETE /applications/:appId/users/:userId` (remove members)
+   - **Centralized Onboarding Entry**: Super Admin can assign applications directly when onboarding a new user via the User Management interface.
+   - **Auto-Sync on App Creation**: Creating an application (`POST /applications`) automatically synchronizes `pic_id` into `user_applications` inside an atomic transaction.

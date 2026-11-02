@@ -22,7 +22,7 @@ An approver can only act if all preceding tiers are marked `APPROVED`.
 1. **Guard Validations**:
    - Verify caller has active session (`authGuard`).
    - Verify caller has permission for their tier (`requirePermission`).
-   - Verify target application version status is `REVIEW` (reject if `PUBLISHED` or `DRAFT`).
+   - Verify target application version status is `IN_REVIEW` (reject if `PUBLISHED` or `DRAFT`).
 
 2. **Sequential Precedence Check**:
    - Query `version_approval_logs` for `version_id`.
@@ -80,6 +80,14 @@ An approver can only act if all preceding tiers are marked `APPROVED`.
    });
    ```
 
-5. **Verification**:
+5. **Post-Commit Real-Time Notification Dispatch (`NotificationHelper`)**:
+   - After `prisma.$transaction` commits:
+     - On `submitForReview`: Dispatches `APPROVAL_REQUIRED` (or `VERSION_RESUBMITTED` if previously `REJECTED`) to Tier 2 (`TEAM_LEADER`) and any prior rejector.
+     - On `APPROVED` (intermediate tier): Dispatches `APPROVAL_REQUIRED` to the next tier approver + `VERSION_APPROVED` to the PIC & author.
+     - On `APPROVED` (final tier): Dispatches `VERSION_PUBLISHED` to PIC, author, application members, and project leadership.
+     - On `REJECTED`: Dispatches `VERSION_REJECTED` (including rejection `comments`) to PIC, author, application members, and prior-tier approvers.
+     - On `GET /approvals/:versionId/verify` detecting `TAMPER_DETECTED`: Dispatches `SECURITY_TAMPER_ALERT` to all Super Admins, PIC, and project leadership.
+
+6. **Verification**:
    - Verify `version_approval_logs` row exists with valid `content_hash` and `signature_hash`.
    - If target tier was reached, verify version status switched to `PUBLISHED` and `is_active = true`.

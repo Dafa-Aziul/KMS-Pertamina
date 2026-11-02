@@ -59,30 +59,51 @@ CLIENT_URL="http://localhost:3000"
 
 ---
 
-## 3. Strict Directory Structure & File Placement Rules
-Every new file created **MUST** follow this exact directory layout. Do not invent custom folders.
+## 3. Strict Directory Structure, Layer Separation & Path Alias (`@/*`) Rules
+Every new file created **MUST** follow this exact directory layout and **MUST** use `@/*` TypeScript path aliases (never use relative `./` or `../` imports inside `src/`).
 
 ```text
 d:\Magang\KMS\
+├── .agents/
+│   ├── rules/                         # Modular architectural & clean code directives
+│   ├── skills/                        # Specialized runbooks & implementation skills
+│   └── scripts/
+│       └── resolve-paths.js           # Post-build @/* path alias resolver for dist/
 ├── prisma/
-│   ├── schema.prisma                  # Definitive 24-table Prisma schema
-│   └── seed.ts                        # Minimal seed: Super Admin & Master Permissions
+│   ├── schema.prisma                  # Definitive 23-table Prisma schema (including notifications)
+│   └── seed.ts                        # Seed: Master Permissions, Roles, & Initial Users
 ├── storage/
-│   └── documents/                     # Local physical uploaded files (gitignored)
+│   ├── public/                        # Public assets (project banners, app icons, flows, screens)
+│   └── private/                       # Protected documents (served via guarded download stream)
 ├── src/
 │   ├── config/
 │   │   ├── database.ts                # Exported PrismaClient singleton
-│   │   └── env.ts                     # Validated environment variables (Zod or typed config)
+│   │   ├── env.ts                     # Validated environment variables
+│   │   ├── storage.ts                 # Multer hybrid public/private storage engine
+│   │   └── swagger.ts                 # OpenAPI 3.0 interactive specification (/api-docs)
 │   ├── constants/
 │   │   ├── permissions.ts             # Master permission code constants
-│   │   └── status.ts                  # Enums: VersionStatus, ApprovalTier, ApplicationType
-│   ├── controllers/                   # HTTP Request Parsing & Response Formatting
-│   ├── middlewares/                   # Gatekeepers & Security
-│   ├── services/                      # Business Logic & Prisma Database Transactions
-│   ├── utils/                         # Helper utilities (ApiResponse, Pagination, Hash)
-│   ├── routes/                        # Express Routes mounted at /api/v1
-│   ├── app.ts                         # Express app configuration & middleware pipeline
-│   └── server.ts                      # Server bootstrap & port listener
+│   │   └── status.ts                  # Enums: VersionStatus, ApprovalTier, SystemRoles, UserStatus
+│   ├── controllers/                   # Thin HTTP Request Parsing & Response Formatting (<40 lines)
+│   ├── helpers/                       # Shared/Heavy Business Sub-Routines (Keep Services Slim!)
+│   │   ├── approval.helper.ts         # Multi-tier approval sequence & authority helpers
+│   │   ├── version.helper.ts          # Immutability pre-checks & 10-section batch deep-clone helper
+│   │   ├── rbac.helper.ts             # Dynamic permission resolution & project scope helpers
+│   │   └── notification.helper.ts     # 12-type post-commit DB + SSE notification dispatcher
+│   ├── mappers/                       # Domain-Separated DTO / JSON Response Mappers
+│   │   ├── index.ts                   # Barrel export (@/mappers)
+│   │   ├── project.mapper.ts          # Function & Project DTO formatters
+│   │   ├── application.mapper.ts      # Application, Version, Feature, & Document DTO formatters
+│   │   ├── approval.mapper.ts         # Approval Audit Log & Pending Inbox DTO formatters
+│   │   ├── rbac.mapper.ts             # Auth, User (status + is_active), & Role DTO formatters
+│   │   └── notification.mapper.ts     # Notification DTO formatter
+│   ├── middlewares/                   # Gatekeepers & Security (auth, permission, resource, error)
+│   ├── services/                      # Pure Business Use-Cases & Prisma Atomic Transactions
+│   ├── utils/                         # Pure Technical Utilities (AppError, ApiResponse, Pagination, Crypto, FileHash, PermissionCache, ResourceScopeHelper, SseManager)
+│   ├── validations/                   # Zod input validation schemas (Bahasa Indonesia messages)
+│   ├── routes/                        # Express Routes mounted at / and /api/v1
+│   ├── app.ts                         # Express app configuration, Swagger UI, & middleware pipeline
+│   └── server.ts                      # Server bootstrap, PermissionCache hydration, & port listener
 ├── package.json
 └── tsconfig.json
 ```

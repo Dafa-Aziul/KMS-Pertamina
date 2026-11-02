@@ -90,8 +90,9 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
 - **Penugasan & Scoping Akses (4-Tier Hierarchy):**
   - **VP (`ROLE_VP`):** Memiliki akses lintas divisi (*cross-function*), otomatis membuka seluruh Project dan Application di perusahaan.
   - **Manager (`ROLE_MANAGER`):** Otomatis membuka (*unlock*) seluruh Project dan Application yang berada di bawah Divisi/Function miliknya (`project.function_id == user.function_id`).
-  - **Team Leader (`ROLE_TEAM_LEADER` / `ROLE_ASST_MANAGER`):** Ditugaskan ke Project spesifik via tabel pivot `user_projects`, otomatis membuka Project tersebut dan **seluruh Application** di dalamnya.
-  - **PIC / Developer (`ROLE_PIC`):** Ditugaskan secara granular ke aplikasi tertentu via tabel pivot `user_applications`.
+  - **Team Leader (`ROLE_TEAM_LEADER` / `ROLE_ASST_MANAGER`):** Ditugaskan ke Project spesifik via tabel pivot `user_projects`, otomatis membuka Project tersebut dan **seluruh Application** di dalamnya. Secara default berstatus **View-Only** pada level Proyek (`PROJECT_VIEW`), sehingga dapat menelusuri katalog proyek tetapi tombol tambah/edit proyek disembunyikan.
+  - **PIC / Developer (`ROLE_PIC`):** Ditugaskan secara granular ke aplikasi tertentu via tabel pivot `user_applications`. Secara default memiliki akses View-Only ke katalog proyek (`PROJECT_VIEW`).
+- **Delegasi Fleksibel:** Super Admin dapat memberikan izin pembuatan/pengubahan proyek (`PROJECT_CREATE`, `PROJECT_UPDATE`) kepada role apa pun secara dinamis.
 - **Relasi:** 1 Project membawahi banyak Application (1:N).
 
 ### 3.3. Modul Application
@@ -99,27 +100,43 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
 - **Atribut:**
   - `id` (UUID)
   - `project_id` (FK ke `projects`)
-  - `name` (Nama resmi aplikasi)
-  - `app_code` (Kode identifikasi unik enterprise, e.g., "APP-KMS-001")
-  - `description`
+  - `application_name` (Nama resmi aplikasi)
   - `application_type` (`WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM`)
-  - `development_status` (`DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED`)
+  - `pic_id` (FK ke `users` — Single Responsible Lead Developer)
   - `approval_tier_target` (`PIC`, `TEAM_LEADER`, `MANAGER`, `VP` — batas jenjang persetujuan sebelum otomatis terbit)
-- **Penugasan User:** Melalui tabel pivot `user_applications` (PIC / Lead Developer ditugaskan secara eksplisit).
+  - `description` (Deskripsi ringkas sistem)
+  - `development_status` (`DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED`)
+  - `image_url` (Ikon/gambar aplikasi di `storage/public/applications/{app_id}/icon/`)
+- **Otomatisasi Pembuatan Aplikasi & Versi Perdana (Auto-Init v1.0.0):**
+  - Pembuatan aplikasi baru (`POST /applications`) dieksekusi dalam satu transaksi atomic database (`prisma.$transaction`).
+  - Mendukung pengunggahan berkas logo/ikon aplikasi langsung pada saat pembuatan (`multipart/form-data` dengan field `icon`), sehingga gambar langsung tersimpan ke `storage/public/applications/{appId}/icon/` secara instan.
+  - Sistem secara otomatis mendaftarkan `pic_id` ke tabel pivot `user_applications` (sehingga PIC langsung memiliki hak akses tanpa perlu di-assign ulang).
+  - Sistem secara otomatis menginisialisasi **Versi Perdana `1.0.0` berstatus `DRAFT`** (`is_active = false`, `created_by = pic_id`), sehingga tim pengembang langsung dapat mengisi 10 seksi dokumentasi teknis tanpa langkah manual terpisah.
+- **Alur Penugasan Kolaborator Tim (Dual-Directional & Strict Isolation):**
+  - **Titik Masuk Utama (Aplikasi):** Team Leader dan PIC dapat menambahkan/melepas anggota tim developer secara mandiri melalui `POST /applications/:appId/users` dan `DELETE /applications/:appId/users/:userId`.
+  - **Titik Masuk Onboarding (Pengguna):** Super Admin dapat langsung menugaskan aplikasi saat pendaftaran akun di menu User Management.
+  - **Fleksibilitas Lintas Divisi:** Pengguna aktif dari divisi mana pun (misal: developer IT) dapat ditugaskan sebagai kolaborator pada aplikasi divisi lain (misal: Finance atau HC).
+  - **Isolasi Ketat (Strict App-Only):** Kolaborator yang ditugaskan HANYA dapat mengakses aplikasi tersebut. Mereka tidak memiliki akses ke aplikasi lain maupun proyek induk di divisi tersebut, menjamin kerahasiaan antar-aplikasi.
+  - **Peran PIC Tunggal (Single Responsible PIC):** `applications.pic_id` bertindak sebagai Lead Developer utama yang memiliki wewenang tunggal untuk mengajukan versi dokumen ke tahapan review (*Tier 1 Submitter*).
 
 ### 3.4. Modul Application Version
 - **Tujuan:** Wadah snapshot siklus hidup dokumentasi sistem.
 - **Atribut:**
   - `id` (UUID)
   - `application_id` (FK)
-  - `version_number` (String, format semver: `v1.0.0`, `v1.1.0`, `v2.0.0`)
-  - `release_notes` (Catatan rilis versi)
+  - `version_number` (String, format semver: `1.0.0`, `1.1.0`, `2.0.0`)
   - `status` (`DRAFT`, `IN_REVIEW`, `PUBLISHED`, `REJECTED`)
   - `is_active` (Boolean — hanya 1 versi per aplikasi yang bernilai `true` sebagai versi terbit aktif)
-  - `published_at` (Timestamp penerbitan)
+  - `change_note` (Catatan riwayat perubahan versi)
   - `created_by` (User pencipta)
 - **Aturan Unik:** Kombinasi (`application_id`, `version_number`) harus unik.
+- **Aturan Single Pipeline (Pencegahan Konflik Dokumen):**
+  - Sebuah aplikasi hanya diperbolehkan memiliki **maksimal 1 siklus versi berjalan yang belum terbit (`DRAFT` atau `IN_REVIEW`)** pada satu waktu.
+  - Pembuatan versi baru (`addVersion`) akan ditolak oleh sistem jika masih terdapat versi berstatus `DRAFT` atau `IN_REVIEW` yang belum terbit atau belum dibatalkan.
+- **Input Manual SemVer pada `addVersion`:**
+  - Saat memperbarui dokumentasi aplikasi yang telah terbit (`POST /applications/:appId/versions`), PIC/Team Leader memasukkan nomor versi SemVer secara eksplisit (misal: `1.1.0` atau `2.0.0`) disertai `change_note` deskriptif.
 - **Integritas Penunjuk Aktif:** Hanya versi berstatus `PUBLISHED` yang diizinkan memiliki `is_active = true`.
+- **Aturan Immutability Permanen:** Versi dengan status `PUBLISHED` **DILOCK PERMANEN (READ-ONLY)**. Segala pembaruan dokumen harus melalui mekanisme kloning `addVersion` ke versi `DRAFT` baru.
 
 ### 3.5. Modul 10 Seksi Dokumentasi Teknis
 Seluruh 10 seksi berikut terikat langsung ke `version_id`:
@@ -170,6 +187,23 @@ Seluruh 10 seksi berikut terikat langsung ke `version_id`:
 - Manajemen file fisik dokumen resmi (BRD, FSD, PBI, Arsitektur Network).
 - Kolom: `id`, `version_id`, `document_type` (`BRD`, `FSD`, `SOP`, `USER_MANUAL`, `ARCHITECTURE_DIAGRAM`), `file_name`, `file_path`, `file_size_bytes`, `mime_type`, `file_hash` (Checksum SHA-256 wajib).
 - Digunakan sebagai cabang **Documents** dalam Virtual Mindmap.
+
+### 3.6. Modul Manajemen User & Role (Dynamic PBAC & Governance)
+- **Tujuan:** Mengelola akun pengguna organisasi, katalog peran (*roles*), dan delegasi izin modular (*granular permissions*) secara dinamis tanpa perlu perubahan kode program.
+- **Prinsip Default Lockdown:**
+  - Secara default, seluruh modul administratif pengguna (`/users`) dan peran (`/roles`) **DIKUNCI TOTAL** untuk peran di luar Super Admin / Administrator (misal: VP, Manager, Team Leader, dan PIC).
+  - Pada sisi **Frontend**, menu navigasi "User Management" dan "Role Management" serta halaman dan rute terkait disembunyikan sepenuhnya.
+  - Pada sisi **Backend**, setiap permintaan API langsung ditolak dengan `403 FORBIDDEN` oleh Guard 2 (`requirePermission('USER_VIEW')` / `requirePermission('ROLE_VIEW')`).
+- **Delegasi Fleksibel oleh Super Admin:**
+  - Super Admin memiliki wewenang penuh untuk memberikan (*grant*) atau mencabut (*revoke*) izin apa pun (seperti `USER_VIEW`, `USER_CREATE`, `USER_UPDATE`, `ROLE_VIEW`, `PROJECT_CREATE`) kepada peran mana pun secara runtime melalui API `PUT /api/v1/roles/:roleId/permissions`.
+  - Contoh: Super Admin dapat memberikan izin `USER_VIEW` dan `USER_CREATE` kepada peran HR Specialist atau Department Manager agar mereka dapat mengelola personel tanpa memberikan akses root sistem.
+- **Efek Instan (0 ms Latency):**
+  - Modifikasi izin pada suatu role memicu `PermissionCache.refresh()` yang seketika memperbarui izin di memori server tanpa perlu restart aplikasi.
+- **Kontrak Integrasi Frontend:**
+  - Frontend memanggil `GET /api/v1/auth/me` saat inisialisasi aplikasi untuk mendapatkan profil dan daftar izin aktif (`permissions: string[]`).
+  - Frontend tidak pernah mengecek hardcode role (`user.role === 'admin'`), melainkan mengecek ketersediaan izin (`permissions.includes('USER_VIEW')`) untuk menampilkan menu, mengaktifkan rute, dan merender tombol aksi.
+- **Cakupan Guard:**
+  - Modul User dan Role tidak menggunakan Guard 3 (`requireResourceAccess`) karena beroperasi pada tingkat global organisasi, melainkan dijaga murni oleh Guard 1 (`authGuard`) dan Guard 2 (`requirePermission`).
 
 ---
 

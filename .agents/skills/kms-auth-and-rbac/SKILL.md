@@ -4,7 +4,7 @@ description: >-
   Use this skill when implementing, testing, or modifying the backend Authentication (HttpOnly JWT Cookies)
   and 2-Tier Dynamic RBAC engine in KMS, including In-Memory PermissionCache (0 ms Action Guard),
   Hierarchical Resource Scoping (VP cross-function, Manager per function, Team Leader per project, PIC per app),
-  runtime permission mutation, and frontend sync contracts.
+  runtime permission mutation, dynamic delegation matrix, and frontend sync contracts.
 ---
 
 # KMS Authentication & Dynamic RBAC Runbook (`kms-auth-and-rbac`)
@@ -13,18 +13,24 @@ This skill defines the technical directives, database schema, algorithms, and se
 
 ---
 
-## 1. Enterprise Access Hierarchy & Scoping Principles
+## 1. Enterprise Access Hierarchy & Dynamic Scoping Principles
 
-KMS strictly enforces a **Two-Tier Security Model**:
-1. **Tier 1: Action-Level PBAC (What can you do?):** Evaluated via granular `permissions` mapped to `roles`.
-2. **Tier 2: Resource-Level Scoping (Where can you do it?):** Evaluated via the enterprise organizational tree.
+KMS strictly enforces a **Two-Tier Dynamic Security Model**:
 
-### The 4-Tier Organizational Scope Matrix
+### Tier 1: Universal Action-Level PBAC (What can you do across ANY module?)
+- Evaluated purely via granular `permissions` mapped dynamically to `roles` in the `role_permissions` database table.
+- **Zero Hardcoded Role Checks:** Administrative modules (`User Management` at `/users`, `Role Management` at `/roles`, `Functions` at `/functions`, `Projects` at `/projects`) are NEVER locked to hardcoded role strings in controllers. They are guarded strictly by permission codes (`USER_*`, `ROLE_*`, `PROJECT_*`).
+- **Dynamic Super Admin Delegation:** Super Admin has the master authority to grant or revoke ANY permission (including User and Role management) to ANY role (e.g., Manager, HR Admin, or custom roles) at runtime via the Permission Matrix API (`PUT /api/v1/roles/:roleId/permissions`).
+- **Frontend Sync Contract:** The frontend strictly reflects these permissions: sidebar menus, protected page routes, and action buttons dynamically render based on `permissions.includes(code)`.
+
+### Tier 2: Resource-Level Scoping (Where in the organization can you do it?)
+Evaluated via the enterprise organizational tree across 4 tiers:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ 1. SUPER ADMIN (Bypass All)                                                 │
+│ 1. SUPER ADMIN (Programmatic Master Key Bypass)                             │
 │    - Programmatic bypass across all divisions, projects, and apps.           │
+│    - Full authority to dynamically delegate any module to other roles.     │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ 2. VICE PRESIDENT (ROLE_VP) — Cross-Function / Enterprise-Wide              │
 │    - Automatically unlocks ALL Projects and Applications in ANY Function.   │
@@ -37,15 +43,39 @@ KMS strictly enforces a **Two-Tier Security Model**:
 │    - Assigned to 1 specific Project (via user_projects).                    │
 │    - Automatically unlocks the Project and ALL Applications inside it.      │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ 5. PIC / DEVELOPER (ROLE_PIC) — Application-Level Scope                     │
+│ 5. PIC / DEVELOPER (ROLE_PIC) — Application-Level Scope (Strict Isolation)   │
 │    - Assigned to specific Applications (via user_applications).             │
-│    - Unlocks ONLY the explicitly assigned application(s).                   │
+│    - Unlocks ONLY the explicitly assigned application(s) (Strict Isolation).│
+│    - Flexible cross-division loaning (e.g. IT developer on Finance app).   │
+│    - Dual-directional assignment: managed via `/applications/:id/users`    │
+│      by PIC/TL, or via User onboarding by Super Admin.                      │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Database Schema: 6 Core Security Tables
+## 2. Dynamic Permission Delegation Matrix
+
+All features are governed by granular permissions in the `permissions` table. Super Admin can toggle any checkbox at runtime:
+
+| Feature / Modul | Default Super Admin | Default VP | Default Manager | Default Team Leader | Default PIC | Custom Role (e.g. HR / Auditor) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Role Management** (`/roles`) | ☑️ Full CRUD | ❌ No Access | ❌ *(Delegatable)* | ❌ No Access | ❌ No Access | ❌ *(Delegatable)* |
+| **User Management** (`/users`) | ☑️ Full CRUD | ❌ No Access | ❌ *(Delegatable)* | ❌ No Access | ❌ No Access | ☑️ *(Can be assigned to HR)* |
+| **Master Divisi** (`/functions`) | ☑️ Full CRUD | 👁️ View Only | 👁️ View Only | ❌ No Access | ❌ No Access | 👁️ View Only |
+| **Manajemen Proyek** (`/projects`) | ☑️ Full CRUD | 👁️ View Cross-Fn | ☑️ Create & Edit | 👁️ **View Only** | 👁️ **View Only** | 👁️ View Only |
+| **Manajemen Aplikasi** (`/apps`) | ☑️ Full CRUD | 👁️ View Cross-Fn | ☑️ Create & Edit | ☑️ Create & Edit | 👁️ View & Draf Versi | 👁️ View Only |
+| **10 Seksi Dokumen Teknis** | ☑️ Full CRUD | 👁️ View All | ☑️ Review & Edit | ☑️ Review & Edit | ✏️ Isi & Edit Draf | 👁️ View Only |
+
+*Key Enforcement Directives:*
+1. **Default Lockdown of Admin Modules:** By default, neither VP, Manager, Team Leader, nor PIC have access to User Management (`/users`) or Role Management (`/roles`). These menus and pages are completely hidden in the frontend and blocked with `403 FORBIDDEN` on the backend.
+2. **Dynamic Delegation by Super Admin:** Super Admin can grant `USER_VIEW`, `USER_CREATE`, `ROLE_VIEW`, etc., or `PROJECT_CREATE` to ANY role at runtime (e.g., delegating User Management to an HR Specialist or Department Manager).
+3. **Project View-Only Mode:** Team Leader and PIC default to `PROJECT_VIEW` (View-Only). In the frontend, the project catalog is visible, but the `[+ Create Project]` button is hidden. Any manual `POST /projects` request is blocked by Guard 2 (`requirePermission('PROJECT_CREATE')`).
+4. **Guard 3 Scope Applicability:** Guard 3 (`requireResourceAccess`) applies ONLY to hierarchical resources (`project` and `application`). Administrative modules (`/users`, `/roles`, `/functions`) are global and are guarded exclusively by Guard 1 (`authGuard`) and Guard 2 (`requirePermission`).
+
+---
+
+## 3. Database Schema: 6 Core Security Tables
 
 All primary keys use UUID v4 (`VARCHAR(36)`). Timestamps use `DATETIME(3)`.
 
@@ -71,10 +101,10 @@ erDiagram
 - `role_code` (VARCHAR(50), UNIQUE: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_PIC`)
 - `description` (TEXT)
 
-#### 2. `permissions` (Granular Action Catalog — 48 Master Permissions)
+#### 2. `permissions` (Granular Action Catalog — 43 Master Permissions)
 - `id` (VARCHAR(36), PK)
 - `name` (VARCHAR(100))
-- `permission_code` (VARCHAR(100), UNIQUE: e.g. `APPLICATION_CREATE`, `DOC_SECTION_FILES_UPLOAD`)
+- `permission_code` (VARCHAR(100), UNIQUE: e.g. `USER_VIEW`, `APPLICATION_CREATE`, `DOC_SECTION_FILES_UPLOAD`)
 - `module_group` (VARCHAR(50): `FUNCTION`, `PROJECT`, `APPLICATION`, `VERSION`, `APPROVAL`, `DOCS`, `RBAC`)
 - `description` (TEXT)
 
@@ -84,14 +114,19 @@ erDiagram
 - `permission_id` (VARCHAR(36), FK `permissions.id`)
 - `@@unique([role_id, permission_id])`
 
-#### 4. `users` (User Accounts)
+#### 4. `users` (User Accounts & Active / Non-Active Status)
 - `id` (VARCHAR(36), PK)
 - `function_id` (VARCHAR(36), FK `functions.id` — Home Division)
 - `role_id` (VARCHAR(36), FK `roles.id`)
-- `full_name` (VARCHAR(150))
+- `name` (VARCHAR(150))
 - `email` (VARCHAR(150), UNIQUE)
-- `password_hash` (VARCHAR(255) — pure JS `bcryptjs`)
-- `is_active` (BOOLEAN, default true)
+- `password` (VARCHAR(255) — pure JS `bcryptjs`)
+- `job_title` (VARCHAR(100), nullable)
+- `status` (VARCHAR(20), default `"ACTIVE"` — supports `"ACTIVE"` and `"INACTIVE"` / `"NON_ACTIVE"`)
+  - **Creation Rule (`POST /users`)**: New user accounts are always created with `status = "ACTIVE"`.
+  - **Edit Rule (`PUT /users/:userId`)**: Changing a user's status between `ACTIVE` and `INACTIVE` (`NON_ACTIVE`, or `is_active: boolean`) is performed via Edit User (`PUT /users/:userId`).
+  - **0 ms Session Enforcement**: `PermissionCache` tracks `inactiveUserIds` in memory (`PermissionCache.isUserInactive` & `PermissionCache.setUserStatus`). When an account is set to `INACTIVE` in `PUT /users/:userId`, `authGuard` immediately revokes their access (`403 ACCOUNT_DEACTIVATED`) and clears their `kms_token` cookie on their next request.
+  - **DTO Response**: `RbacMapper.toUserDto` and `RbacMapper.toAuthResponseDto` return both `status: "ACTIVE" | "INACTIVE"` and `is_active: boolean`. `GET /users` also returns `meta.summary: { total_users, active_users, inactive_users }`.
 
 #### 5. `user_projects` (Pivot: Project Scope for Team Leaders)
 - `id` (VARCHAR(36), PK)
@@ -107,7 +142,7 @@ erDiagram
 
 ---
 
-## 3. The 3 Mandatory Middleware Guards Pipeline
+## 4. The 3 Mandatory Middleware Guards Pipeline
 
 Every protected route in KMS **MUST** execute the guards in strict sequence:
 
@@ -121,7 +156,7 @@ flowchart LR
 
 ---
 
-### 3.1. Guard 1: Authentication Guard (`src/middlewares/auth.middleware.ts`)
+### 4.1. Guard 1: Authentication Guard (`src/middlewares/auth.middleware.ts`)
 Enforces strict HttpOnly Cookie verification (`kms_token`).
 
 ```typescript
@@ -164,8 +199,8 @@ export function authGuard(req: Request, res: Response, next: NextFunction) {
 
 ---
 
-### 3.2. Guard 2: Action Permission Guard (`src/middlewares/permission.middleware.ts`)
-Evaluates permissions with **0 ms DB overhead** using the in-memory cache.
+### 4.2. Guard 2: Action Permission Guard (`src/middlewares/permission.middleware.ts`)
+Evaluates permissions across ANY module with **0 ms DB overhead** using the in-memory cache.
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
@@ -178,7 +213,7 @@ export function requirePermission(permissionCode: string) {
       return ApiResponse.error(res, 'Unauthorized.', 'UNAUTHORIZED', 401);
     }
 
-    // 1. Super Admin Programmatic Bypass
+    // 1. Super Admin Programmatic Master Bypass
     if (req.user.roleCode === 'ROLE_SUPER_ADMIN') {
       return next();
     }
@@ -196,7 +231,7 @@ export function requirePermission(permissionCode: string) {
 
 ---
 
-### 3.3. Guard 3: Hierarchical Resource Scoping Guard (`src/middlewares/resource.middleware.ts`)
+### 4.3. Guard 3: Hierarchical Resource Scoping Guard (`src/middlewares/resource.middleware.ts`)
 Implements the 4-tier organizational access logic: VP $\rightarrow$ Manager $\rightarrow$ Team Leader $\rightarrow$ PIC.
 
 ```typescript
@@ -291,7 +326,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
 ---
 
-## 4. In-Memory `PermissionCache` Implementation (`src/utils/permission-cache.ts`)
+## 5. In-Memory `PermissionCache` Implementation (`src/utils/permission-cache.ts`)
 
 To eliminate repeated DB queries on every request:
 1. `initialize()` hydrates the in-memory map during server bootstrap.
@@ -344,36 +379,9 @@ export class PermissionCache {
 export default PermissionCache;
 ```
 
-### Server Startup Integration (`src/server.ts`)
-
-```typescript
-import app from './app';
-import { prisma } from './config/database';
-import PermissionCache from './utils/permission-cache';
-
-const PORT = process.env.PORT || 5000;
-
-async function bootstrap() {
-  try {
-    await prisma.$connect();
-    // Warm up permission cache before accepting user requests
-    await PermissionCache.initialize();
-
-    app.listen(PORT, () => {
-      console.log(`🚀 KMS Backend running on port ${PORT}`);
-    });
-  } catch (error) {
-    console.error('❌ Failed to bootstrap KMS server:', error);
-    process.exit(1);
-  }
-}
-
-bootstrap();
-```
-
 ---
 
-## 5. Runtime Role Permission Mutation Service
+## 6. Runtime Role Permission Mutation Service
 
 When Super Admin modifies a role's permissions via `PUT /api/v1/roles/:roleId/permissions`, execute the mutation inside an atomic transaction and trigger cache invalidation:
 
@@ -399,7 +407,7 @@ export async function updateRolePermissions(roleId: string, permissionIds: strin
       data: mappings
     });
 
-    // 3. Immediately refresh In-Memory Cache
+    // 3. Immediately refresh In-Memory Cache in 0 ms
     await PermissionCache.refresh();
 
     return { success: true, total_granted: mappings.length };
@@ -409,59 +417,73 @@ export async function updateRolePermissions(roleId: string, permissionIds: strin
 
 ---
 
-## 6. Authentication API Endpoints & Response Contracts
+## 7. Frontend Dynamic Integration & Synchronization Contracts
 
-### 6.1. Login: `POST /api/v1/auth/login`
-- **Request Body:** `{ email, password }`
-- **Action:** Validates bcrypt password hash, signs JWT, sets HttpOnly cookie:
-  ```typescript
-  res.cookie('kms_token', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 24 * 60 * 60 * 1000 // 1 day
-  });
-  ```
+### 7.1. Profile Endpoint: `GET /api/v1/auth/me`
+Returns the user identity and flat array of authorized permission codes:
 
-### 6.2. Logout: `POST /api/v1/auth/logout`
-- **Action:** Clears HttpOnly cookie `kms_token`.
-
-### 6.3. User Session Profile: `GET /api/v1/auth/me`
-- **Guards:** `authGuard`
-- **Response Payload:** Returns user identity and the flat array of permission strings used by the frontend:
-  ```json
-  {
-    "success": true,
-    "message": "User session profile retrieved",
-    "data": {
-      "user": {
-        "id": "usr-8f33-4b3c",
-        "full_name": "Budi Santoso",
-        "email": "budi@perusahaan.com",
-        "role_code": "ROLE_TEAM_LEADER",
-        "function_id": "fn-it-digital-001"
-      },
-      "permissions": [
-        "APPLICATION_VIEW",
-        "APPLICATION_CREATE",
-        "VERSION_CREATE",
-        "VERSION_SUBMIT",
-        "DOC_SECTION_FILES_UPLOAD",
-        "DOC_SECTION_FILES_DELETE"
-      ]
-    }
+```json
+{
+  "success": true,
+  "message": "User session profile retrieved",
+  "data": {
+    "user": {
+      "id": "usr-8f33-4b3c",
+      "full_name": "Budi Santoso",
+      "email": "budi@perusahaan.com",
+      "role_code": "ROLE_MANAGER",
+      "function_id": "fn-it-digital-001"
+    },
+    "permissions": [
+      "FUNCTION_VIEW",
+      "PROJECT_VIEW",
+      "PROJECT_CREATE",
+      "APPLICATION_VIEW",
+      "APPLICATION_CREATE",
+      "VERSION_VIEW",
+      "VERSION_CREATE",
+      "APPROVAL_ACTION_MGR"
+    ]
   }
-  ```
+}
+```
+
+### 7.2. Frontend UI Behavior Rules
+1. **Dynamic Navigation Sidebar:**
+   - Menus with `permission: 'USER_VIEW'` or `permission: 'ROLE_VIEW'` are hidden completely if not in `permissions` array.
+2. **Action Buttons:**
+   - Create Project button `[+ Tambah Proyek]` renders only if `can('PROJECT_CREATE')` is true. If Team Leader/PIC only has `PROJECT_VIEW`, the button is omitted.
+3. **Global 403 Response Interceptor:**
+   - If Super Admin revokes permissions while a user is active, the next API call returns `403 FORBIDDEN`. The frontend interceptor triggers `refreshPermissions()` and immediately removes the revoked action buttons/menus from view.
+
+### 7.3. User & Role Management REST API Endpoints Contract
+
+All administrative endpoints are guarded exclusively by Guard 1 (`authGuard`) and Guard 2 (`requirePermission`):
+
+| Method | Route | Guards | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/users` | `authGuard`, `requirePermission('USER_VIEW')` | Paginated list of users with search & filters |
+| `POST` | `/api/v1/users` | `authGuard`, `requirePermission('USER_CREATE')` | Create new user account |
+| `GET` | `/api/v1/users/:userId` | `authGuard`, `requirePermission('USER_VIEW')` | Get specific user account profile |
+| `PUT` | `/api/v1/users/:userId` | `authGuard`, `requirePermission('USER_UPDATE')` | Update user profile, division, or role |
+| `DELETE` | `/api/v1/users/:userId` | `authGuard`, `requirePermission('USER_DELETE')` | Deactivate/delete user account |
+| `GET` | `/api/v1/roles` | `authGuard`, `requirePermission('ROLE_VIEW')` | List all roles with assigned permissions |
+| `POST` | `/api/v1/roles` | `authGuard`, `requirePermission('ROLE_CREATE')` | Create custom enterprise role (Unified All-in-One: accepts name, code, desc, & permission_codes) |
+| `GET` | `/api/v1/roles/:roleId` | `authGuard`, `requirePermission('ROLE_VIEW')` | Get role details and current permissions |
+| `PUT` | `/api/v1/roles/:roleId` | `authGuard`, `requirePermission('ROLE_UPDATE')` | Update role profile (name, desc) and/or permissions simultaneously (Unified All-in-One) |
+| `PUT` | `/api/v1/roles/:roleId/permissions` | `authGuard`, `requirePermission('ROLE_UPDATE_PERMISSIONS')` | Dynamic permission mutation (triggers cache refresh) |
+| `DELETE` | `/api/v1/roles/:roleId` | `authGuard`, `requirePermission('ROLE_DELETE')` | Delete custom role |
 
 ---
 
-## 7. Verification Mandate & Testing Checklist
+## 8. Verification Mandate & Testing Checklist
 
 When implementing or reviewing changes to Auth and RBAC:
-1. **[ ] Programmatic Bypass:** Verify `ROLE_SUPER_ADMIN` can access any route even with empty `role_permissions`.
-2. **[ ] VP Cross-Function:** Verify `ROLE_VP` can view/edit projects across any `function_id`.
-3. **[ ] Manager Division Boundary:** Verify `ROLE_MANAGER` CAN access projects in their division and CANNOT access projects belonging to other divisions (`403 FORBIDDEN_RESOURCE`).
-4. **[ ] Team Leader Project Boundary:** Verify Team Leader assigned to Project A can access all applications in Project A, but gets `403` when accessing applications in Project B.
-5. **[ ] PIC Application Boundary:** Verify PIC assigned to Application 1 gets `403` when accessing Application 2.
-6. **[ ] Zero DB Overhead:** Verify Guard 2 (`requirePermission`) does NOT invoke Prisma queries during request handling (reads strictly from `PermissionCache`).
-7. **[ ] Realtime Cache Invalidation:** Verify that modifying role permissions via `updateRolePermissions` immediately updates `PermissionCache` without server restart.
+1. **[ ] Universal Guarding:** Verify User Management (`/users`) and Role Management (`/roles`) endpoints use `requirePermission('USER_*')` and `requirePermission('ROLE_*')`, with NO hardcoded role string checks.
+2. **[ ] Dynamic Delegation:** Verify that granting `USER_VIEW` to `ROLE_MANAGER` immediately enables Manager to query `GET /api/v1/users` without restarting the backend.
+3. **[ ] Project View Only:** Verify a role with only `PROJECT_VIEW` can query `GET /projects` but receives `403` on `POST /projects`.
+4. **[ ] VP Cross-Function:** Verify `ROLE_VP` can view/edit projects across any `function_id`.
+5. **[ ] Manager Division Boundary:** Verify `ROLE_MANAGER` CAN access projects in their division and CANNOT access projects belonging to other divisions (`403 FORBIDDEN_RESOURCE`).
+6. **[ ] Team Leader Project Boundary:** Verify Team Leader assigned to Project A can access all applications in Project A, but gets `403` when accessing applications in Project B.
+7. **[ ] PIC Application Boundary:** Verify PIC assigned to Application 1 gets `403` when accessing Application 2.
+8. **[ ] Zero DB Overhead:** Verify Guard 2 (`requirePermission`) does NOT invoke Prisma queries during request handling (reads strictly from `PermissionCache`).

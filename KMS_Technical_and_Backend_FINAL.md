@@ -24,7 +24,7 @@ All backend code, configurations, and queries in this repository **MUST strictly
 | **Authentication** | HttpOnly Secure Cookie + JWT | LocalStorage token, Session Store | Defense-in-depth against XSS and token exfiltration |
 | **Password Hashing** | `bcryptjs` (Pure JS) | `argon2` / `bcrypt` (C++ native) | Prevents node-gyp / MSBuild build failures on Windows |
 | **Cryptography** | Node.js native `crypto` module | External crypto libraries | Deterministic SHA-256 & HMAC-SHA256 signatures |
-| **File Storage** | Local Disk Storage (`./storage/documents`) | AWS S3, GCS, Cloudinary | Local enterprise compliance, no external cloud dependencies |
+| **File Storage** | Local Disk Storage (Entity-First: `./storage/public` & `./storage/private`) | AWS S3, GCS, Cloudinary | Local enterprise compliance, no external cloud dependencies |
 | **API Documentation** | Swagger UI (`swagger-ui-express`, `yamljs`) | Manual HTML docs, Postman collections | Standardized OpenAPI specification mounted at `/api-docs` |
 
 ---
@@ -101,12 +101,13 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `project_id` | `VARCHAR(36)` | NOT NULL, FK(`projects.id`) | Parent project |
-| `name` | `VARCHAR(200)` | NOT NULL | Official application name |
-| `app_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Enterprise application identifier |
-| `description` | `TEXT` | NULL | High-level summary |
+| `application_name` | `VARCHAR(150)` | NOT NULL | Official application name |
 | `application_type` | `VARCHAR(50)` | NOT NULL | `WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM` |
-| `development_status` | `VARCHAR(50)` | NOT NULL | `DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED` |
-| `approval_tier_target` | `VARCHAR(50)` | NOT NULL, DEFAULT 'MANAGER' | Target tier for publishing: `PIC`, `TEAM_LEADER`, `MANAGER`, `VP` |
+| `pic_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Single Responsible Lead Developer / Submitter |
+| `approval_tier_target` | `VARCHAR(30)` | NOT NULL, DEFAULT 'TEAM_LEADER' | Publishing target: `PIC`, `TEAM_LEADER`, `MANAGER`, `VP` |
+| `description` | `TEXT` | NULL | High-level application summary |
+| `development_status` | `VARCHAR(30)` | NOT NULL, DEFAULT 'DEVELOPMENT' | `DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED` |
+| `image_url` | `VARCHAR(255)` | NULL | Relative path to uploaded application icon |
 | `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 | `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
@@ -115,11 +116,10 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `application_id` | `VARCHAR(36)` | NOT NULL, FK(`applications.id`) | Parent application |
-| `version_number` | `VARCHAR(20)` | NOT NULL | Semantic version string (e.g., "v1.0.0") |
-| `release_notes` | `TEXT` | NULL | Changelog and release summary |
-| `status` | `VARCHAR(50)` | NOT NULL, DEFAULT 'DRAFT' | `DRAFT`, `IN_REVIEW`, `PUBLISHED`, `REJECTED` |
-| `is_active` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | `true` if this version is the active published view |
-| `published_at` | `DATETIME(3)` | NULL | Timestamp when published |
+| `version_number` | `VARCHAR(30)` | NOT NULL | Semantic version string (e.g., "1.0.0", "1.1.0") |
+| `status` | `VARCHAR(30)` | NOT NULL, DEFAULT 'DRAFT' | `DRAFT`, `IN_REVIEW`, `PUBLISHED`, `REJECTED` |
+| `is_active` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | `true` only for the single active published version |
+| `change_note` | `TEXT` | NULL | Changelog and release summary |
 | `created_by` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | Creator user ID |
 | `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 | `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
@@ -779,7 +779,8 @@ d:\Magang\KMS\
 │   ├── schema.prisma                  # Authoritative 24-table Prisma schema
 │   └── seed.ts                        # Minimal seed: Super Admin & Master Permissions
 ├── storage/
-│   └── documents/                     # Local physical uploaded files (gitignored)
+│   ├── public/                        # Public media: projects/{id}/images, apps/{id}/icon, .../screens, .../flows
+│   └── private/                       # Protected documents: apps/{id}/versions/{versionId}/documents
 ├── src/
 │   ├── config/
 │   │   ├── database.ts                # PrismaClient singleton
@@ -796,34 +797,42 @@ d:\Magang\KMS\
 │   │   ├── approval.controller.ts
 │   │   ├── document.controller.ts
 │   │   ├── search.controller.ts       # Global Omnibox Search Controller
-│   │   └── role.controller.ts
+│   │   ├── user.controller.ts         # User Management Controller
+│   │   └── role.controller.ts         # Role & Dynamic Permission Controller
 │   ├── middlewares/                   # Gatekeepers & Security Guards
 │   │   ├── auth.middleware.ts         # JWT HttpOnly Cookie extractor
-│   │   ├── permission.middleware.ts   # Action Guard: requirePermission(...)
+│   │   ├── permission.middleware.ts   # Action Guard: requirePermission(...) with In-Memory Cache
 │   │   ├── resource.middleware.ts     # Scope Guard: requireResourceAccess(...)
 │   │   ├── upload.middleware.ts       # Multer configuration & file filter
 │   │   └── error.middleware.ts        # Global error boundary & uncaught exception handler
 │   ├── services/                      # Business Logic & Prisma Transactions (All Mutations)
 │   │   ├── auth.service.ts
+│   │   ├── function.service.ts
 │   │   ├── project.service.ts
 │   │   ├── application.service.ts
 │   │   ├── version.service.ts         # Add Version deep-clone transaction
 │   │   ├── approval.service.ts        # Sequential approval engine & auto-publish
 │   │   ├── crypto.service.ts          # Canonical JSON SHA-256 & HMAC-SHA256 signature
 │   │   ├── mindmap.service.ts         # Derived 4-branch aggregation service
-│   │   └── search.service.ts          # Global unified multi-entity search service
+│   │   ├── search.service.ts          # Global unified multi-entity search service
+│   │   ├── user.service.ts            # User Management CRUD service
+│   │   └── role.service.ts            # Role Management & dynamic permission assignment
 │   ├── utils/
 │   │   ├── api-response.ts            # Envelope response helper (success & error)
 │   │   ├── pagination.ts              # Standard pagination & query parameter helper
+│   │   ├── permission-cache.ts        # In-Memory PermissionCache singleton (0 ms latency)
 │   │   └── file-hash.ts               # File stream SHA-256 checksum calculator
 │   ├── routes/
 │   │   ├── index.ts                   # Router aggregator mounted at /api/v1
 │   │   ├── auth.routes.ts
+│   │   ├── function.routes.ts
 │   │   ├── project.routes.ts
 │   │   ├── application.routes.ts
 │   │   ├── version.routes.ts
 │   │   ├── approval.routes.ts
-│   │   └── search.routes.ts           # Global search router
+│   │   ├── search.routes.ts           # Global search router
+│   │   ├── user.routes.ts             # User Management routes
+│   │   └── role.routes.ts             # Role & Permission routes
 │   ├── app.ts                         # Express app configuration & middleware pipeline
 │   └── server.ts                      # Server bootstrap & port listener
 ├── package.json
@@ -1142,11 +1151,21 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 }
 ```
 
+### 7.4. Guard 3 vs Guard 2 Scope Boundaries & Project View-Only Mode
+
+To ensure total architectural clarity across the engineering team:
+1. **Hierarchical Scoping Scope:** Guard 3 (`requireResourceAccess`) is attached **ONLY** to endpoints that operate on specific Projects (`/projects/:projectId/...`) or Applications (`/applications/:appId/...`) and their child version/documentation trees.
+2. **Global Administrative Modules:** Modules such as User Management (`/api/v1/users`), Role Management (`/api/v1/roles`), and Division Master (`/api/v1/functions`) have NO concept of project/application ownership. They are protected strictly by **Guard 1 (`authGuard`)** and **Guard 2 (`requirePermission`)**.
+3. **Default Role Lockdown:** By default, User and Role Management permissions (`USER_*`, `ROLE_*`) are granted exclusively to `ROLE_SUPER_ADMIN`. VP, Manager, Team Leader, and PIC cannot access User or Role Management.
+4. **Dynamic Super Admin Delegation:** Super Admin can dynamically delegate any administrative or operational permission (such as `USER_VIEW`, `USER_CREATE`, `ROLE_VIEW`, `PROJECT_CREATE`) to any role at runtime via `PUT /api/v1/roles/:roleId/permissions`. When saved, `PermissionCache.refresh()` invalidates the in-memory cache instantly with 0 ms DB latency and zero server restart.
+5. **Project View-Only vs Management:** Team Leader and PIC by default hold `PROJECT_VIEW` (View-Only). In the frontend, they can browse the projects catalog, but the `[+ Create Project]` button is omitted. Any direct HTTP request to `POST /api/v1/projects` is rejected with `403 FORBIDDEN` by Guard 2 (`requirePermission('PROJECT_CREATE')`).
+6. **Frontend Synchronization Contract:** The frontend calls `GET /api/v1/auth/me` upon login to retrieve user info and their flat `permissions: string[]` list. All sidebar menus, page guards, and buttons render conditionally based on `permissions.includes(...)`.
+
 ---
 
-## 8. Master Permission Seed Catalog (48 Granular Permissions)
+## 8. Master Permission Seed Catalog (44 Granular Permissions)
 
-The standard database seed includes the following 48 permissions:
+The standard database seed includes the following 44 permissions:
 
 ```typescript
 export const MASTER_PERMISSIONS = [
@@ -1204,10 +1223,23 @@ export const MASTER_PERMISSIONS = [
   { code: 'USER_DELETE', name: 'Delete User', group: 'RBAC' },
   { code: 'ROLE_VIEW', name: 'View Roles & Permissions', group: 'RBAC' },
   { code: 'ROLE_CREATE', name: 'Create Role', group: 'RBAC' },
+  { code: 'ROLE_UPDATE', name: 'Update Role', group: 'RBAC' },
   { code: 'ROLE_UPDATE_PERMISSIONS', name: 'Update Role Permissions', group: 'RBAC' },
   { code: 'ROLE_DELETE', name: 'Delete Role', group: 'RBAC' }
 ];
 ```
+
+### 8.1. Default Role-Permissions Seed Matrix
+
+The standard database seed maps initial permissions across the 5 system roles as follows:
+
+| System Role | Granted Permissions in Default Seed | Administrative / Project Permissions Scope |
+|---|---|---|
+| **`ROLE_SUPER_ADMIN`** | All 44 permissions | Programmatic master-key bypass. Sole default manager of Users and Roles. Can delegate any module to any role. |
+| **`ROLE_VP`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_ACTION_VP`, `APPROVAL_VERIFY_INTEGRITY` | Executive Cross-Function Visibility & Tier 4 Approver. Zero access to `/users` or `/roles` by default. |
+| **`ROLE_MANAGER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `PROJECT_CREATE`, `PROJECT_UPDATE`, `PROJECT_ASSIGN_USER`, `APPLICATION_*`, `VERSION_*`, `APPROVAL_ACTION_MGR`, `DOC_SECTION_*` | Division-level management of Projects and Applications. Tier 3 Approver. Zero access to `/users` or `/roles` by default (can be delegated by Super Admin). |
+| **`ROLE_TEAM_LEADER`** | `PROJECT_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_*`, `APPROVAL_ACTION_ASST_MGR`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects. Manages child applications under assigned projects. Tier 2 Approver. Zero access to `/users` or `/roles`. |
+| **`ROLE_PIC`** | `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_CREATE`, `VERSION_SUBMIT`, `APPROVAL_ACTION_PIC`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Application technical contributor and author of draft documentation. Tier 1 Approver. Zero access to `/users` or `/roles`. |
 
 ---
 
@@ -1952,30 +1984,48 @@ Mounted at base URL `/api/v1`:
 | `POST` | `/projects` | `authGuard`, `requirePermission('PROJECT_CREATE')` | None | Create new project |
 | `POST` | `/projects/:projectId/assign` | `authGuard`, `requirePermission('PROJECT_ASSIGN_USER')` | None | Assign user to project |
 
-### 10.4. Applications (`/api/v1/applications`)
+### 10.4. Applications (`/applications`)
 | Method | Route | Guards | Query Parameters | Description |
 |---|---|---|---|---|
-| `GET` | `/applications` | `authGuard`, `requirePermission('APPLICATION_VIEW')` | `?page=1&limit=10&search=&project_id=&application_type=&development_status=&sortBy=created_at&sortOrder=desc` | List accessible applications with multi-criteria search |
-| `POST` | `/applications` | `authGuard`, `requirePermission('APPLICATION_CREATE')` | None | Create application & auto-init v1.0.0 DRAFT |
-| `GET` | `/applications/:appId` | `authGuard`, `requireResourceAccess('application')` | None | Get application details & active published version |
-| `POST` | `/applications/:appId/assign` | `authGuard`, `requirePermission('APPLICATION_ASSIGN_USER')` | None | Assign PIC to application |
+| `GET` | `/applications` | `authGuard`, `requirePermission('APPLICATION_VIEW')` | `?page=1&limit=10&search=&project_id=&application_type=&development_status=&sortBy=created_at&sortOrder=desc` | List accessible applications (4-tier scoped + strict assignment) |
+| `POST` | `/applications` | `authGuard`, `requirePermission('APPLICATION_CREATE')` | None | Create application (supports direct logo upload via multipart `icon`), auto-sync PIC to `user_applications`, & auto-init Version `1.0.0` DRAFT in atomic tx |
+| `GET` | `/applications/:appId` | `authGuard`, `requirePermission('APPLICATION_VIEW')`, `requireResourceAccess('application')` | None | Get application details, members, & active published version |
+| `PUT` | `/applications/:appId` | `authGuard`, `requirePermission('APPLICATION_UPDATE')`, `requireResourceAccess('application')` | None | Update application metadata, development status, or PIC |
+| `DELETE` | `/applications/:appId` | `authGuard`, `requirePermission('APPLICATION_DELETE')`, `requireResourceAccess('application')` | None | Delete application (only if no versions or draft only) |
+| `POST` | `/applications/:appId/users` | `authGuard`, `requirePermission('APPLICATION_ASSIGN_USER')`, `requireResourceAccess('application')` | None | Assign team members / collaborators to application |
+| `DELETE` | `/applications/:appId/users/:userId` | `authGuard`, `requirePermission('APPLICATION_ASSIGN_USER')`, `requireResourceAccess('application')` | None | Remove team member / collaborator from application |
+| `POST` | `/applications/:appId/upload-icon` | `authGuard`, `requirePermission('APPLICATION_UPDATE')`, `requireResourceAccess('application')`, `uploadImage('app-icon')` | None | Upload application icon (`storage/public/applications/:appId/icon/`) |
 
-### 10.5. Versions & Approvals (`/api/v1/applications/:appId/versions`, `/api/v1/approvals`)
+### 10.5. Versions & Approvals (`/applications/:appId/versions`, `/approvals`)
 | Method | Route | Guards | Query Parameters | Description |
 |---|---|---|---|---|
-| `GET` | `.../versions` | `authGuard`, `requireResourceAccess('application')` | `?page=1&limit=10&status=&search=` | List versions for application |
-| `POST` | `.../versions` | `authGuard`, `requirePermission('VERSION_CREATE')` | None | **Add Version** (Atomic deep-clone from existing version) |
-| `POST` | `.../versions/:versionId/submit` | `authGuard`, `requirePermission('VERSION_SUBMIT')` | None | Submit draft to `IN_REVIEW` |
+| `GET` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | `?page=1&limit=10&status=&search=` | List versions for application |
+| `GET` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | None | Get single version metadata & status |
+| `POST` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_CREATE')`, `requireResourceAccess('application')` | None | **Add Version** (Manual SemVer + change note; atomic deep-clone; rejected if existing draft/review active) |
+| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard`, `requirePermission('VERSION_SUBMIT')`, `requireResourceAccess('application')` | None | Submit draft to `IN_REVIEW` (Tier 1 PIC only) |
+| `DELETE` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_DELETE')`, `requireResourceAccess('application')` | None | Delete DRAFT version (PUBLISHED versions permanently locked) |
 | `GET` | `/approvals` | `authGuard`, `requirePermission('APPROVAL_VIEW_LOGS')` | `?page=1&limit=10&approval_tier=&action=` | View approval audit logs |
-| `POST` | `/approvals/:versionId/action` | `authGuard`, `requirePermission('APPROVAL_ACTION_*')` | None | Approve or Reject (signs hash, triggers auto-publish) |
+| `POST` | `/approvals/:versionId/action` | `authGuard`, `requirePermission('APPROVAL_ACTION_*')` | None | Approve or Reject (signs HMAC hash, triggers auto-publish) |
 | `GET` | `/approvals/:versionId/verify` | `authGuard`, `requirePermission('APPROVAL_VERIFY_INTEGRITY')` | None | **On-Demand** Cryptographic Verification |
-| `GET` | `.../versions/:versionId/mindmap` | `authGuard`, `requireResourceAccess('application')` | None | Derived 4-branch Virtual Mindmap |
+| `GET` | `/applications/:appId/versions/:versionId/mindmap` | `authGuard`, `requirePermission('APPLICATION_VIEW')`, `requireResourceAccess('application')` | None | Derived 4-branch Virtual Mindmap |
 
 ### 10.6. Users & RBAC (`/api/v1/users`, `/api/v1/roles`)
+
+*Note: All User and Role management endpoints operate globally and are protected by Guard 1 (`authGuard`) and Guard 2 (`requirePermission`). They do NOT use Guard 3. Access is blocked by default for non-admin roles unless explicitly granted by Super Admin.*
+
 | Method | Route | Guards | Query Parameters | Description |
 |---|---|---|---|---|
-| `GET` | `/users` | `authGuard`, `requirePermission('USER_VIEW')` | `?page=1&limit=10&search=&role_id=&function_id=&is_active=` | List users with filtering & search |
+| `GET` | `/users` | `authGuard`, `requirePermission('USER_VIEW')` | `?page=1&limit=10&search=&role_id=&function_id=&is_active=` | List users with filtering, sorting, & search |
+| `POST` | `/users` | `authGuard`, `requirePermission('USER_CREATE')` | None | Create new user account |
+| `GET` | `/users/:userId` | `authGuard`, `requirePermission('USER_VIEW')` | None | Get specific user account profile |
+| `PUT` | `/users/:userId` | `authGuard`, `requirePermission('USER_UPDATE')` | None | Update user profile, division, role, or status |
+| `DELETE` | `/users/:userId` | `authGuard`, `requirePermission('USER_DELETE')` | None | Deactivate or delete user account |
 | `GET` | `/roles` | `authGuard`, `requirePermission('ROLE_VIEW')` | None | List roles and granted permissions |
+| `POST` | `/roles` | `authGuard`, `requirePermission('ROLE_CREATE')` | None | Create custom enterprise role (Unified All-in-One: accepts name, code, desc, & permission_codes) |
+| `GET` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_VIEW')` | None | Get role details with currently mapped permissions |
+| `PUT` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_UPDATE')` | None | Update role name, description, and/or permissions simultaneously (Unified All-in-One) |
+| `PUT` | `/roles/:roleId/permissions` | `authGuard`, `requirePermission('ROLE_UPDATE_PERMISSIONS')` | None | Dynamically mutate role permissions (triggers `PermissionCache.refresh()`) |
+| `DELETE` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_DELETE')` | None | Delete custom enterprise role |
 
 ---
 

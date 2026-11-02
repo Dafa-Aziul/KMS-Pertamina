@@ -38,6 +38,7 @@ Detailed architectural directives, security guards, and coding guidelines are mo
 - **API & Coding Standards**: [.agents/rules/04-api-and-coding-standards.md](.agents/rules/04-api-and-coding-standards.md)
 - **Database & Prisma Conventions**: [.agents/rules/05-database-and-prisma-conventions.md](.agents/rules/05-database-and-prisma-conventions.md)
 - **Error Handling & Validation**: [.agents/rules/06-error-handling-and-validation.md](.agents/rules/06-error-handling-and-validation.md)
+- **Anti-Spaghetti Code & DRY**: [.agents/rules/07-clean-code-and-dry.md](.agents/rules/07-clean-code-and-dry.md)
 
 ---
 
@@ -51,13 +52,25 @@ Multi-step procedures and runbooks are loaded on demand via Antigravity Skills:
 - **10 Documentation Sections**: [.agents/skills/kms-documentation-sections/SKILL.md](.agents/skills/kms-documentation-sections/SKILL.md)
 - **Document Upload & SHA-256**: [.agents/skills/kms-document-upload/SKILL.md](.agents/skills/kms-document-upload/SKILL.md)
 - **Global Omnibox Search Engine**: [.agents/skills/kms-global-search/SKILL.md](.agents/skills/kms-global-search/SKILL.md)
+- **Hybrid Real-Time Notifications (DB + SSE)**: [.agents/skills/kms-notification-sse/SKILL.md](.agents/skills/kms-notification-sse/SKILL.md)
+- **Clean Code & Anti-Spaghetti Refactoring**: [.agents/skills/kms-clean-code/SKILL.md](.agents/skills/kms-clean-code/SKILL.md)
 
 ---
 
 ## 4. Core Summary
-1. **Tech Stack**: Node.js v20+, TypeScript (Strict), Express.js, Prisma ORM, MySQL (UUID v4), bcryptjs, HttpOnly JWT cookies.
-2. **Immutability**: Published versions are permanently read-only.
-3. **Atomic Transactions**: Deep-cloning (`addVersion`) and publish transitions must run in `prisma.$transaction`.
-4. **Three Mandatory Guards**: `authGuard` $\rightarrow$ `requirePermission` $\rightarrow$ `requireResourceAccess`.
-5. **Virtual Mindmap**: Computed view on-the-fly, no physical table.
-6. **No Business Logic in Controllers**: Controllers only parse and format; all business logic lives in `services/`.
+1. **Tech Stack & Path Aliases**: Node.js v20+, TypeScript (Strict) with mandatory `@/*` path aliases (`0` relative `./` or `../` imports), Express.js, Prisma ORM, MySQL (UUID v4), `bcryptjs`, HttpOnly JWT cookies, Server-Sent Events (SSE), and Interactive Swagger UI at `/api-docs`.
+2. **Immutability & Single Pipeline**: Published versions are permanently read-only. An application can have at most ONE non-published version (`DRAFT` or `IN_REVIEW`) at a time. `POST /applications` supports direct logo upload, auto-creates Version `1.0.0` DRAFT & auto-syncs `pic_id` to `user_applications` in `prisma.$transaction`.
+3. **Atomic Transactions & Anti-N+1**: Deep-cloning (`addVersion` via pre-generated UUIDs + batch `createMany`), application auto-init, Unified All-in-One role creation/mutation (`POST /roles` & `PUT /roles/:roleId` calling `PermissionCache.refresh()` **after** transaction commit), and publish transitions must run in `prisma.$transaction`.
+4. **Three Mandatory Guards, User Active/Non-Active Status & Assignment-Driven Scoping**:
+   - `authGuard` (validates HttpOnly JWT cookie + 0 ms `PermissionCache.isUserInactive` check; new users default to `ACTIVE` on `POST /users`, and `ACTIVE`/`INACTIVE` (`NON_ACTIVE`) status is managed on Edit User via `PUT /users/:userId`).
+   - `requirePermission` (In-Memory 0 ms PBAC across ALL modules).
+   - `requireResourceAccess` & `ResourceScopeHelper` (4-Tier Hierarchy + Assignment-Driven Scoping so dynamic custom roles like `ROLE_INTERN` / "Anak Magang" assigned at the application level automatically see their parent project and only their assigned applications).
+5. **Virtual Mindmap, Global Search, Executive Dashboard, & Hybrid Real-Time Notifications (DB + SSE)**:
+   - Computed on-the-fly (`GET /applications/:appId/mindmap`, `GET /search`, `GET /dashboard/summary`, `GET /approvals/pending`).
+   - Hybrid Notification Engine (`GET /notifications/stream`, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read`) persisting 12 notification types in MySQL (`notifications` table) + pushing real-time SSE via `SseManager`.
+6. **4-Pillar Clean Architecture (`services/` + `helpers/` + `mappers/` + `utils/`)**:
+   - **`src/controllers/`**: Thin HTTP request parsing & response formatting only (zero Prisma queries or business logic).
+   - **`src/services/`**: Main business use-cases and `prisma.$transaction` orchestration (~150–250 lines per file).
+   - **`src/helpers/`**: Shared/heavy business sub-routines (`ApprovalHelper`, `VersionHelper`, `RbacHelper`, `NotificationHelper`) so services stay concise.
+   - **`src/mappers/`**: Domain-separated DTO / JSON formatters (`ProjectMapper`, `ApplicationMapper`, `ApprovalMapper`, `RbacMapper`, `NotificationMapper`).
+   - **`src/utils/`**: Pure technical utilities (`AppError`, `ResourceScopeHelper`, `PermissionCache`, `SseManager`, `file-hash`, `crypto-integrity`, `pagination`, `api-response`).
