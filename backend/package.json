@@ -5,7 +5,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc && node .agents/scripts/resolve-paths.js",
+    "build": "tsc && node scripts/resolve-paths.js",
     "start": "node dist/server.js",
     "test": "tsx tests/run-phases.ts",
     "test:phase1": "tsx tests/run-phases.ts 1",
