@@ -1,0 +1,739 @@
+import fs from 'fs';
+import path from 'path';
+import { prisma } from '@/config/database';
+import { UserSession } from '@/middlewares/auth.middleware';
+import { AppError } from '@/utils/app-error';
+import { calculateFileHash, deleteFileSafe } from '@/utils/file-hash';
+import { ApplicationMapper } from '@/mappers';
+import { VersionHelper } from '@/helpers/version.helper';
+import { NotificationHelper } from '@/helpers/notification.helper';
+import {
+  UpsertAboutInput,
+  UpsertInformationInput,
+  BatchReplaceLinksInput,
+  BatchReplaceRolesInput,
+  RoleItemInput,
+  UpsertFeatureInput,
+  CreateFeatureFlowInput,
+  CreateFeatureScreenInput,
+  BatchReplaceArchitectureInput,
+  BatchReplaceTechStackInput,
+  BatchReplaceHistoryInput,
+  BatchReplaceTeamInput,
+  UploadDocumentMetadataInput
+} from '@/validations/documentation.validation';
+
+export class DocumentationService {
+  // Bulk read all 10 sections
+
+  static async getAllSections(appId: string, versionId: string) {
+    await VersionHelper.verifyVersionExists(appId, versionId);
+
+    const data = await prisma.application_versions.findUnique({
+      where: { id: versionId },
+      include: {
+        about: true,
+        information: true,
+        links: { orderBy: { created_at: 'asc' } },
+        roles: { orderBy: { created_at: 'asc' } },
+        features: {
+          include: {
+            role_accesses: { include: { role: { select: { id: true, role_name: true } } } },
+            flows: { orderBy: { created_at: 'asc' } },
+            screens: { orderBy: { created_at: 'asc' } }
+          }
+        },
+        layers: { orderBy: { layer_order: 'asc' } },
+        tech_stacks: { orderBy: { category: 'asc' } },
+        history: { orderBy: { history_date: 'desc' } },
+        team: true,
+        documents: { orderBy: { last_updated: 'desc' } }
+      }
+    });
+
+    return {
+      version_id: data!.id,
+      version_number: data!.version_number,
+      status: data!.status,
+      is_active: data!.is_active,
+      sections: {
+        about: data!.about ?? null,
+        information: data!.information ?? null,
+        links: data!.links,
+        roles: data!.roles,
+        features: data!.features.map((f) => ApplicationMapper.toFeatureDto(f)),
+        architecture: data!.layers,
+        tech_stacks: data!.tech_stacks,
+        history: data!.history,
+        team: data!.team,
+        documents: data!.documents.map((d) => ApplicationMapper.toDocumentDto(d))
+      }
+    };
+  }
+
+  // Section 1: About
+
+  static async upsertAbout(appId: string, versionId: string, input: UpsertAboutInput) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    return await prisma.application_about.upsert({
+      where: { application_version_id: versionId },
+      create: {
+        application_version_id: versionId,
+        overview: input.overview,
+        objective: input.objective,
+        target_user: input.target_user
+      },
+      update: {
+        overview: input.overview,
+        objective: input.objective,
+        target_user: input.target_user
+      }
+    });
+  }
+
+  // Section 2: Information
+
+  static async upsertInformation(appId: string, versionId: string, input: UpsertInformationInput) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const payload = {
+      status: input.status ?? null,
+      first_developed: input.first_developed ? new Date(input.first_developed) : null,
+      last_updated: input.last_updated ? new Date(input.last_updated) : new Date(),
+      total_users: input.total_users ?? null,
+      developer: input.developer ?? null
+    };
+
+    return await prisma.application_information.upsert({
+      where: { application_version_id: versionId },
+      create: { application_version_id: versionId, ...payload },
+      update: payload
+    });
+  }
+
+  // Section 3: Links
+
+  static async replaceLinks(appId: string, versionId: string, input: BatchReplaceLinksInput) {
+    return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+      await tx.application_links.deleteMany({ where: { application_version_id: versionId } });
+
+      if (input.items.length > 0) {
+        await tx.application_links.createMany({
+          data: input.items.map((item) => ({
+            application_version_id: versionId,
+            link_type: item.link_type,
+            label: item.label,
+            url: item.url
+          }))
+        });
+      }
+
+      return await tx.application_links.findMany({
+        where: { application_version_id: versionId },
+        orderBy: { created_at: 'asc' }
+      });
+    });
+  }
+
+  static async createLink(appId: string, versionId: string, input: { link_type: string; label: string; url: string }) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    return await prisma.application_links.create({
+      data: {
+        application_version_id: versionId,
+        link_type: input.link_type,
+        label: input.label,
+        url: input.url
+      }
+    });
+  }
+
+  static async deleteLink(appId: string, versionId: string, linkId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    const existing = await prisma.application_links.findFirst({
+      where: { id: linkId, application_version_id: versionId }
+    });
+    if (!existing) throw AppError.notFound('LINK_NOT_FOUND', 'Tautan aplikasi tidak ditemukan.');
+    await prisma.application_links.delete({ where: { id: linkId } });
+    return null;
+  }
+
+  // Section 4: Roles
+
+  static async replaceRoles(appId: string, versionId: string, input: BatchReplaceRolesInput) {
+    return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+
+      const existingItems = input.items.filter((i) => Boolean(i.id));
+      const newItems = input.items.filter((i) => !i.id);
+      const incomingIds = existingItems.map((i) => i.id!);
+
+      await tx.application_roles.deleteMany({
+        where: {
+          application_version_id: versionId,
+          ...(incomingIds.length > 0 ? { id: { notIn: incomingIds } } : {})
+        }
+      });
+
+      if (existingItems.length > 0) {
+        await Promise.all(
+          existingItems.map((item) =>
+            tx.application_roles.upsert({
+              where: { id: item.id! },
+              create: {
+                id: item.id!,
+                application_version_id: versionId,
+                role_name: item.role_name,
+                access_level: item.access_level ?? null,
+                description: item.description ?? null
+              },
+              update: {
+                role_name: item.role_name,
+                access_level: item.access_level ?? null,
+                description: item.description ?? null
+              }
+            })
+          )
+        );
+      }
+
+      if (newItems.length > 0) {
+        await tx.application_roles.createMany({
+          data: newItems.map((item) => ({
+            application_version_id: versionId,
+            role_name: item.role_name,
+            access_level: item.access_level ?? null,
+            description: item.description ?? null
+          }))
+        });
+      }
+
+      return await tx.application_roles.findMany({
+        where: { application_version_id: versionId },
+        orderBy: { created_at: 'asc' }
+      });
+    });
+  }
+
+  static async createRole(appId: string, versionId: string, input: RoleItemInput) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    return await prisma.application_roles.create({
+      data: {
+        application_version_id: versionId,
+        role_name: input.role_name,
+        access_level: input.access_level ?? null,
+        description: input.description ?? null
+      }
+    });
+  }
+
+  static async deleteRole(appId: string, versionId: string, roleId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const role = await prisma.application_roles.findFirst({
+      where: { id: roleId, application_version_id: versionId }
+    });
+    if (!role) throw AppError.notFound('ROLE_NOT_FOUND', 'Peran aplikasi tidak ditemukan.');
+
+    await prisma.application_roles.delete({ where: { id: roleId } });
+    return null;
+  }
+
+  // Section 5: Features, flows, & screens
+
+  static async createFeature(appId: string, versionId: string, input: UpsertFeatureInput) {
+    const created = await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+
+      const feature = await tx.application_features.create({
+        data: {
+          application_version_id: versionId,
+          feature_name: input.feature_name,
+          description: input.description,
+          build_date: input.build_date ? new Date(input.build_date) : null,
+          last_updated: input.last_updated ? new Date(input.last_updated) : new Date()
+        }
+      });
+
+      if (input.role_ids && input.role_ids.length > 0) {
+        const validRoles = await tx.application_roles.findMany({
+          where: { application_version_id: versionId, id: { in: input.role_ids } },
+          select: { id: true }
+        });
+
+        if (validRoles.length > 0) {
+          await tx.role_feature_access.createMany({
+            data: validRoles.map((r) => ({ role_id: r.id, feature_id: feature.id })),
+            skipDuplicates: true
+          });
+        }
+      }
+
+      return await tx.application_features.findUnique({
+        where: { id: feature.id },
+        include: {
+          role_accesses: { include: { role: { select: { id: true, role_name: true } } } },
+          flows: true,
+          screens: true
+        }
+      });
+    });
+
+    return ApplicationMapper.toFeatureDto(created);
+  }
+
+  static async updateFeature(appId: string, versionId: string, featureId: string, input: UpsertFeatureInput) {
+    const updated = await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+
+      const existing = await tx.application_features.findFirst({
+        where: { id: featureId, application_version_id: versionId }
+      });
+      if (!existing) throw AppError.notFound('FEATURE_NOT_FOUND', 'Fitur aplikasi tidak ditemukan.');
+
+      await tx.application_features.update({
+        where: { id: featureId },
+        data: {
+          feature_name: input.feature_name,
+          description: input.description,
+          build_date: input.build_date ? new Date(input.build_date) : existing.build_date,
+          last_updated: input.last_updated ? new Date(input.last_updated) : new Date()
+        }
+      });
+
+      if (input.role_ids !== undefined) {
+        await tx.role_feature_access.deleteMany({ where: { feature_id: featureId } });
+        if (input.role_ids.length > 0) {
+          const validRoles = await tx.application_roles.findMany({
+            where: { application_version_id: versionId, id: { in: input.role_ids } },
+            select: { id: true }
+          });
+          if (validRoles.length > 0) {
+            await tx.role_feature_access.createMany({
+              data: validRoles.map((r) => ({ role_id: r.id, feature_id: featureId })),
+              skipDuplicates: true
+            });
+          }
+        }
+      }
+
+      return await tx.application_features.findUnique({
+        where: { id: featureId },
+        include: {
+          role_accesses: { include: { role: { select: { id: true, role_name: true } } } },
+          flows: true,
+          screens: true
+        }
+      });
+    });
+
+    return ApplicationMapper.toFeatureDto(updated);
+  }
+
+  static async deleteFeature(appId: string, versionId: string, featureId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const feature = await prisma.application_features.findFirst({
+      where: { id: featureId, application_version_id: versionId },
+      include: { flows: true, screens: true }
+    });
+    if (!feature) throw AppError.notFound('FEATURE_NOT_FOUND', 'Fitur aplikasi tidak ditemukan.');
+
+    await prisma.application_features.delete({ where: { id: featureId } });
+
+    for (const flow of feature.flows) deleteFileSafe(flow.preview_url);
+    for (const screen of feature.screens) deleteFileSafe(screen.image_url);
+
+    return null;
+  }
+
+  static async addFeatureFlow(
+    appId: string,
+    versionId: string,
+    featureId: string,
+    input: CreateFeatureFlowInput,
+    uploadedFilename?: string
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const feature = await prisma.application_features.findFirst({
+      where: { id: featureId, application_version_id: versionId }
+    });
+    if (!feature) throw AppError.notFound('FEATURE_NOT_FOUND', 'Fitur aplikasi tidak ditemukan.');
+
+    const previewUrl = uploadedFilename
+      ? `/storage/public/applications/${appId}/versions/${versionId}/flows/${uploadedFilename}`
+      : input.preview_url;
+
+    if (!previewUrl) {
+      throw AppError.badRequest('PREVIEW_REQUIRED', 'Gambar diagram alur wajib disertakan.');
+    }
+
+    return await prisma.feature_flows.create({
+      data: {
+        feature_id: featureId,
+        flow_name: input.flow_name,
+        flow_type: input.flow_type,
+        source_url: input.source_url ?? null,
+        preview_url: previewUrl,
+        description: input.description ?? null
+      }
+    });
+  }
+
+  static async deleteFeatureFlow(appId: string, versionId: string, featureId: string, flowId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const flow = await prisma.feature_flows.findFirst({
+      where: { id: flowId, feature_id: featureId, feature: { application_version_id: versionId } }
+    });
+    if (!flow) throw AppError.notFound('FLOW_NOT_FOUND', 'Diagram alur fitur tidak ditemukan.');
+
+    await prisma.feature_flows.delete({ where: { id: flowId } });
+    deleteFileSafe(flow.preview_url);
+    return null;
+  }
+
+  static async addFeatureScreen(
+    appId: string,
+    versionId: string,
+    featureId: string,
+    input: CreateFeatureScreenInput,
+    uploadedFilename?: string
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const feature = await prisma.application_features.findFirst({
+      where: { id: featureId, application_version_id: versionId }
+    });
+    if (!feature) throw AppError.notFound('FEATURE_NOT_FOUND', 'Fitur aplikasi tidak ditemukan.');
+
+    const imageUrl = uploadedFilename
+      ? `/storage/public/applications/${appId}/versions/${versionId}/screens/${uploadedFilename}`
+      : input.image_url;
+
+    if (!imageUrl) {
+      throw AppError.badRequest('IMAGE_REQUIRED', 'Gambar tampilan layar wajib disertakan.');
+    }
+
+    return await prisma.feature_screens.create({
+      data: {
+        feature_id: featureId,
+        screen_name: input.screen_name,
+        description: input.description ?? null,
+        image_url: imageUrl
+      }
+    });
+  }
+
+  static async deleteFeatureScreen(appId: string, versionId: string, featureId: string, screenId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const screen = await prisma.feature_screens.findFirst({
+      where: { id: screenId, feature_id: featureId, feature: { application_version_id: versionId } }
+    });
+    if (!screen) throw AppError.notFound('SCREEN_NOT_FOUND', 'Mockup layar fitur tidak ditemukan.');
+
+    await prisma.feature_screens.delete({ where: { id: screenId } });
+    deleteFileSafe(screen.image_url);
+    return null;
+  }
+
+  // Section 6: Architecture layers
+
+  static async replaceArchitecture(appId: string, versionId: string, input: BatchReplaceArchitectureInput) {
+    return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+      await tx.application_architecture_layers.deleteMany({ where: { application_version_id: versionId } });
+
+      if (input.items.length > 0) {
+        await tx.application_architecture_layers.createMany({
+          data: input.items.map((item) => ({
+            application_version_id: versionId,
+            layer_order: item.layer_order,
+            layer_name: item.layer_name,
+            layer_type: item.layer_type,
+            description: item.description ?? null
+          }))
+        });
+      }
+
+      return await tx.application_architecture_layers.findMany({
+        where: { application_version_id: versionId },
+        orderBy: { layer_order: 'asc' }
+      });
+    });
+  }
+
+  static async createArchitectureLayer(
+    appId: string,
+    versionId: string,
+    input: { layer_order: number; layer_name: string; layer_type: string; description?: string | null }
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    return await prisma.application_architecture_layers.create({
+      data: {
+        application_version_id: versionId,
+        layer_order: input.layer_order,
+        layer_name: input.layer_name,
+        layer_type: input.layer_type,
+        description: input.description ?? null
+      }
+    });
+  }
+
+  static async deleteArchitectureLayer(appId: string, versionId: string, layerId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    const existing = await prisma.application_architecture_layers.findFirst({
+      where: { id: layerId, application_version_id: versionId }
+    });
+    if (!existing) throw AppError.notFound('ARCHITECTURE_LAYER_NOT_FOUND', 'Layer arsitektur tidak ditemukan.');
+    await prisma.application_architecture_layers.delete({ where: { id: layerId } });
+    return null;
+  }
+
+  // Section 7: Technology stack
+
+  static async replaceTechStack(appId: string, versionId: string, input: BatchReplaceTechStackInput) {
+    return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+      await tx.application_technology_stack.deleteMany({ where: { application_version_id: versionId } });
+
+      if (input.items.length > 0) {
+        await tx.application_technology_stack.createMany({
+          data: input.items.map((item) => ({
+            application_version_id: versionId,
+            category: item.category,
+            technology_name: item.technology_name,
+            value: item.value ?? null
+          }))
+        });
+      }
+
+      return await tx.application_technology_stack.findMany({
+        where: { application_version_id: versionId },
+        orderBy: { category: 'asc' }
+      });
+    });
+  }
+
+  static async createTechStack(
+    appId: string,
+    versionId: string,
+    input: { category: string; technology_name: string; value?: string | null }
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    return await prisma.application_technology_stack.create({
+      data: {
+        application_version_id: versionId,
+        category: input.category,
+        technology_name: input.technology_name,
+        value: input.value ?? null
+      }
+    });
+  }
+
+  static async deleteTechStack(appId: string, versionId: string, techId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    const existing = await prisma.application_technology_stack.findFirst({
+      where: { id: techId, application_version_id: versionId }
+    });
+    if (!existing) throw AppError.notFound('TECH_STACK_NOT_FOUND', 'Item teknologi tidak ditemukan.');
+    await prisma.application_technology_stack.delete({ where: { id: techId } });
+    return null;
+  }
+
+  // Section 8: Development history
+
+  static async replaceHistory(appId: string, versionId: string, input: BatchReplaceHistoryInput) {
+    return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+      await tx.application_development_history.deleteMany({ where: { application_version_id: versionId } });
+
+      if (input.items.length > 0) {
+        await tx.application_development_history.createMany({
+          data: input.items.map((item) => ({
+            application_version_id: versionId,
+            history_date: new Date(item.history_date),
+            title: item.title,
+            description: item.description
+          }))
+        });
+      }
+
+      return await tx.application_development_history.findMany({
+        where: { application_version_id: versionId },
+        orderBy: { history_date: 'desc' }
+      });
+    });
+  }
+
+  static async createHistory(
+    appId: string,
+    versionId: string,
+    input: { history_date: string; title: string; description: string }
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    return await prisma.application_development_history.create({
+      data: {
+        application_version_id: versionId,
+        history_date: new Date(input.history_date),
+        title: input.title,
+        description: input.description
+      }
+    });
+  }
+
+  static async deleteHistory(appId: string, versionId: string, historyId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    const existing = await prisma.application_development_history.findFirst({
+      where: { id: historyId, application_version_id: versionId }
+    });
+    if (!existing) throw AppError.notFound('HISTORY_NOT_FOUND', 'Riwayat pengembangan tidak ditemukan.');
+    await prisma.application_development_history.delete({ where: { id: historyId } });
+    return null;
+  }
+
+  // Section 9: Team developers
+
+  static async replaceTeam(appId: string, versionId: string, input: BatchReplaceTeamInput) {
+    return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+      await tx.application_team_developers.deleteMany({ where: { application_version_id: versionId } });
+
+      if (input.items.length > 0) {
+        await tx.application_team_developers.createMany({
+          data: input.items.map((item) => ({
+            application_version_id: versionId,
+            role: item.role,
+            name: item.name,
+            contact: item.contact ?? null
+          }))
+        });
+      }
+
+      return await tx.application_team_developers.findMany({
+        where: { application_version_id: versionId }
+      });
+    });
+  }
+
+  static async createTeamMember(
+    appId: string,
+    versionId: string,
+    input: { role: string; name: string; contact?: string | null }
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    return await prisma.application_team_developers.create({
+      data: {
+        application_version_id: versionId,
+        role: input.role,
+        name: input.name,
+        contact: input.contact ?? null
+      }
+    });
+  }
+
+  static async deleteTeamMember(appId: string, versionId: string, memberId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    const existing = await prisma.application_team_developers.findFirst({
+      where: { id: memberId, application_version_id: versionId }
+    });
+    if (!existing) throw AppError.notFound('TEAM_MEMBER_NOT_FOUND', 'Anggota tim pengembang tidak ditemukan.');
+    await prisma.application_team_developers.delete({ where: { id: memberId } });
+    return null;
+  }
+
+  // Section 10: Documents
+
+  static async listDocuments(appId: string, versionId: string) {
+    await VersionHelper.verifyVersionExists(appId, versionId);
+
+    const docs = await prisma.application_documents.findMany({
+      where: { application_version_id: versionId },
+      orderBy: { last_updated: 'desc' }
+    });
+
+    return docs.map((d) => ApplicationMapper.toDocumentDto(d));
+  }
+
+  static async uploadDocumentFile(
+    appId: string,
+    versionId: string,
+    input: UploadDocumentMetadataInput,
+    file: Express.Multer.File,
+    user?: UserSession
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const fileHash = await calculateFileHash(file.path);
+    const ext = path.extname(file.originalname).toLowerCase().replace('.', '');
+    const relativeFilePath = `/storage/private/applications/${appId}/versions/${versionId}/documents/${file.filename}`;
+
+    const doc = await prisma.application_documents.create({
+      data: {
+        application_version_id: versionId,
+        document_name: input.document_name,
+        category: input.category,
+        version_number: input.version_number || '1.0.0',
+        summary: input.summary ?? null,
+        total_pages: input.total_pages ?? null,
+        file_name: file.originalname,
+        file_path: relativeFilePath,
+        file_hash: fileHash,
+        file_extension: ext || 'bin',
+        file_size: BigInt(file.size)
+      }
+    });
+
+    await NotificationHelper.notifyDocumentUploadedByMember(
+      appId,
+      versionId,
+      input.document_name,
+      input.category,
+      user
+    );
+
+    return ApplicationMapper.toDocumentDto(doc);
+  }
+
+  static async getDocumentForDownload(appId: string, versionId: string, docId: string) {
+    await VersionHelper.verifyVersionExists(appId, versionId);
+
+    const doc = await prisma.application_documents.findFirst({
+      where: { id: docId, application_version_id: versionId }
+    });
+    if (!doc) throw AppError.notFound('DOCUMENT_NOT_FOUND', 'Dokumen tidak ditemukan.');
+
+    const normalized = doc.file_path.replace(/^\/+/, '');
+    const absolutePath = path.join(process.cwd(), normalized);
+
+    if (!fs.existsSync(absolutePath)) {
+      throw AppError.notFound('PHYSICAL_FILE_MISSING', 'Berkas fisik dokumen tidak ditemukan di penyimpanan server.');
+    }
+
+    return {
+      absolutePath,
+      originalFileName: doc.file_name,
+      document: ApplicationMapper.toDocumentDto(doc)
+    };
+  }
+
+  static async deleteDocument(appId: string, versionId: string, docId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const doc = await prisma.application_documents.findFirst({
+      where: { id: docId, application_version_id: versionId }
+    });
+    if (!doc) throw AppError.notFound('DOCUMENT_NOT_FOUND', 'Dokumen tidak ditemukan.');
+
+    await prisma.application_documents.delete({ where: { id: docId } });
+    deleteFileSafe(doc.file_path);
+
+    return null;
+  }
+}
+
+export default DocumentationService;

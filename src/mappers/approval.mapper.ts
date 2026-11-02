@@ -1,0 +1,89 @@
+import { ApprovalTier } from '@/constants/status';
+
+export class ApprovalMapper {
+  static toApprovalLogDto(log: any) {
+    return {
+      id: log.id,
+      approval_code: log.approval_code,
+      application_version_id: log.application_version_id,
+      version_number: log.version?.version_number ?? null,
+      application_id: log.version?.application?.id ?? null,
+      application_name: log.version?.application?.application_name ?? null,
+      project_name: log.version?.application?.project?.project_name ?? null,
+      division: log.version?.application?.project?.function?.name ?? null,
+      tier_level: log.tier_level,
+      action: log.action,
+      comments: log.comments ?? null,
+      content_hash: log.content_hash,
+      signature_hash: log.signature_hash,
+      ip_address: log.ip_address,
+      user_agent: log.user_agent,
+      approver: log.approver
+        ? {
+            id: log.approver.id,
+            name: log.approver.name,
+            email: log.approver.email,
+            job_title: log.approver.job_title
+          }
+        : null,
+      action_at: log.action_at
+    };
+  }
+
+  static toPendingInboxItemDto(
+    v: any,
+    approvedTiersInCycle: Set<string>,
+    currentPendingTier: ApprovalTier | null,
+    canActNow: boolean
+  ) {
+    return {
+      version_id: v.id,
+      version_number: v.version_number,
+      status: v.status,
+      change_note: v.change_note,
+      submitted_by: v.author,
+      updated_at: v.updated_at,
+      application: {
+        id: v.application.id,
+        application_name: v.application.application_name,
+        image_url: v.application.image_url,
+        project_id: v.application.project_id,
+        project_name: v.application.project.project_name,
+        division: v.application.project.function?.name ?? null
+      },
+      approval_progress: {
+        approval_tier_target: v.application.approval_tier_target,
+        completed_tiers: Array.from(approvedTiersInCycle),
+        current_pending_tier: currentPendingTier,
+        can_act_now: canActNow
+      },
+      recent_logs: (v.approval_logs || []).slice(-3).map((l: any) => ({
+        id: l.id,
+        approval_code: l.approval_code,
+        tier_level: l.tier_level,
+        action: l.action,
+        comments: l.comments,
+        approver: l.approver,
+        action_at: l.action_at
+      }))
+    };
+  }
+
+  static mapGroupByCount<T extends Record<string, any>>(
+    rows: T[],
+    keyField: keyof T,
+    defaultKeys: string[] = []
+  ): Record<string, number> {
+    const result: Record<string, number> = {};
+    for (const k of defaultKeys) {
+      result[k] = 0;
+    }
+    for (const row of rows) {
+      const key = String(row[keyField] ?? 'UNSPECIFIED');
+      result[key] = row._count?.id ?? 0;
+    }
+    return result;
+  }
+}
+
+export default ApprovalMapper;
