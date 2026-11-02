@@ -248,10 +248,7 @@ Bagi rekan pengembang yang bertugas mengembangkan antarmuka (*frontend*):
    ```bash
    cd frontend
    ```
-2. Anda bebas menginisialisasi framework pilihan Anda (misalnya React + Vite):
-   ```bash
-   npm create vite@latest .
-   ```
+2. Inisialisasi atau pasang framework/stack pilihan Anda (Next.js, Vite/React, Vue/Nuxt, Svelte, dsb.) langsung di direktori ini.
 3. **Koneksi Kritis API**:
    - **Base URL API**: `http://localhost:5000/api/v1`
    - **Autentikasi**: Wajib menyertakan opsi kredensial cookie:
