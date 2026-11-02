@@ -1,5 +1,4 @@
-// Knowledge Management System (KMS) — Prisma Schema Specification v2.0
-// Configured for MySQL 8.0+ (Compatible with XAMPP, Laragon, & MySQL Server)
+// Knowledge Management System (KMS) Prisma Schema
 
 datasource db {
   provider = "mysql"
@@ -10,16 +9,14 @@ generator client {
   provider = "prisma-client-js"
 }
 
-// ==========================================
-// 1. ORGANISASI & KONTAINER INTI
-// ==========================================
+// Organization & core containers
 
 model functions {
   id          String     @id @default(uuid()) @db.VarChar(36)
   name        String     @unique @db.VarChar(100)
   description String?    @db.Text
   created_at  DateTime   @default(now())
-  updated_at  DateTime   @default(now()) @updated_at
+  updated_at  DateTime   @updatedAt
 
   projects    projects[]
   users       users[]
@@ -37,7 +34,7 @@ model projects {
   description     String?            @db.Text
   image_url       String?            @db.VarChar(255)
   created_at      DateTime           @default(now())
-  updated_at      DateTime           @default(now()) @updated_at
+  updated_at      DateTime           @updatedAt
 
   function        functions          @relation(fields: [function_id], references: [id], onDelete: Restrict)
   team_leader     users?             @relation("ProjectTeamLeader", fields: [team_leader_id], references: [id], onDelete: SetNull)
@@ -51,9 +48,7 @@ model projects {
   @@map("projects")
 }
 
-// ==========================================
-// 2. DYNAMIC RBAC, USER, & ASSIGNMENTS
-// ==========================================
+// Dynamic RBAC, users, & assignments
 
 model roles {
   id               String             @id @default(uuid()) @db.VarChar(36)
@@ -62,7 +57,7 @@ model roles {
   description      String?            @db.Text
   is_system        Boolean            @default(false)
   created_at       DateTime           @default(now())
-  updated_at       DateTime           @default(now()) @updated_at
+  updated_at       DateTime           @updatedAt
 
   users            users[]
   role_permissions role_permissions[]
@@ -105,7 +100,7 @@ model users {
   job_title   String?  @db.VarChar(100)
   status      String   @default("ACTIVE") @db.VarChar(20)
   created_at  DateTime @default(now())
-  updated_at  DateTime @default(now()) @updated_at
+  updated_at  DateTime @updatedAt
 
   function    functions @relation(fields: [function_id], references: [id], onDelete: Restrict)
   role        roles     @relation(fields: [role_id], references: [id], onDelete: Restrict)
@@ -119,6 +114,8 @@ model users {
   assigned_projects     user_projects[]
   assigned_applications user_applications[]
   approval_actions      version_approval_logs[]
+  notifications         notifications[]        @relation("UserNotifications")
+  triggered_notifications notifications[]      @relation("NotificationActor")
 
   @@map("users")
 }
@@ -151,9 +148,7 @@ model user_applications {
   @@map("user_applications")
 }
 
-// ==========================================
-// 3. APLIKASI & STATE MACHINE VERSIONING
-// ==========================================
+// Applications & version lifecycle
 
 model applications {
   id                   String                 @id @default(uuid()) @db.VarChar(36)
@@ -166,7 +161,7 @@ model applications {
   development_status   String                 @default("DEVELOPMENT") @db.VarChar(30)
   image_url            String?                @db.VarChar(255)
   created_at           DateTime               @default(now())
-  updated_at           DateTime               @default(now()) @updated_at
+  updated_at           DateTime               @updatedAt
 
   project              projects               @relation(fields: [project_id], references: [id], onDelete: Cascade)
   pic                  users?                 @relation("AppPic", fields: [pic_id], references: [id], onDelete: SetNull)
@@ -187,7 +182,7 @@ model application_versions {
   change_note    String?        @db.Text
   created_by     String         @db.VarChar(36)
   created_at     DateTime       @default(now())
-  updated_at     DateTime       @default(now()) @updated_at
+  updated_at     DateTime       @updatedAt
 
   application    applications   @relation(fields: [application_id], references: [id], onDelete: Cascade)
   author         users          @relation("VersionCreator", fields: [created_by], references: [id], onDelete: Restrict)
@@ -209,9 +204,7 @@ model application_versions {
   @@map("application_versions")
 }
 
-// ==========================================
-// 4. MULTI-TIER APPROVAL & KRIPTOGRAFI AUDIT
-// ==========================================
+// Multi-tier approval & cryptographic audit trail
 
 model version_approval_logs {
   id                     String               @id @default(uuid()) @db.VarChar(36)
@@ -234,9 +227,7 @@ model version_approval_logs {
   @@map("version_approval_logs")
 }
 
-// ==========================================
-// 5. DOKUMENTASI DETAIL (VERSION-SCOPED)
-// ==========================================
+// Version-scoped documentation sections
 
 model application_about {
   id                     String               @id @default(uuid()) @db.VarChar(36)
@@ -245,7 +236,7 @@ model application_about {
   objective              String               @db.Text
   target_user            String               @db.Text
   created_at             DateTime             @default(now())
-  updated_at             DateTime             @default(now()) @updated_at
+  updated_at             DateTime             @updatedAt
 
   version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
 
@@ -261,7 +252,7 @@ model application_information {
   total_users            String?              @db.VarChar(50)
   developer              String?              @db.VarChar(150)
   created_at             DateTime             @default(now())
-  updated_at             DateTime             @default(now()) @updated_at
+  updated_at             DateTime             @updatedAt
 
   version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
 
@@ -275,7 +266,7 @@ model application_links {
   label                  String               @db.VarChar(100)
   url                    String               @db.VarChar(255)
   created_at             DateTime             @default(now())
-  updated_at             DateTime             @default(now()) @updated_at
+  updated_at             DateTime             @updatedAt
 
   version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
 
@@ -290,7 +281,7 @@ model application_roles {
   access_level           String?              @db.VarChar(100)
   description            String?              @db.Text
   created_at             DateTime             @default(now())
-  updated_at             DateTime             @default(now()) @updated_at
+  updated_at             DateTime             @updatedAt
 
   version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
   feature_accesses       role_feature_access[]
@@ -338,7 +329,7 @@ model feature_flows {
   preview_url String               @db.VarChar(255)
   description String?              @db.Text
   created_at  DateTime             @default(now())
-  updated_at  DateTime             @default(now()) @updated_at
+  updated_at  DateTime             @updatedAt
 
   feature     application_features @relation(fields: [feature_id], references: [id], onDelete: Cascade)
 
@@ -353,7 +344,7 @@ model feature_screens {
   description String?              @db.Text
   image_url   String               @db.VarChar(255)
   created_at  DateTime             @default(now())
-  updated_at  DateTime             @default(now()) @updated_at
+  updated_at  DateTime             @updatedAt
 
   feature     application_features @relation(fields: [feature_id], references: [id], onDelete: Cascade)
 
@@ -433,4 +424,27 @@ model application_documents {
 
   @@index([application_version_id], map: "idx_docs_version")
   @@map("application_documents")
+}
+
+// Real-time notifications (DB + SSE)
+
+model notifications {
+  id             String    @id @default(uuid()) @db.VarChar(36)
+  user_id        String    @db.VarChar(36)
+  actor_id       String?   @db.VarChar(36)
+  type           String    @db.VarChar(50)
+  title          String    @db.VarChar(200)
+  message        String    @db.Text
+  reference_type String?   @db.VarChar(50)
+  reference_id   String?   @db.VarChar(36)
+  reference_url  String?   @db.VarChar(255)
+  is_read        Boolean   @default(false)
+  read_at        DateTime?
+  created_at     DateTime  @default(now())
+
+  recipient      users     @relation("UserNotifications", fields: [user_id], references: [id], onDelete: Cascade)
+  actor          users?    @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id, is_read, created_at], map: "idx_notifications_user_unread")
+  @@map("notifications")
 }

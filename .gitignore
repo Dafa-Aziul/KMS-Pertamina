@@ -13,8 +13,10 @@ build/
 *.pem
 
 # Local Storage & Uploads
-storage/documents/*
-!storage/documents/.gitkeep
+storage/public/*
+!storage/public/.gitkeep
+storage/private/*
+!storage/private/.gitkeep
 
 # Logs
 logs/
