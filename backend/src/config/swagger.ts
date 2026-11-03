@@ -1375,7 +1375,7 @@ export const swaggerSpec = {
     '/notifications/{notificationId}': {
       delete: {
         tags: ['2. Dashboard & Search'],
-        summary: '[Auth Guard] Hapus 1 notifikasi dari kotak masuk pengguna',
+        summary: '[Auth Guard] Hapus 1 notifikasi dari kotak masuk pengguna (Soft Delete)',
         parameters: [{ name: 'notificationId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         responses: {
           200: okResponse('Notifikasi berhasil dihapus.', {
@@ -1383,6 +1383,24 @@ export const swaggerSpec = {
             properties: {
               deleted_id: { type: 'string', format: 'uuid' },
               unread_count: { type: 'integer', example: 2 }
+            }
+          }),
+          401: commonErrorResponses[401],
+          404: commonErrorResponses[404]
+        }
+      }
+    },
+    '/notifications/{notificationId}/restore': {
+      patch: {
+        tags: ['2. Dashboard & Search'],
+        summary: '[Auth Guard] Pulihkan 1 notifikasi yang sebelumnya terhapus (Undo / Restore Soft Delete)',
+        parameters: [{ name: 'notificationId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          200: okResponse('Notifikasi berhasil dipulihkan.', {
+            type: 'object',
+            properties: {
+              restored_id: { type: 'string', format: 'uuid' },
+              unread_count: { type: 'integer', example: 3 }
             }
           }),
           401: commonErrorResponses[401],

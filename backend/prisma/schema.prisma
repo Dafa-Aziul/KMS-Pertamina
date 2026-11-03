@@ -440,11 +440,12 @@ model notifications {
   reference_url  String?   @db.VarChar(255)
   is_read        Boolean   @default(false)
   read_at        DateTime?
+  deleted_at     DateTime?
   created_at     DateTime  @default(now())
 
   recipient      users     @relation("UserNotifications", fields: [user_id], references: [id], onDelete: Cascade)
   actor          users?    @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
 
-  @@index([user_id, is_read, created_at], map: "idx_notifications_user_unread")
+  @@index([user_id, deleted_at, is_read, created_at], map: "idx_notifications_user_unread")
   @@map("notifications")
 }

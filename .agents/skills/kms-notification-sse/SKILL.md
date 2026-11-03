@@ -19,6 +19,7 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
 1. **Database Persistence (`notifications` table in `prisma/schema.prisma`)**:
    - Every notification is first batch-inserted into MySQL via `prisma.notifications.createMany` **after** the business `prisma.$transaction` commits.
    - If the recipient's browser is closed or disconnected, the notification remains safely stored with `is_read = false` and is loaded via `GET /notifications` when they next open the app.
+   - Deletions are handled via **Soft Delete** (`deleted_at = NOW()`), preserving an immutable audit trail and allowing instant restoration (`PATCH /notifications/:id/restore`).
 2. **Real-Time Server-Sent Events (`SseManager` in `src/utils/sse-manager.ts`)**:
    - Online clients subscribe to `GET /notifications/stream` using standard HTML5 `EventSource(..., { withCredentials: true })`.
    - `SseManager` maintains a `Map<userId, Set<Response>>` supporting multiple open browser tabs per user and sends a `: heartbeat` frame every 25 seconds to prevent reverse-proxy timeouts.
@@ -34,7 +35,8 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
 | `GET` | `/notifications` | `authGuard` | Paginated notification history (`?unread_only=true&type=...`) + `meta.unread_count`. |
 | `PATCH` | `/notifications/read-all` | `authGuard` | Marks all unread notifications of the logged-in user as `is_read = true`. |
 | `PATCH` | `/notifications/:id/read` | `authGuard` | Marks a single notification as `is_read = true`. |
-| `DELETE` | `/notifications/:id` | `authGuard` | Deletes a single notification belonging to the logged-in user. |
+| `PATCH` | `/notifications/:id/restore` | `authGuard` | Restores a single soft-deleted notification (`deleted_at = null`). |
+| `DELETE` | `/notifications/:id` | `authGuard` | Soft-deletes a single notification (`deleted_at = NOW()`) belonging to the logged-in user. |
 
 ---
 

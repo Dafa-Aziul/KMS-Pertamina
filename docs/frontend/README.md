@@ -55,7 +55,7 @@ Daftar lengkap seluruh endpoint backend beserta aturan validasi Zod, contoh requ
 - **[Documentation Sections 1–5 (`endpoints/documentation-sections-1-5.md`)](./endpoints/documentation-sections-1-5.md)**: `GET .../sections` *(Bulk 1-10)*, `/about`, `/information`, `/links`, `/roles`, `/features`, `/flows`, `/screens`.
 - **[Documentation Sections 6–10 (`endpoints/documentation-sections-6-10.md`)](./endpoints/documentation-sections-6-10.md)**: `/architecture`, `/tech-stacks`, `/history`, `/team`, `/documents`, `/documents/:docId/download`.
 - **[Approvals & Cryptographic Audit (`endpoints/approvals.md`)](./endpoints/approvals.md)**: `GET /approvals/pending` *(mode `my_turn` vs `all_in_review`)*, `GET /approvals`, `POST /approvals/:id/action`, `GET /approvals/:id/verify`.
-- **[Real-Time Notifications (`endpoints/notifications.md`)](./endpoints/notifications.md)**: `GET /notifications/stream` *(SSE)*, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read`, `DELETE /notifications/:id`.
+- **[Real-Time Notifications (`endpoints/notifications.md`)](./endpoints/notifications.md)**: `GET /notifications/stream` *(SSE)*, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read`, `PATCH /notifications/:id/restore`, `DELETE /notifications/:id` *(Soft Delete)*.
 - **[Global Omnibox Search (`endpoints/search.md`)](./endpoints/search.md)**: `GET /search?q=...&limit=5`.
 - **[Executive Dashboard (`endpoints/dashboard.md`)](./endpoints/dashboard.md)**: `GET /dashboard/summary` (atau `GET /dashboard`).
 - **[Virtual Mindmap (`endpoints/mindmap.md`)](./endpoints/mindmap.md)**: `GET /applications/:id/mindmap` & `GET .../versions/:id/mindmap`.

@@ -10,7 +10,8 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
 | `GET` | `/notifications` | `authGuard` | Ambil daftar notifikasi user (paginated) beserta `unread_count` |
 | `PATCH` | `/notifications/read-all` | `authGuard` | Tandai seluruh notifikasi milik user sebagai sudah dibaca (`is_read: true`) |
 | `PATCH` | `/notifications/:notificationId/read` | `authGuard` | Tandai 1 notifikasi sebagai sudah dibaca |
-| `DELETE` | `/notifications/:notificationId` | `authGuard` | Hapus 1 notifikasi dari kotak masuk user |
+| `PATCH` | `/notifications/:notificationId/restore` | `authGuard` | Pulihkan 1 notifikasi yang sebelumnya terhapus (*Undo / Restore Soft Delete*) |
+| `DELETE` | `/notifications/:notificationId` | `authGuard` | Hapus 1 notifikasi dari kotak masuk user (*Soft Delete*) |
 
 ---
 
@@ -26,7 +27,7 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
 |---|---|---|
 | `connected` | Sesaat setelah koneksi SSE berhasil dibuka | `{ "status": "CONNECTED", "user_id": "...", "connected_at": "...", "unread_count": 3 }` |
 | `notification` | Saat ada salah satu dari 12 trigger notifikasi baru untuk user tersebut | Objek `NotificationItemDto` lengkap (sama seperti item pada `GET /notifications`) |
-| `unread_count_updated` | Saat user menandai baca / hapus notifikasi (berguna untuk sinkronisasi antar tab browser yang terbuka bersamaan) | `{ "unread_count": 2, "read_notification_id"?: "...", "marked_all_read"?: true, "deleted_notification_id"?: "..." }` |
+| `unread_count_updated` | Saat user menandai baca / hapus / restore notifikasi (berguna untuk sinkronisasi antar tab browser yang terbuka bersamaan) | `{ "unread_count": 2, "read_notification_id"?: "...", "marked_all_read"?: true, "deleted_notification_id"?: "...", "restored_notification_id"?: "..." }` |
 
 ---
 
@@ -153,9 +154,9 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
 
 ---
 
-### `DELETE /notifications/:notificationId` — Hapus 1 Notifikasi
+### `DELETE /notifications/:notificationId` — Hapus 1 Notifikasi (Soft Delete)
 
-- **Tujuan:** Menghapus satu notifikasi dari kotak masuk user dan mengembalikan `unread_count` terbaru.
+- **Tujuan:** Menghapus satu notifikasi dari kotak masuk user menggunakan mekanisme **Soft Delete** (`deleted_at = NOW()`). Data tidak langsung hilang dari database sehingga aman untuk audit dan mendukung fitur *Undo*. Mengembalikan `unread_count` terbaru serta menyiarkan event SSE `unread_count_updated`.
 - **Auth/Guard:** `authGuard`
 
 #### Contoh Response Sukses (`200 OK`)
@@ -170,3 +171,35 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
   }
 }
 ```
+
+#### Error yang Mungkin
+
+| HTTP | `error` | Kapan Terjadi |
+|---|---|---|
+| `404` | `NOTIFICATION_NOT_FOUND` | Notifikasi tidak ditemukan, sudah pernah dihapus, atau bukan milik user yang sedang login |
+
+---
+
+### `PATCH /notifications/:notificationId/restore` — Pulihkan Notifikasi (Undo Soft Delete)
+
+- **Tujuan:** Membatalkan penghapusan (*Undo / Restore*) notifikasi yang sebelumnya telah di-soft-delete dengan mengembalikan `deleted_at = null`. Otomatis mengembalikan angka `unread_count` dan memancarkan event SSE `unread_count_updated`.
+- **Auth/Guard:** `authGuard`
+
+#### Contoh Response Sukses (`200 OK`)
+
+```json
+{
+  "success": true,
+  "message": "Notifikasi berhasil dipulihkan.",
+  "data": {
+    "restored_id": "notif-1111-2222",
+    "unread_count": 2
+  }
+}
+```
+
+#### Error yang Mungkin
+
+| HTTP | `error` | Kapan Terjadi |
+|---|---|---|
+| `404` | `NOTIFICATION_NOT_FOUND` | Notifikasi yang terhapus tidak ditemukan atau bukan milik user yang sedang login |

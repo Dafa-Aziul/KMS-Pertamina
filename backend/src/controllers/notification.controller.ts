@@ -76,6 +76,16 @@ export class NotificationController {
       next(error);
     }
   }
+
+  static async restore(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { notificationId } = req.params;
+      const result = await NotificationService.restoreNotification(req.user!.userId, notificationId);
+      return ApiResponse.success(res, 'Notifikasi berhasil dipulihkan.', result);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export default NotificationController;

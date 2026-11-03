@@ -40,7 +40,7 @@ export class DashboardService {
       }),
       prisma.application_documents.count({ where: docScopeWhere }),
       ApprovalService.countMyPendingApprovals(user),
-      prisma.notifications.count({ where: { user_id: user.userId, is_read: false } }),
+      prisma.notifications.count({ where: { user_id: user.userId, is_read: false, deleted_at: null } }),
       prisma.applications.groupBy({
         by: ['development_status'],
         where: appScope,

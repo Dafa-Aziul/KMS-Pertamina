@@ -7,7 +7,7 @@ import { NotificationMapper } from '@/mappers';
 export class NotificationService {
   static async getUnreadCount(userId: string): Promise<number> {
     return await prisma.notifications.count({
-      where: { user_id: userId, is_read: false }
+      where: { user_id: userId, is_read: false, deleted_at: null }
     });
   }
 
@@ -16,7 +16,7 @@ export class NotificationService {
     pagination: PaginationParams,
     options?: { unreadOnly?: boolean; type?: string }
   ) {
-    const where: any = { user_id: userId };
+    const where: any = { user_id: userId, deleted_at: null };
 
     if (options?.unreadOnly) {
       where.is_read = false;
@@ -37,7 +37,7 @@ export class NotificationService {
         }
       }),
       prisma.notifications.count({ where }),
-      prisma.notifications.count({ where: { user_id: userId, is_read: false } })
+      prisma.notifications.count({ where: { user_id: userId, is_read: false, deleted_at: null } })
     ]);
 
     return {
@@ -49,7 +49,7 @@ export class NotificationService {
 
   static async markAsRead(userId: string, notificationId: string) {
     const existing = await prisma.notifications.findFirst({
-      where: { id: notificationId, user_id: userId }
+      where: { id: notificationId, user_id: userId, deleted_at: null }
     });
 
     if (!existing) {
@@ -82,7 +82,7 @@ export class NotificationService {
   static async markAllAsRead(userId: string) {
     const now = new Date();
     const result = await prisma.notifications.updateMany({
-      where: { user_id: userId, is_read: false },
+      where: { user_id: userId, is_read: false, deleted_at: null },
       data: {
         is_read: true,
         read_at: now
@@ -102,15 +102,16 @@ export class NotificationService {
 
   static async deleteNotification(userId: string, notificationId: string) {
     const existing = await prisma.notifications.findFirst({
-      where: { id: notificationId, user_id: userId }
+      where: { id: notificationId, user_id: userId, deleted_at: null }
     });
 
     if (!existing) {
       throw AppError.notFound('NOTIFICATION_NOT_FOUND', 'Notifikasi tidak ditemukan.');
     }
 
-    await prisma.notifications.delete({
-      where: { id: notificationId }
+    await prisma.notifications.update({
+      where: { id: notificationId },
+      data: { deleted_at: new Date() }
     });
 
     const unreadCount = await this.getUnreadCount(userId);
@@ -121,6 +122,32 @@ export class NotificationService {
 
     return {
       deleted_id: notificationId,
+      unread_count: unreadCount
+    };
+  }
+
+  static async restoreNotification(userId: string, notificationId: string) {
+    const existing = await prisma.notifications.findFirst({
+      where: { id: notificationId, user_id: userId, deleted_at: { not: null } }
+    });
+
+    if (!existing) {
+      throw AppError.notFound('NOTIFICATION_NOT_FOUND', 'Notifikasi yang terhapus tidak ditemukan.');
+    }
+
+    await prisma.notifications.update({
+      where: { id: notificationId },
+      data: { deleted_at: null }
+    });
+
+    const unreadCount = await this.getUnreadCount(userId);
+    SseManager.emitToUser(userId, 'unread_count_updated', {
+      unread_count: unreadCount,
+      restored_notification_id: notificationId
+    });
+
+    return {
+      restored_id: notificationId,
       unread_count: unreadCount
     };
   }

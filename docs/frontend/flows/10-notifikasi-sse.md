@@ -117,12 +117,13 @@ class NotificationSSEClient {
 export const sseClient = new NotificationSSEClient();
 ```
 
-## 5. Sinkronisasi Aksi Baca & Hapus Notifikasi
+## 5. Sinkronisasi Aksi Baca, Hapus, & Restore Notifikasi
 
-Saat user mengklik notifikasi di navbar:
-1. Panggil `PATCH /notifications/:notificationId/read` (atau `PATCH /notifications/read-all`).
-2. Backend secara otomatis menyiarkan event `unread_count_updated` melalui SSE ke seluruh tab/koneksi aktif milik user tersebut.
-3. Arahkan rute aplikasi ke `notification.reference_url` jika ada.
+Saat user berinteraksi dengan notifikasi:
+1. **Menandai Dibaca:** Panggil `PATCH /notifications/:notificationId/read` (atau `PATCH /notifications/read-all`). Backend menyiarkan event SSE `unread_count_updated`.
+2. **Menghapus Notifikasi (Soft Delete):** Panggil `DELETE /notifications/:notificationId`. Data di database ditandai `deleted_at = NOW()`, dan event SSE `unread_count_updated` (`deleted_notification_id`) dipancarkan ke seluruh tab aktif.
+3. **Membatalkan Penghapusan (Undo / Restore):** Panggil `PATCH /notifications/:notificationId/restore`. Data dipulihkan kembali (`deleted_at = null`), dan event SSE `unread_count_updated` (`restored_notification_id`) dipancarkan.
+4. **Navigasi Konten:** Arahkan rute aplikasi ke `notification.reference_url` jika ada.
 
 ## 6. Checklist Implementasi FE
 - [ ] Buka `EventSource` dengan `{ withCredentials: true }` setelah user login / bootstrap berhasil.

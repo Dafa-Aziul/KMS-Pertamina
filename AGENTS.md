@@ -67,7 +67,7 @@ Multi-step procedures and runbooks are loaded on demand via Antigravity Skills:
    - `requireResourceAccess` & `ResourceScopeHelper` (4-Tier Hierarchy + Assignment-Driven Scoping so dynamic custom roles like `ROLE_INTERN` / "Anak Magang" assigned at the application level automatically see their parent project and only their assigned applications).
 5. **Virtual Mindmap, Global Search, Executive Dashboard, & Hybrid Real-Time Notifications (DB + SSE)**:
    - Computed on-the-fly (`GET /applications/:appId/mindmap`, `GET /search`, `GET /dashboard/summary`, `GET /approvals/pending`).
-   - Hybrid Notification Engine (`GET /notifications/stream`, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read`) persisting 12 notification types in MySQL (`notifications` table) + pushing real-time SSE via `SseManager`.
+   - Hybrid Notification Engine (`GET /notifications/stream`, `GET /notifications`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read`, `PATCH /notifications/:id/restore`, `DELETE /notifications/:id` with Soft Delete) persisting 12 notification types in MySQL (`notifications` table) + pushing real-time SSE via `SseManager`.
 6. **4-Pillar Clean Architecture (`services/` + `helpers/` + `mappers/` + `utils/`)**:
    - **`src/controllers/`**: Thin HTTP request parsing & response formatting only (zero Prisma queries or business logic).
    - **`src/services/`**: Main business use-cases and `prisma.$transaction` orchestration (~150–250 lines per file).
