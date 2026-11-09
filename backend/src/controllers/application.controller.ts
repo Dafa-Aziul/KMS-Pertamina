@@ -38,7 +38,7 @@ export class ApplicationController {
   static async getById(req: Request, res: Response, next: NextFunction) {
     try {
       const { appId } = req.params;
-      const data = await ApplicationService.getApplicationById(appId);
+      const data = await ApplicationService.getApplicationById(appId, req.user);
 
       return ApiResponse.success(
         res,

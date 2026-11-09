@@ -39,44 +39,44 @@ router.post(
 
 router.get(
   '/:appId',
-  requirePermission(PERMISSIONS.APPLICATION_VIEW),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.APPLICATION_VIEW),
   ApplicationController.getById
 );
 
 router.put(
   '/:appId',
-  requirePermission(PERMISSIONS.APPLICATION_UPDATE),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.APPLICATION_UPDATE),
   uploadImage('app-icon').single('icon'),
   ApplicationController.update
 );
 
 router.delete(
   '/:appId',
-  requirePermission(PERMISSIONS.APPLICATION_DELETE),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.APPLICATION_DELETE),
   ApplicationController.delete
 );
 
 router.post(
   '/:appId/users',
-  requirePermission(PERMISSIONS.APPLICATION_ASSIGN_USER),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.APPLICATION_ASSIGN_USER),
   ApplicationController.assignUsers
 );
 
 router.delete(
   '/:appId/users/:userId',
-  requirePermission(PERMISSIONS.APPLICATION_ASSIGN_USER),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.APPLICATION_ASSIGN_USER),
   ApplicationController.removeUser
 );
 
 router.get(
   '/:appId/mindmap',
-  requirePermission(PERMISSIONS.APPLICATION_VIEW),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.APPLICATION_VIEW),
   MindmapController.getMindmap
 );
 
@@ -84,36 +84,36 @@ router.get(
 
 router.get(
   '/:appId/versions',
-  requirePermission(PERMISSIONS.VERSION_VIEW),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.VERSION_VIEW),
   ApplicationController.listVersions
 );
 
 router.get(
   '/:appId/versions/:versionId',
-  requirePermission(PERMISSIONS.VERSION_VIEW),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.VERSION_VIEW),
   ApplicationController.getVersionById
 );
 
 router.post(
   '/:appId/versions',
-  requirePermission(PERMISSIONS.VERSION_CREATE),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.VERSION_CREATE),
   ApplicationController.addVersion
 );
 
 router.post(
   '/:appId/versions/:versionId/submit',
-  requirePermission(PERMISSIONS.VERSION_SUBMIT),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.VERSION_SUBMIT),
   ApplicationController.submitVersion
 );
 
 router.delete(
   '/:appId/versions/:versionId',
-  requirePermission(PERMISSIONS.VERSION_DELETE),
   requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.VERSION_DELETE),
   ApplicationController.deleteVersion
 );
 

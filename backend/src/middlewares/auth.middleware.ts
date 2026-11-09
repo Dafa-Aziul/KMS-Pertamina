@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '@/config/env';
 import { ApiResponse } from '@/utils/api-response';
 import { PermissionCache } from '@/utils/permission-cache';
+import type { UserApplicationAccessDto } from '@/helpers/rbac.helper';
 
 export interface UserSession {
   userId: string;
@@ -17,6 +18,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: UserSession;
+      appAccess?: UserApplicationAccessDto;
     }
   }
 }

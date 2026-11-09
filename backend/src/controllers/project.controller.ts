@@ -5,8 +5,7 @@ import { ApiResponse } from '@/utils/api-response';
 import { parsePaginationParams } from '@/utils/pagination';
 import {
   createProjectSchema,
-  updateProjectSchema,
-  assignProjectUsersSchema
+  updateProjectSchema
 } from '@/validations/project.validation';
 
 export class ProjectController {
@@ -105,37 +104,6 @@ export class ProjectController {
       return ApiResponse.success(
         res,
         'Proyek berhasil dihapus.',
-        null
-      );
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async assignUsers(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { projectId } = req.params;
-      const validated = assignProjectUsersSchema.parse(req.body);
-      const result = await ProjectService.assignUsers(projectId, validated);
-
-      return ApiResponse.success(
-        res,
-        'Pengguna berhasil ditugaskan ke dalam proyek.',
-        result
-      );
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async removeUser(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { projectId, userId } = req.params;
-      await ProjectService.removeUser(projectId, userId, req.user);
-
-      return ApiResponse.success(
-        res,
-        'Pengguna berhasil dihapus dari proyek.',
         null
       );
     } catch (error) {

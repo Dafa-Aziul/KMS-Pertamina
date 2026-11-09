@@ -46,8 +46,7 @@ export class ApprovalService {
           include: {
             project: {
               include: {
-                function: { select: { id: true, name: true } },
-                members: { select: { user_id: true } }
+                function: { select: { id: true, name: true } }
               }
             }
           }
@@ -114,8 +113,7 @@ export class ApprovalService {
                 function_id: true,
                 team_leader_id: true,
                 manager_id: true,
-                vp_id: true,
-                members: { select: { user_id: true } }
+                vp_id: true
               }
             }
           }
@@ -221,7 +219,7 @@ export class ApprovalService {
         include: {
           application: {
             include: {
-              project: { include: { members: { select: { user_id: true } } } }
+              project: true
             }
           },
           approval_logs: { orderBy: { action_at: 'asc' } }

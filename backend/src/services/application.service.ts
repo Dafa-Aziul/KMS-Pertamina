@@ -47,10 +47,18 @@ export class ApplicationService {
             select: {
               id: true,
               project_name: true,
+              function_id: true,
+              team_leader_id: true,
+              manager_id: true,
+              vp_id: true,
               function: { select: { id: true, name: true } }
             }
           },
           pic: { select: { id: true, name: true, email: true } },
+          members: {
+            where: { user_id: user.userId },
+            select: { user_id: true }
+          },
           versions: {
             where: { is_active: true },
             select: { id: true, version_number: true, status: true, created_at: true }
@@ -62,12 +70,12 @@ export class ApplicationService {
     ]);
 
     return {
-      items: rows.map((row) => ApplicationMapper.toApplicationDto(row)),
+      items: rows.map((row) => ApplicationMapper.toApplicationDto(row, user)),
       meta: buildPaginationMeta(total, pagination.page, pagination.limit)
     };
   }
 
-  static async getApplicationById(appId: string) {
+  static async getApplicationById(appId: string, user?: UserSession) {
     const item = await prisma.applications.findUnique({
       where: { id: appId },
       include: {
@@ -75,6 +83,10 @@ export class ApplicationService {
           select: {
             id: true,
             project_name: true,
+            function_id: true,
+            team_leader_id: true,
+            manager_id: true,
+            vp_id: true,
             function: { select: { id: true, name: true } }
           }
         },
@@ -113,7 +125,7 @@ export class ApplicationService {
     }
 
     return {
-      ...ApplicationMapper.toApplicationDto(item),
+      ...ApplicationMapper.toApplicationDto(item, user),
       members: item.members.map((m) => ({
         user_id: m.user.id,
         name: m.user.name,
@@ -134,8 +146,7 @@ export class ApplicationService {
     iconFilename?: string
   ) {
     const project = await prisma.projects.findUnique({
-      where: { id: input.project_id },
-      include: { members: true }
+      where: { id: input.project_id }
     });
     if (!project) {
       throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek induk yang dipilih tidak ditemukan.');
@@ -150,13 +161,10 @@ export class ApplicationService {
       user.roleCode !== SYSTEM_ROLES.VP &&
       user.roleCode !== SYSTEM_ROLES.MANAGER
     ) {
-      const isAssigned =
-        project.team_leader_id === user.userId ||
-        project.members.some((m) => m.user_id === user.userId);
-      if (!isAssigned) {
+      if (project.team_leader_id !== user.userId) {
         throw AppError.forbidden(
           'FORBIDDEN_RESOURCE',
-          'Anda hanya dapat membuat aplikasi pada proyek yang ditugaskan kepada Anda.'
+          'Anda hanya dapat membuat aplikasi pada proyek yang ditugaskan kepada Anda sebagai Team Leader.'
         );
       }
     }
@@ -211,10 +219,15 @@ export class ApplicationService {
             select: {
               id: true,
               project_name: true,
+              function_id: true,
+              team_leader_id: true,
+              manager_id: true,
+              vp_id: true,
               function: { select: { id: true, name: true } }
             }
           },
           pic: { select: { id: true, name: true, email: true } },
+          members: { select: { user_id: true } },
           versions: true,
           _count: { select: { members: true, versions: true } }
         }
@@ -234,7 +247,7 @@ export class ApplicationService {
       });
     }
 
-    return ApplicationMapper.toApplicationDto(result);
+    return ApplicationMapper.toApplicationDto(result, user);
   }
 
   static async updateApplication(
@@ -283,10 +296,15 @@ export class ApplicationService {
             select: {
               id: true,
               project_name: true,
+              function_id: true,
+              team_leader_id: true,
+              manager_id: true,
+              vp_id: true,
               function: { select: { id: true, name: true } }
             }
           },
           pic: { select: { id: true, name: true, email: true } },
+          members: { select: { user_id: true } },
           versions: { where: { is_active: true } },
           _count: { select: { members: true, versions: true } }
         }
@@ -335,7 +353,7 @@ export class ApplicationService {
       );
     }
 
-    return ApplicationMapper.toApplicationDto(updated);
+    return ApplicationMapper.toApplicationDto(updated, user);
   }
 
   static async deleteApplication(appId: string) {

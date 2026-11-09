@@ -11,8 +11,7 @@ import { RbacHelper } from '@/helpers/rbac.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
 import {
   CreateProjectInput,
-  UpdateProjectInput,
-  AssignProjectUsersInput
+  UpdateProjectInput
 } from '@/validations/project.validation';
 
 export class ProjectService {
@@ -44,7 +43,7 @@ export class ProjectService {
           team_leader: { select: { id: true, name: true, email: true } },
           manager: { select: { id: true, name: true, email: true } },
           vp: { select: { id: true, name: true, email: true } },
-          _count: { select: { applications: true, members: true } }
+          _count: { select: { applications: true } }
         }
       }),
       prisma.projects.count({ where })
@@ -64,20 +63,7 @@ export class ProjectService {
         team_leader: { select: { id: true, name: true, email: true, job_title: true } },
         manager: { select: { id: true, name: true, email: true, job_title: true } },
         vp: { select: { id: true, name: true, email: true, job_title: true } },
-        _count: { select: { applications: true, members: true } },
-        members: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                job_title: true,
-                role: { select: { role_code: true, role_name: true } }
-              }
-            }
-          }
-        },
+        _count: { select: { applications: true } },
         applications: {
           select: {
             id: true,
@@ -106,15 +92,6 @@ export class ProjectService {
 
     return {
       ...ProjectMapper.toProjectDto(item),
-      members: item.members.map((m) => ({
-        user_id: m.user.id,
-        name: m.user.name,
-        email: m.user.email,
-        job_title: m.user.job_title,
-        role_code: m.user.role.role_code,
-        role_name: m.user.role.role_name,
-        assigned_at: m.assigned_at
-      })),
       applications: visibleApplications.map(({ members, pic_id, ...appData }) => appData)
     };
   }
@@ -144,37 +121,24 @@ export class ProjectService {
       ? `/storage/public/projects/${projectId}/images/${imageFilename}`
       : null;
 
-    const created = await prisma.$transaction(async (tx) => {
-      const project = await tx.projects.create({
-        data: {
-          id: projectId,
-          project_name: input.project_name,
-          function_id: input.function_id,
-          team_leader_id: input.team_leader_id ?? null,
-          manager_id: input.manager_id ?? null,
-          vp_id: input.vp_id ?? null,
-          description: input.description ?? null,
-          image_url: imageUrl
-        },
-        include: {
-          function: { select: { id: true, name: true } },
-          team_leader: { select: { id: true, name: true, email: true } },
-          manager: { select: { id: true, name: true, email: true } },
-          vp: { select: { id: true, name: true, email: true } },
-          _count: { select: { applications: true, members: true } }
-        }
-      });
-
-      if (input.team_leader_id) {
-        await tx.user_projects.create({
-          data: {
-            project_id: project.id,
-            user_id: input.team_leader_id
-          }
-        });
+    const created = await prisma.projects.create({
+      data: {
+        id: projectId,
+        project_name: input.project_name,
+        function_id: input.function_id,
+        team_leader_id: input.team_leader_id ?? null,
+        manager_id: input.manager_id ?? null,
+        vp_id: input.vp_id ?? null,
+        description: input.description ?? null,
+        image_url: imageUrl
+      },
+      include: {
+        function: { select: { id: true, name: true } },
+        team_leader: { select: { id: true, name: true, email: true } },
+        manager: { select: { id: true, name: true, email: true } },
+        vp: { select: { id: true, name: true, email: true } },
+        _count: { select: { applications: true } }
       }
-
-      return project;
     });
 
     if (input.team_leader_id) {
@@ -226,44 +190,24 @@ export class ProjectService {
       ? `/storage/public/projects/${projectId}/images/${imageFilename}`
       : undefined;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const project = await tx.projects.update({
-        where: { id: projectId },
-        data: {
-          ...(input.project_name !== undefined ? { project_name: input.project_name } : {}),
-          ...(input.function_id !== undefined ? { function_id: input.function_id } : {}),
-          ...(input.team_leader_id !== undefined ? { team_leader_id: input.team_leader_id } : {}),
-          ...(input.manager_id !== undefined ? { manager_id: input.manager_id } : {}),
-          ...(input.vp_id !== undefined ? { vp_id: input.vp_id } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(newImageUrl !== undefined ? { image_url: newImageUrl } : {})
-        },
-        include: {
-          function: { select: { id: true, name: true } },
-          team_leader: { select: { id: true, name: true, email: true } },
-          manager: { select: { id: true, name: true, email: true } },
-          vp: { select: { id: true, name: true, email: true } },
-          _count: { select: { applications: true, members: true } }
-        }
-      });
-
-      if (input.team_leader_id && input.team_leader_id !== existing.team_leader_id) {
-        await tx.user_projects.upsert({
-          where: {
-            user_id_project_id: {
-              user_id: input.team_leader_id,
-              project_id: projectId
-            }
-          },
-          create: {
-            user_id: input.team_leader_id,
-            project_id: projectId
-          },
-          update: {}
-        });
+    const updated = await prisma.projects.update({
+      where: { id: projectId },
+      data: {
+        ...(input.project_name !== undefined ? { project_name: input.project_name } : {}),
+        ...(input.function_id !== undefined ? { function_id: input.function_id } : {}),
+        ...(input.team_leader_id !== undefined ? { team_leader_id: input.team_leader_id } : {}),
+        ...(input.manager_id !== undefined ? { manager_id: input.manager_id } : {}),
+        ...(input.vp_id !== undefined ? { vp_id: input.vp_id } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(newImageUrl !== undefined ? { image_url: newImageUrl } : {})
+      },
+      include: {
+        function: { select: { id: true, name: true } },
+        team_leader: { select: { id: true, name: true, email: true } },
+        manager: { select: { id: true, name: true, email: true } },
+        vp: { select: { id: true, name: true, email: true } },
+        _count: { select: { applications: true } }
       }
-
-      return project;
     });
 
     if (newImageUrl && existing.image_url && existing.image_url !== newImageUrl) {
@@ -356,72 +300,6 @@ export class ProjectService {
 
     await prisma.projects.delete({ where: { id: projectId } });
     deleteDirectorySafe(`storage/public/projects/${projectId}`);
-    return null;
-  }
-
-  static async assignUsers(projectId: string, input: AssignProjectUsersInput) {
-    const existing = await prisma.projects.findUnique({ where: { id: projectId } });
-    if (!existing) {
-      throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
-    }
-
-    const assignments = input.user_ids.map((userId) => ({
-      project_id: projectId,
-      user_id: userId
-    }));
-
-    await prisma.user_projects.createMany({
-      data: assignments,
-      skipDuplicates: true
-    });
-
-    await NotificationHelper.notifyResourceAssignment({
-      targetUserIds: input.user_ids,
-      resourceType: 'PROJECT',
-      resourceId: projectId,
-      resourceName: existing.project_name,
-      roleContext: 'Anggota Tim Proyek'
-    });
-
-    const totalMembers = await prisma.user_projects.count({
-      where: { project_id: projectId }
-    });
-
-    return {
-      project_id: projectId,
-      total_members: totalMembers
-    };
-  }
-
-  static async removeUser(projectId: string, userId: string, user?: UserSession) {
-    const assignment = await prisma.user_projects.findUnique({
-      where: {
-        user_id_project_id: { user_id: userId, project_id: projectId }
-      },
-      include: {
-        project: { select: { id: true, project_name: true } }
-      }
-    });
-
-    if (!assignment) {
-      throw AppError.notFound('MEMBER_NOT_FOUND', 'Pengguna tidak terdaftar dalam proyek ini.');
-    }
-
-    await prisma.user_projects.delete({
-      where: {
-        user_id_project_id: { user_id: userId, project_id: projectId }
-      }
-    });
-
-    await NotificationHelper.notifyResourceUnassigned({
-      targetUserIds: [userId],
-      resourceType: 'PROJECT',
-      resourceId: projectId,
-      resourceName: assignment.project.project_name,
-      roleContext: 'Anggota Tim Proyek',
-      actor: user
-    });
-
     return null;
   }
 }

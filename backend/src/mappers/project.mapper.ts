@@ -19,7 +19,6 @@ export interface ProjectItemDto {
   manager: { id: string; name: string; email: string } | null;
   vp: { id: string; name: string; email: string } | null;
   applications_count: number;
-  members_count: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -55,7 +54,6 @@ export class ProjectMapper {
         ? { id: item.vp.id, name: item.vp.name, email: item.vp.email }
         : null,
       applications_count: item._count?.applications ?? 0,
-      members_count: item._count?.members ?? 0,
       created_at: item.created_at,
       updated_at: item.updated_at
     };

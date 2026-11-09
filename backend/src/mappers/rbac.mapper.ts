@@ -31,7 +31,6 @@ export interface UserItemDto {
   role_name: string;
   function_id: string;
   division: string;
-  assigned_projects_count: number;
   assigned_applications_count: number;
   created_at: Date;
   updated_at: Date;
@@ -74,7 +73,6 @@ export class RbacMapper {
       role_name: user.role?.role_name ?? '',
       function_id: user.function_id,
       division: user.function?.name ?? '',
-      assigned_projects_count: user._count?.assigned_projects ?? 0,
       assigned_applications_count: user._count?.assigned_applications ?? 0,
       created_at: user.created_at,
       updated_at: user.updated_at

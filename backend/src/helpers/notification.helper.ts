@@ -111,7 +111,6 @@ export class NotificationHelper {
         team_leader_id: string | null;
         manager_id: string | null;
         vp_id: string | null;
-        members: Array<{ user_id: string }>;
       };
     }
   ): Promise<string[]> {
@@ -122,24 +121,7 @@ export class NotificationHelper {
     }
 
     if (targetTier === APPROVAL_TIER.TEAM_LEADER) {
-      const candidateIds = new Set<string>();
-      if (app.project.team_leader_id) candidateIds.add(app.project.team_leader_id);
-      for (const m of app.project.members) candidateIds.add(m.user_id);
-
-      if (candidateIds.size === 0) return [];
-      const users = await prisma.users.findMany({
-        where: { id: { in: Array.from(candidateIds) }, status: 'ACTIVE' },
-        select: { id: true, role_id: true, role: { select: { role_code: true } } }
-      });
-
-      return users
-        .filter(
-          (u) =>
-            u. id === app.project.team_leader_id ||
-            u.role.role_code === SYSTEM_ROLES.SUPER_ADMIN ||
-            PermissionCache.hasPermission(u.role_id, requiredPerm)
-        )
-        .map((u) => u.id);
+      return app.project.team_leader_id ? [app.project.team_leader_id] : [];
     }
 
     if (targetTier === APPROVAL_TIER.MANAGER) {
@@ -190,7 +172,7 @@ export class NotificationHelper {
         include: {
           application: {
             include: {
-              project: { include: { members: { select: { user_id: true } } } },
+              project: true,
               members: { select: { user_id: true } }
             }
           },
@@ -290,7 +272,7 @@ export class NotificationHelper {
         include: {
           application: {
             include: {
-              project: { include: { members: { select: { user_id: true } } } }
+              project: true
             }
           }
         }

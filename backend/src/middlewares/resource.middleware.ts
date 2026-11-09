@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { prisma } from '@/config/database';
 import { ApiResponse } from '@/utils/api-response';
 import { SYSTEM_ROLES } from '@/constants/status';
+import { RbacHelper } from '@/helpers/rbac.helper';
 
 export function requireResourceAccess(targetType: 'project' | 'application') {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -11,12 +12,6 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
     }
 
     const { userId, roleCode, functionId } = req.user;
-
-    // Super Admin & VP bypass
-    if (roleCode === SYSTEM_ROLES.SUPER_ADMIN || roleCode === SYSTEM_ROLES.VP) {
-      next();
-      return;
-    }
 
     try {
       // Application scope
@@ -33,7 +28,18 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
             id: true,
             pic_id: true,
             project_id: true,
-            project: { select: { function_id: true, team_leader_id: true } }
+            project: {
+              select: {
+                function_id: true,
+                team_leader_id: true,
+                manager_id: true,
+                vp_id: true
+              }
+            },
+            members: {
+              where: { user_id: userId },
+              select: { user_id: true }
+            }
           }
         });
 
@@ -42,9 +48,18 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
           return;
         }
 
+        const appAccess = RbacHelper.buildUserApplicationAccess(app, req.user);
+        req.appAccess = appAccess;
+
+        // Super Admin & VP bypass
+        if (roleCode === SYSTEM_ROLES.SUPER_ADMIN || roleCode === SYSTEM_ROLES.VP) {
+          next();
+          return;
+        }
+
         // Manager division access
         if (roleCode === SYSTEM_ROLES.MANAGER) {
-          if (app.project.function_id === functionId) {
+          if (app.project.function_id === functionId || app.project.manager_id === userId) {
             next();
             return;
           }
@@ -52,39 +67,29 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
           return;
         }
 
-        // Project-level assignment access
-        if (app.project.team_leader_id === userId) {
+        // Project-level Team Leader or Manager/VP assignment access
+        if (
+          app.project.team_leader_id === userId ||
+          app.project.manager_id === userId ||
+          app.project.vp_id === userId
+        ) {
           next();
           return;
         }
 
-        const projectAssignment = await prisma.user_projects.findUnique({
-          where: {
-            user_id_project_id: { user_id: userId, project_id: app.project_id }
-          }
-        });
-        if (projectAssignment) {
-          next();
-          return;
-        }
-
-        // Application-level assignment access
-        if (app.pic_id === userId) {
-          next();
-          return;
-        }
-
-        const appAssignment = await prisma.user_applications.findUnique({
-          where: {
-            user_id_application_id: { user_id: userId, application_id: appId }
-          }
-        });
-        if (appAssignment) {
+        // Application-level PIC or Member assignment access
+        if (appAccess.is_pic || appAccess.is_member) {
           next();
           return;
         }
 
         ApiResponse.error(res, 'Anda tidak memiliki hak akses ke aplikasi ini.', 'FORBIDDEN_RESOURCE', 403);
+        return;
+      }
+
+      // Super Admin & VP bypass for project scope
+      if (roleCode === SYSTEM_ROLES.SUPER_ADMIN || roleCode === SYSTEM_ROLES.VP) {
+        next();
         return;
       }
 
@@ -116,18 +121,8 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
           return;
         }
 
-        // Project-level assignment access
+        // Project-level Team Leader access
         if (project.team_leader_id === userId) {
-          next();
-          return;
-        }
-
-        const assigned = await prisma.user_projects.findUnique({
-          where: {
-            user_id_project_id: { user_id: userId, project_id: projectId }
-          }
-        });
-        if (assigned) {
           next();
           return;
         }
