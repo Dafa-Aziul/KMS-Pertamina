@@ -139,12 +139,13 @@ const cancelNewSelection = () => {
       <!-- Preview Mode (New upload or existing) -->
       <div
         v-if="displayedImage"
-        class="relative w-full aspect-[16/5] rounded-xl overflow-hidden border border-slate-200 bg-slate-900 shadow-xs group"
+        class="relative w-full aspect-[16/5] max-h-[260px] rounded-xl overflow-hidden border border-slate-200 bg-slate-900 shadow-xs group"
+        style="aspect-ratio: 16 / 5;"
       >
         <img
           :src="displayedImage"
           alt="Banner Preview"
-          class="w-full h-full object-cover transition duration-300 group-hover:scale-[1.02]"
+          class="w-full h-full object-cover object-center transition duration-300 group-hover:scale-[1.02]"
         />
 
         <!-- Soft top-gradient badge -->
@@ -195,7 +196,8 @@ const cancelNewSelection = () => {
       <!-- Empty Dropzone Mode -->
       <div
         v-else
-        class="w-full aspect-[16/5] rounded-xl border-2 border-dashed transition flex flex-col items-center justify-center p-4 text-center cursor-pointer select-none"
+        class="w-full aspect-[16/5] max-h-[240px] rounded-xl border-2 border-dashed transition flex flex-col items-center justify-center p-4 text-center cursor-pointer select-none"
+        style="aspect-ratio: 16 / 5;"
         :class="[
           isDragging
             ? 'border-[#0066b3] bg-blue-50/60'
@@ -214,7 +216,7 @@ const cancelNewSelection = () => {
           Klik untuk unggah banner atau tarik berkas ke sini
         </p>
         <p class="text-[11px] text-slate-400 mt-0.5">
-          Rasio disarankan 16:5 • JPG, PNG, WEBP, SVG • Maks. {{ maxSizeMb }}MB
+          Rekomendasi 1920 × 600 px (Rasio 16:5) • JPG, PNG, WEBP, SVG • Maks. {{ maxSizeMb }}MB
         </p>
       </div>
     </template>

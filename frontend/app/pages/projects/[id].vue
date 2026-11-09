@@ -354,32 +354,36 @@ onMounted(loadProject)
       </div>
 
       <!-- PROJECT HERO BANNER (16:5 / 21:6 Proportional Large Banner) -->
-      <div class="relative w-full aspect-[16/5] sm:aspect-[21/6] max-h-60 rounded-2xl overflow-hidden border border-[#eaf1f6] bg-slate-900 shadow-[0_6px_22px_rgba(23,70,111,0.07)] mb-5 group">
+      <div
+        class="relative w-full aspect-[16/5] max-h-[320px] rounded-2xl overflow-hidden border border-[#eaf1f6] bg-slate-900 shadow-[0_6px_22px_rgba(23,70,111,0.07)] mb-5 group"
+        style="aspect-ratio: 16 / 5;"
+      >
         <img
           v-if="project.image_url"
           :src="assetUrl(project.image_url)!"
           :alt="project.project_name"
-          class="w-full h-full object-cover transition duration-500 group-hover:scale-[1.02]"
+          class="w-full h-full object-cover object-center transition duration-500 group-hover:scale-[1.01]"
+          loading="eager"
         />
         <div
           v-else
-          class="w-full h-full flex items-center justify-between px-8 bg-gradient-to-r from-[#003B6E] via-[#0066B3] to-[#0080DB] text-white"
+          class="w-full h-full flex items-center justify-between px-6 sm:px-8 bg-gradient-to-r from-[#003B6E] via-[#0066B3] to-[#0080DB] text-white"
         >
           <div class="flex items-center gap-4">
-            <div class="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/20 grid place-items-center font-bold text-lg text-white">
+            <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/20 grid place-items-center font-bold text-base sm:text-lg text-white shrink-0">
               {{ initials(project.project_name) }}
             </div>
-            <div>
-              <span class="text-[11px] uppercase font-bold tracking-widest text-blue-200 block">KMS Project Repository</span>
-              <h2 class="text-xl font-bold text-white tracking-tight">{{ project.project_name }}</h2>
+            <div class="min-w-0">
+              <span class="text-[10px] sm:text-[11px] uppercase font-bold tracking-widest text-blue-200 block">KMS Project Repository</span>
+              <h2 class="text-base sm:text-xl font-bold text-white tracking-tight truncate">{{ project.project_name }}</h2>
             </div>
           </div>
         </div>
 
         <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
 
-        <div class="absolute top-4 right-4 flex items-center gap-2">
-          <span class="px-3 py-1 rounded-full text-xs font-bold bg-white/95 text-slate-800 shadow-md backdrop-blur-xs">
+        <div class="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 flex items-center gap-2">
+          <span class="px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-white/95 text-slate-800 shadow-md backdrop-blur-xs">
             {{ project.division || 'Pertamina' }}
           </span>
         </div>
@@ -603,7 +607,7 @@ onMounted(loadProject)
               :current-image-url="project?.image_url"
               type="banner"
               label="Banner Sampul Proyek"
-              hint="Rasio 16:5 • Maks. 10MB"
+              hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Maks. 10MB"
             />
 
             <div>

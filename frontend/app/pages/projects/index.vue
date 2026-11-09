@@ -369,12 +369,15 @@ onMounted(() => {
         class="group flex flex-col rounded-2xl border border-[#eaf1f6] bg-white overflow-hidden shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition duration-200 hover:-translate-y-1 hover:border-[#b7d5ed] hover:shadow-[0_14px_32px_rgba(23,70,111,0.13)]"
       >
         <!-- Horizontal Banner (16:5 ratio) at top of card -->
-        <div class="relative w-full aspect-[16/5] bg-slate-100 overflow-hidden shrink-0 border-b border-slate-100">
+        <div
+          class="relative w-full aspect-[16/5] bg-slate-100 overflow-hidden shrink-0 border-b border-slate-100"
+          style="aspect-ratio: 16 / 5;"
+        >
           <img
             v-if="project.image_url"
             :src="assetUrl(project.image_url)!"
             :alt="project.project_name"
-            class="w-full h-full object-cover transition duration-300 group-hover:scale-105"
+            class="w-full h-full object-cover object-center transition duration-300 group-hover:scale-105"
             loading="lazy"
           />
           <div
@@ -501,7 +504,7 @@ onMounted(() => {
               v-model="projectBannerFile"
               type="banner"
               label="Banner Sampul Proyek"
-              hint="Rasio 16:5 • Maks. 10MB"
+              hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Maks. 10MB"
             />
 
             <div>
@@ -649,7 +652,7 @@ onMounted(() => {
               :current-image-url="editingProjectImageUrl"
               type="banner"
               label="Banner Sampul Proyek"
-              hint="Rasio 16:5 • Maks. 10MB"
+              hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Maks. 10MB"
             />
 
             <div>
