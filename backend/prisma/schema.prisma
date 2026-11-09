@@ -42,7 +42,6 @@ model projects {
   vp              users?             @relation("ProjectVp", fields: [vp_id], references: [id], onDelete: SetNull)
 
   applications    applications[]
-  members         user_projects[]
 
   @@index([function_id], map: "idx_projects_function")
   @@map("projects")
@@ -111,27 +110,12 @@ model users {
   pic_applications      applications[]      @relation("AppPic")
 
   created_versions      application_versions[] @relation("VersionCreator")
-  assigned_projects     user_projects[]
   assigned_applications user_applications[]
   approval_actions      version_approval_logs[]
   notifications         notifications[]        @relation("UserNotifications")
   triggered_notifications notifications[]      @relation("NotificationActor")
 
   @@map("users")
-}
-
-model user_projects {
-  id          String   @id @default(uuid()) @db.VarChar(36)
-  user_id     String   @db.VarChar(36)
-  project_id  String   @db.VarChar(36)
-  assigned_at DateTime @default(now())
-
-  user        users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  project     projects @relation(fields: [project_id], references: [id], onDelete: Cascade)
-
-  @@unique([user_id, project_id], map: "uq_user_project")
-  @@index([user_id], map: "idx_user_projects_user")
-  @@map("user_projects")
 }
 
 model user_applications {

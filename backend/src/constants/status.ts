@@ -46,7 +46,7 @@ export const SYSTEM_ROLES = {
   VP: 'ROLE_VP',
   MANAGER: 'ROLE_MANAGER',
   TEAM_LEADER: 'ROLE_TEAM_LEADER',
-  PIC: 'ROLE_PIC'
+  DEVELOPER: 'ROLE_DEVELOPER'
 } as const;
 
 export type SystemRole = typeof SYSTEM_ROLES[keyof typeof SYSTEM_ROLES];

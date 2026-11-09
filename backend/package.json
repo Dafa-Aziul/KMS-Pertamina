@@ -16,6 +16,7 @@
     "test:phase6": "tsx tests/run-phases.ts 6",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:reset": "prisma db push --force-reset --accept-data-loss",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:studio": "prisma studio"
   },

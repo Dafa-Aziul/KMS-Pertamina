@@ -15,7 +15,6 @@ export class ResourceScopeHelper {
     return {
       OR: [
         { team_leader_id: user.userId },
-        { members: { some: { user_id: user.userId } } },
         {
           applications: {
             some: {
@@ -45,8 +44,7 @@ export class ResourceScopeHelper {
       OR: [
         { pic_id: user.userId },
         { members: { some: { user_id: user.userId } } },
-        { project: { team_leader_id: user.userId } },
-        { project: { members: { some: { user_id: user.userId } } } }
+        { project: { team_leader_id: user.userId } }
       ]
     };
   }
