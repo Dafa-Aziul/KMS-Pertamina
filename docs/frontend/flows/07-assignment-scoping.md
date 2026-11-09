@@ -1,9 +1,13 @@
-# Flow 07 · Penugasan User & Hierarki Scoping Resource
+# Flow 07 · Penugasan User, Contextual PIC, & Hierarki Scoping Resource
 
 ## 1. Tujuan & Aktor
-Menjelaskan bagaimana KMS membatasi proyek dan aplikasi yang bisa dilihat/diakses oleh setiap role (**4-Tier Hierarchy + Assignment-Driven Scoping**), serta 2 jalur untuk menugaskan user ke proyek/aplikasi:
-1. **Dari halaman Manajemen User** oleh Admin (`POST /users/:userId/projects` & `POST /users/:userId/applications`).
-2. **Dari halaman Detail Proyek / Aplikasi** oleh Team Leader / PIC / Manager (`POST /projects/:projectId/users` & `POST /applications/:appId/users`).
+Menjelaskan bagaimana KMS membatasi proyek dan aplikasi yang bisa dilihat/diakses oleh setiap role (**4-Tier Hierarchy + Assignment-Driven Scoping**), bagaimana **Contextual PIC (`app.pic_id`)** bekerja secara dinamis per aplikasi via objek `user_access`, serta 2 jalur untuk menugaskan anggota tim ke aplikasi:
+1. **Dari halaman Manajemen User** oleh Admin (`POST /users/:userId/applications` atau `PUT /users/:userId`).
+2. **Dari halaman Detail Aplikasi** oleh PIC Aplikasi / Team Leader / Manager (`POST /applications/:appId/users` & `DELETE /applications/:appId/users/:userId`).
+
+> [!NOTE]
+> **Tidak Ada Penugasan Anggota di Level Proyek (`user_projects` Dihapus):**
+> Di level **Project**, sistem hanya menyimpan 3 pimpinan struktural (`team_leader_id`, `manager_id`, `vp_id`). Penugasan anggota tim teknis (developer / intern) dilakukan **murni per Aplikasi** (`user_applications`).
 
 ## 2. Aturan Scoping 4-Tier + Assignment-Driven
 
@@ -13,18 +17,21 @@ Backend (`ResourceScopeHelper` & `requireResourceAccess`) menerapkan aturan visi
 |---|---|---|
 | `ROLE_SUPER_ADMIN` & `ROLE_VP` | **Semua proyek** lintas divisi | **Semua aplikasi** lintas divisi |
 | `ROLE_MANAGER` | Semua proyek di **divisinya sendiri** (`function_id === user.functionId`) | Semua aplikasi di bawah proyek **divisinya sendiri** |
-| `ROLE_TEAM_LEADER` | Proyek di mana ia menjadi `team_leader_id`, ditugaskan di `user_projects`, **atau** punya aplikasi yang menugaskan dirinya | Semua aplikasi di dalam proyek yang ia pimpin/ditugaskan, atau aplikasi yang menugaskan dirinya |
-| `ROLE_PIC` & Role Custom (`ROLE_INTERN`, dll.) | Proyek induk dari aplikasi tempat ia menjadi `pic_id` atau anggota `user_applications` (**otomatis terlihat!**), serta proyek di `user_projects` | Hanya aplikasi tempat ia menjadi `pic_id`, anggota `user_applications`, atau proyek induknya menugaskan dirinya di `user_projects` |
+| `ROLE_TEAM_LEADER` | Proyek di mana ia menjadi `team_leader_id`, **atau** punya aplikasi yang menugaskan dirinya | Semua aplikasi di dalam proyek yang ia pimpin (`team_leader_id`), atau aplikasi yang menugaskan dirinya |
+| `ROLE_DEVELOPER` & Role Custom (`ROLE_INTERN`, dll.) | Proyek induk dari aplikasi tempat ia menjadi `pic_id` atau anggota `user_applications` (**otomatis terlihat!**) | Hanya aplikasi tempat ia menjadi `pic_id` atau anggota `user_applications` |
 
 > [!IMPORTANT]
-> **Visibilitas Proyek Induk Otomatis (Assignment-Driven):**
-> Jika seorang `ROLE_INTERN` (Anak Magang) hanya ditugaskan ke **Aplikasi X** (`user_applications`), ia **otomatis bisa melihat Proyek Induk dari Aplikasi X** di `GET /projects` dan `GET /projects/:projectId`. Namun di dalam halaman detail proyek tersebut, daftar aplikasi yang dikembalikan untuknya **hanya Aplikasi X** (aplikasi lain di proyek yang sama tetap disembunyikan!).
+> **1. Visibilitas Proyek Induk Otomatis (Assignment-Driven):**
+> Jika seorang `ROLE_INTERN` (Anak Magang) atau `ROLE_DEVELOPER` hanya ditugaskan ke **Aplikasi X** (`user_applications`), ia **otomatis bisa melihat Proyek Induk dari Aplikasi X** di `GET /projects` dan `GET /projects/:projectId`. Namun di dalam halaman detail proyek tersebut, daftar aplikasi yang dikembalikan untuknya **hanya Aplikasi X** (aplikasi lain di proyek yang sama tetap disembunyikan!).
+>
+> **2. Contextual PIC vs Member per Aplikasi (`app.user_access`):**
+> **PIC bukanlah role statis di akun user**, melainkan penunjukan kontekstual per aplikasi (`applications.pic_id`). Seorang `ROLE_DEVELOPER` yang ditunjuk sebagai `pic_id` di **Aplikasi A** otomatis menerima wewenang penuh PIC di Aplikasi A (`can_submit_version: true`, `can_create_version: true`, `can_delete_version: true`, `can_manage_members: true`, `can_update_application: true`). Di **Aplikasi B** tempat ia hanya menjadi anggota biasa (`user_applications`), ia berstatus `MEMBER` (bisa mengedit section dokumentasi sesuai permission role-nya, tetapi tidak bisa submit review, tambah/hapus versi, atau kelola anggota). Gunakan objek `app.user_access` dari response API aplikasi untuk menampilkan/menyembunyikan tombol di UI!
 
 ## 3. Diagram Alur Penugasan Dua Arah
 
 ```mermaid
 sequenceDiagram
-    actor TL as PIC / Team Leader / Admin
+    actor TL as PIC Aplikasi / Team Leader / Admin
     participant FE as Frontend
     participant API as KMS Backend
     participant SSE as Target User (SSE)
@@ -46,13 +53,10 @@ sequenceDiagram
 
 ## 4. Perbandingan Endpoint Penugasan (Jangan Tertukar!)
 
-| Endpoint | Sifat Operasi | Permission | Kapan Dipakai di UI |
+| Endpoint | Sifat Operasi | Permission / Wewenang | Kapan Dipakai di UI |
 |---|---|---|---|
-| [`POST /projects/:projectId/users`](../endpoints/projects.md) | **Additive** (`skipDuplicates`) — menambah user ke proyek tanpa menghapus anggota lain | `PROJECT_ASSIGN_USER` + akses proyek | Modal *"Tambah Anggota Proyek"* di halaman Detail Proyek |
-| [`DELETE /projects/:projectId/users/:userId`](../endpoints/projects.md) | Hapus 1 anggota dari proyek | `PROJECT_ASSIGN_USER` + akses proyek | Tombol hapus di samping nama anggota proyek |
-| [`POST /applications/:appId/users`](../endpoints/applications.md) | **Additive** (`skipDuplicates`) — menambah user ke aplikasi | `APPLICATION_ASSIGN_USER` + akses aplikasi | Modal *"Tambah Anggota Tim / Intern"* di halaman Detail Aplikasi |
-| [`DELETE /applications/:appId/users/:userId`](../endpoints/applications.md) | Hapus 1 anggota dari aplikasi (PIC utama tidak bisa dihapus dengan endpoint ini) | `APPLICATION_ASSIGN_USER` + akses aplikasi | Tombol hapus di samping nama anggota aplikasi |
-| [`POST /users/:userId/projects`](../endpoints/users.md#post-usersuseridprojects--sinkronisasi-penugasan-proyek) | **Replace penuh** — mengganti seluruh daftar proyek milik user | `USER_UPDATE` | Tab *"Assigned Projects"* di halaman Edit User (Admin) |
+| [`POST /applications/:appId/users`](../endpoints/applications.md) | **Additive** (`skipDuplicates`) — menambah user ke aplikasi | `APPLICATION_ASSIGN_USER` atau **PIC Kontekstual (`app.pic_id`)** | Modal *"Tambah Anggota Tim / Intern"* di halaman Detail Aplikasi |
+| [`DELETE /applications/:appId/users/:userId`](../endpoints/applications.md) | Hapus 1 anggota dari aplikasi (PIC utama tidak bisa dihapus dengan endpoint ini) | `APPLICATION_ASSIGN_USER` atau **PIC Kontekstual (`app.pic_id`)** | Tombol hapus di samping nama anggota aplikasi |
 | [`POST /users/:userId/applications`](../endpoints/users.md#post-usersuseridapplications--sinkronisasi-penugasan-aplikasi) | **Replace penuh** — mengganti seluruh daftar aplikasi milik user | `USER_UPDATE` | Tab *"Assigned Applications"* di halaman Edit User (Admin) |
 
 ## 5. Skenario Error & Edge Case di UI
@@ -84,5 +88,6 @@ await api(`/applications/${appId}/users/${memberUserId}`, {
 
 ## 7. Checklist Implementasi FE
 - [ ] Gunakan `GET /users/options` untuk dropdown pilih user (tidak butuh `USER_VIEW`).
+- [ ] Gunakan objek `app.user_access` (`can_manage_members`, `can_submit_version`, `can_create_version`, dll.) untuk menentukan tombol aksi di halaman Detail Aplikasi.
 - [ ] Sembunyikan tombol *Remove Member* pada anggota yang merupakan `pic_id` aplikasi.
-- [ ] Saat memanggil `POST /users/:userId/projects` atau `/applications`, kirim **seluruh array ID yang dicentang** karena sifatnya replace.
+- [ ] Saat memanggil `POST /users/:userId/applications`, kirim **seluruh array ID yang dicentang** karena sifatnya replace.

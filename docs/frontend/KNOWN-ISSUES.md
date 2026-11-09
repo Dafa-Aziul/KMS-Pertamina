@@ -7,7 +7,7 @@ Dokumen ini mencatat temuan teknis, ketidaksinkronan kecil (antara spesifikasi/S
 ## 1. [RESOLVED / FIXED] Permission Edit Nama Role (`PUT /roles/:roleId`) Memakai `ROLE_UPDATE`
 - **Lokasi Kode:** `src/constants/permissions.ts:56`, `src/routes/role.routes.ts:37`, `prisma/seed.ts:62`
 - **Status:** **SUDAH DIPERBAIKI (v2.0.0-PROD)**
-- **Perubahan:** Konstanta granular permission `ROLE_UPDATE` telah ditambahkan secara formal ke katalog master PBAC dan dipasang pada rute `PUT /roles/:roleId`. Total permission granular KMS kini berjumlah **44 kode**.
+- **Perubahan:** Konstanta granular permission `ROLE_UPDATE` telah ditambahkan secara formal ke katalog master PBAC dan dipasang pada rute `PUT /roles/:roleId`. Setelah penghapusan `PROJECT_ASSIGN_USER` (karena anggota tim ditugaskan murni per aplikasi), total permission granular KMS kini berjumlah **43 kode**.
 - **Dampak ke Frontend:** User wajib memiliki permission `ROLE_UPDATE` (atau `ROLE_SUPER_ADMIN`) untuk mengedit nama dan deskripsi peran.
 - **Saran UI:** Tampilkan tombol edit role jika `can('ROLE_UPDATE')`.
 

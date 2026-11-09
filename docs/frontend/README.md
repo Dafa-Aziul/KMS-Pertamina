@@ -28,15 +28,15 @@ Setiap dokumen flow dilengkapi **Sequence Diagram Mermaid**, urutan pemanggilan 
 | No | Dokumen Alur | Topik yang Dibahas |
 |:---:|---|---|
 | **01** | **[Flow 01 · Autentikasi & Siklus Sesi](./flows/01-auth-session.md)** | Login, persistensi cookie 24 jam, `/auth/me`, auto-logout, dan proteksi akun nonaktif |
-| **02** | **[Flow 02 · Bootstrap UI Berbasis Dynamic PBAC](./flows/02-permission-based-ui.md)** | Cara mengevaluasi 44 permission, menangani wildcard Super Admin `["*"]`, dan menyembunyikan tombol UI |
+| **02** | **[Flow 02 · Bootstrap UI Berbasis Dynamic PBAC](./flows/02-permission-based-ui.md)** | Cara mengevaluasi 43 permission + `app.user_access` kontekstual, menangani wildcard Super Admin `["*"]`, dan menyembunyikan tombol UI |
 | **03** | **[Flow 03 · Setup Hierarki Organisasi](./flows/03-setup-organisasi.md)** | Urutan pembuatan `Function` $\rightarrow$ `Project` $\rightarrow$ `Application` + auto-init versi `1.0.0` `DRAFT` |
 | **04** | **[Flow 04 · Editor 10 Section Dokumentasi](./flows/04-edit-dokumentasi.md)** | Satu kali bulk load `/sections`, aturan immutability `DRAFT`, relasi Roles $\rightarrow$ Features, dan per-tab save |
 | **05** | **[Flow 05 · Siklus Versi, Single Pipeline, & Deep-Cloning](./flows/05-versioning.md)** | Aturan 1 active pipeline, deep-cloning `addVersion`, aturan SemVer manual, dan resubmit revisi `REJECTED` |
 | **06** | **[Flow 06 · Mesin Persetujuan 4-Tier & Audit Kriptografi](./flows/06-approval.md)** | Sekuensial PIC $\rightarrow$ TL $\rightarrow$ MGR $\rightarrow$ VP, auto-publish tier akhir, tanda tangan HMAC-SHA256, dan verifikasi integritas |
-| **07** | **[Flow 07 · Penugasan User & Hierarki Scoping](./flows/07-assignment-scoping.md)** | 4-Tier Scoping + Assignment-Driven (otomatis melihat proyek induk bagi PIC/Intern), dan penugasan 2 arah |
+| **07** | **[Flow 07 · Penugasan User, Contextual PIC, & Hierarki Scoping](./flows/07-assignment-scoping.md)** | 4-Tier Scoping + Assignment-Driven (otomatis melihat proyek induk bagi Developer/Intern), `user_access`, dan penugasan aplikasi |
 | **08** | **[Flow 08 · Manajemen Role & Dynamic Permissions](./flows/08-role-permission.md)** | Mengatur matriks permission role dinamis tanpa restart server via in-memory `PermissionCache` |
 | **09** | **[Flow 09 · Upload Media Publik & Dokumen Privat (SHA-256)](./flows/09-upload-dokumen.md)** | Beda storage public vs private, batas ukuran file (10MB vs 25MB), streaming SHA-256, dan download berkas |
-| **10** | **[Flow 10 · Integrasi Real-Time Notifikasi (DB + SSE)](./flows/10-notifikasi-sse.md)** | Koneksi `EventSource` dengan `withCredentials: true`, 12 tipe trigger notifikasi, sinkronisasi unread badge |
+| **10** | **[Flow 10 · Integrasi Real-Time Notifikasi (DB + SSE)](./flows/10-notifikasi-sse.md)** | Koneksi `EventSource` dengan `withCredentials: true`, 12 tipe trigger notifikasi, Reference UUIDs routing, sinkronisasi unread badge |
 | **11** | **[Flow 11 · Omnibox Search, Virtual Mindmap, & Dashboard](./flows/11-search-mindmap-dashboard.md)** | Shortcut `Cmd+K` concurrent search, visualisasi 4 cabang Mindmap *on-the-fly*, dan metrik dashboard |
 
 ---
@@ -46,10 +46,10 @@ Setiap dokumen flow dilengkapi **Sequence Diagram Mermaid**, urutan pemanggilan 
 Daftar lengkap seluruh endpoint backend beserta aturan validasi Zod, contoh request/response, dan penanganan error:
 
 - **[Auth Endpoints (`endpoints/auth.md`)](./endpoints/auth.md)**: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`.
-- **[Users Management (`endpoints/users.md`)](./endpoints/users.md)**: `GET /users/options`, `GET /users`, `GET /users/:id`, `POST /users`, `PUT /users/:id`, `POST /users/:id/projects`, `POST /users/:id/applications`, `DELETE /users/:id`.
+- **[Users Management (`endpoints/users.md`)](./endpoints/users.md)**: `GET /users/options`, `GET /users`, `GET /users/:id`, `POST /users`, `PUT /users/:id`, `POST /users/:id/applications`, `DELETE /users/:id`.
 - **[Roles & Dynamic Permissions (`endpoints/roles.md`)](./endpoints/roles.md)**: `GET /roles/permissions`, `GET /roles`, `GET /roles/:id`, `POST /roles`, `PUT /roles/:id`, `PUT /roles/:id/permissions`, `DELETE /roles/:id`.
 - **[Functions / Divisi (`endpoints/functions.md`)](./endpoints/functions.md)**: `GET /functions`, `GET /functions/:id`, `POST /functions`, `PUT /functions/:id`, `DELETE /functions/:id`.
-- **[Projects (`endpoints/projects.md`)](./endpoints/projects.md)**: `GET /projects`, `GET /projects/:id`, `POST /projects`, `PUT /projects/:id`, `DELETE /projects/:id`, `POST /projects/:id/users`, `DELETE /projects/:id/users/:userId`, `POST /projects/:id/upload-image`.
+- **[Projects (`endpoints/projects.md`)](./endpoints/projects.md)**: `GET /projects`, `GET /projects/:id`, `POST /projects`, `PUT /projects/:id`, `DELETE /projects/:id`, `POST /projects/:id/upload-image`.
 - **[Applications (`endpoints/applications.md`)](./endpoints/applications.md)**: `GET /applications`, `GET /applications/:id`, `POST /applications` *(mendukung multipart icon langsung)*, `PUT /applications/:id`, `DELETE /applications/:id`, `POST /applications/:id/users`, `DELETE /applications/:id/users/:userId`, `POST /applications/:id/upload-icon`.
 - **[Application Versions (`endpoints/versions.md`)](./endpoints/versions.md)**: `GET .../versions`, `GET .../versions/:id`, `POST .../versions` *(addVersion deep-cloning)*, `POST .../submit` *(Tier 1 PIC sign-off)*, `DELETE .../versions/:id`.
 - **[Documentation Sections 1–5 (`endpoints/documentation-sections-1-5.md`)](./endpoints/documentation-sections-1-5.md)**: `GET .../sections` *(Bulk 1-10)*, `/about`, `/information`, `/links`, `/roles`, `/features`, `/flows`, `/screens`.
@@ -64,7 +64,7 @@ Daftar lengkap seluruh endpoint backend beserta aturan validasi Zod, contoh requ
 
 ## 🛡️ Dokumen Pendukung & Referensi Penting
 
-- **[Matriks Hak Akses & Tombol UI (`permissions-matrix.md`)](./permissions-matrix.md)**: Tabel pemetaan lengkap 44 kode granular permission ke peran bawaan (seed roles), route backend, dan elemen UI yang terpengaruh.
+- **[Matriks Hak Akses & Tombol UI (`permissions-matrix.md`)](./permissions-matrix.md)**: Tabel pemetaan lengkap 43 kode granular permission + `user_access` kontekstual ke peran bawaan (seed roles), route backend, dan elemen UI yang terpengaruh.
 - **[Catatan Teknis & Perilaku Khusus (`KNOWN-ISSUES.md`)](./KNOWN-ISSUES.md)**: Dokumentasi temuan teknis penting, perbedaan multipart project vs application, batas ukuran file, dan detail perilaku status `REJECTED`.
 
 ---

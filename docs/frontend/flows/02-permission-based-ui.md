@@ -1,11 +1,13 @@
 # Flow 02 · Bootstrap UI Berbasis Permission (Dynamic PBAC)
 
 ## 1. Tujuan & Aktor
-Menentukan menu sidebar, halaman, tab, dan tombol aksi (Create / Edit / Delete / Approve / Upload) yang boleh tampil atau harus di-disable berdasarkan array `permissions` milik user yang sedang login — **bukan** dengan hardcode `if (user.role === 'ROLE_PIC')`.
+Menentukan menu sidebar, halaman, tab, dan tombol aksi (Create / Edit / Delete / Approve / Upload) yang boleh tampil atau harus di-disable berdasarkan:
+1. **Global PBAC (`permissions: string[]`)** dari `POST /auth/login` atau `GET /auth/me` untuk menu sidebar & halaman organisasi.
+2. **Contextual Application Access (`app.user_access`)** dari `GET /applications/:appId` untuk tombol-tombol spesifik di dalam sebuah aplikasi (karena jabatan PIC adalah penunjukan kontekstual per aplikasi `app.pic_id`, bukan role statis di akun).
 
 ## 2. Prasyarat
 - User sudah login dan frontend sudah menyimpan `user` serta `permissions: string[]` dari `POST /auth/login` atau `GET /auth/me`.
-- Lihat daftar lengkap 44 kode permission di [permissions-matrix.md](../permissions-matrix.md).
+- Lihat daftar lengkap 43 kode permission di [permissions-matrix.md](../permissions-matrix.md).
 
 ## 3. Diagram Alur Evaluasi Permission
 
@@ -35,12 +37,14 @@ flowchart TD
    - **Users Management**: Tampil jika `can('USER_VIEW')`.
    - **Roles & Permissions**: Tampil jika `can('ROLE_VIEW')`.
 
-3. **Mapping Tombol di Dalam Halaman**
-   - Contoh di halaman Detail Versi Aplikasi:
-     - Tombol **Add New Version**: `can('VERSION_CREATE')`
-     - Tombol **Submit for Review**: `can('VERSION_SUBMIT')` **dan** `version.status === 'DRAFT'`
-     - Tombol **Delete Draft**: `can('VERSION_DELETE')` **dan** `version.status === 'DRAFT'`
-     - Tombol **Edit Section About**: `can('DOC_SECTION_ABOUT_EDIT')` **dan** `version.status === 'DRAFT'`
+3. **Mapping Tombol di Dalam Halaman Detail Aplikasi & Versi (`app.user_access` + `can()`)**
+   - Setiap response `GET /applications` dan `GET /applications/:appId` menyertakan objek **`user_access`** yang sudah dihitung oleh backend untuk user yang sedang login pada aplikasi tersebut:
+     - Tombol **Edit Application Metadata**: `app.user_access.can_update_application`
+     - Tombol **Manage Application Members**: `app.user_access.can_manage_members`
+     - Tombol **Add New Version**: `app.user_access.can_create_version`
+     - Tombol **Submit for Review**: `app.user_access.can_submit_version` **dan** (`version.status === 'DRAFT' || version.status === 'REJECTED'`)
+     - Tombol **Delete Draft**: `app.user_access.can_delete_version` **dan** (`version.status === 'DRAFT' || version.status === 'REJECTED'`)
+     - Tombol **Edit Section About**: `can('DOC_SECTION_ABOUT_EDIT')` **dan** (`version.status === 'DRAFT' || version.status === 'REJECTED'`)
 
 4. **Kapan Harus Refetch `GET /auth/me`?**
    - Saat Admin mengubah matriks permission di halaman Roles ([`PUT /roles/:roleId/permissions`](../endpoints/roles.md#put-rolesroleidpermissions--update-matriks-permission-role)), backend langsung meng-update `PermissionCache` di RAM.

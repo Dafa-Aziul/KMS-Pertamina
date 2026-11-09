@@ -12,14 +12,14 @@ Untuk endpoint siklus versi (`/applications/:appId/versions...`) lihat [endpoint
 
 | Method | Path | Guard / Permission | Fungsi |
 |---|---|---|---|
-| `GET` | `/applications` | `authGuard` · `APPLICATION_VIEW` (ter-scope) | Daftar aplikasi yang berhak diakses user + info `active_version` |
+| `GET` | `/applications` | `authGuard` · `APPLICATION_VIEW` (ter-scope) | Daftar aplikasi yang berhak diakses user + info `active_version` & `user_access` |
 | `POST` | `/applications` | `authGuard` · `APPLICATION_CREATE` | Buat aplikasi baru (bisa JSON atau `multipart/form-data` dengan field `icon`) + auto-init versi `1.0.0` `DRAFT` |
-| `GET` | `/applications/:appId` | `authGuard` · `APPLICATION_VIEW` · `requireResourceAccess('application')` | Detail aplikasi beserta semua versi (`all_versions`) dan anggota (`members`) |
-| `PUT` | `/applications/:appId` | `authGuard` · `APPLICATION_UPDATE` · `requireResourceAccess('application')` | Edit metadata aplikasi, ganti PIC, ubah `approval_tier_target` atau `development_status` |
+| `GET` | `/applications/:appId` | `authGuard` · `APPLICATION_VIEW` · `requireResourceAccess('application')` | Detail aplikasi beserta semua versi (`all_versions`), anggota (`members`), dan `user_access` kontekstual |
+| `PUT` | `/applications/:appId` | `authGuard` · `APPLICATION_UPDATE` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Edit metadata aplikasi, ganti PIC, ubah `approval_tier_target` atau `development_status` |
 | `DELETE` | `/applications/:appId` | `authGuard` · `APPLICATION_DELETE` · `requireResourceAccess('application')` | Hapus aplikasi (ditolak jika sudah punya versi `PUBLISHED`) |
-| `POST` | `/applications/:appId/users` | `authGuard` · `APPLICATION_ASSIGN_USER` · `requireResourceAccess('application')` | Tambah anggota tim / intern ke aplikasi |
-| `DELETE` | `/applications/:appId/users/:userId` | `authGuard` · `APPLICATION_ASSIGN_USER` · `requireResourceAccess('application')` | Hapus anggota dari aplikasi (tidak bisa menghapus PIC utama) |
-| `POST` | `/applications/:appId/upload-icon` | `authGuard` · `APPLICATION_UPDATE` · `requireResourceAccess('application')` | Upload / ganti ikon aplikasi (`multipart/form-data`, field `icon`) |
+| `POST` | `/applications/:appId/users` | `authGuard` · `APPLICATION_ASSIGN_USER` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Tambah anggota tim / intern ke aplikasi |
+| `DELETE` | `/applications/:appId/users/:userId` | `authGuard` · `APPLICATION_ASSIGN_USER` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Hapus anggota dari aplikasi (tidak bisa menghapus PIC utama) |
+| `POST` | `/applications/:appId/upload-icon` | `authGuard` · `APPLICATION_UPDATE` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Upload / ganti ikon aplikasi (`multipart/form-data`, field `icon`) |
 
 ---
 
@@ -72,6 +72,17 @@ Untuk endpoint siklus versi (`/applications/:appId/versions...`) lihat [endpoint
       },
       "members_count": 3,
       "versions_count": 2,
+      "user_access": {
+        "is_pic": true,
+        "is_member": true,
+        "effective_role_in_app": "PIC",
+        "can_update_application": true,
+        "can_manage_members": true,
+        "can_create_version": true,
+        "can_delete_version": true,
+        "can_submit_version": true,
+        "can_edit_sections": true
+      },
       "created_at": "2026-10-28T02:00:00.000Z",
       "updated_at": "2026-10-28T02:00:00.000Z"
     }
@@ -155,6 +166,17 @@ Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DR
     "active_version": null,
     "members_count": 2,
     "versions_count": 1,
+    "user_access": {
+      "is_pic": true,
+      "is_member": true,
+      "effective_role_in_app": "PIC",
+      "can_update_application": true,
+      "can_manage_members": true,
+      "can_create_version": true,
+      "can_delete_version": true,
+      "can_submit_version": true,
+      "can_edit_sections": true
+    },
     "created_at": "2026-10-28T02:00:00.000Z",
     "updated_at": "2026-10-28T02:00:00.000Z",
     "members": [
@@ -163,8 +185,8 @@ Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DR
         "name": "Andi Pratama",
         "email": "pic.dev@pertamina.com",
         "job_title": "Senior Backend Engineer",
-        "role_code": "ROLE_PIC",
-        "role_name": "PIC Lead Developer",
+        "role_code": "ROLE_DEVELOPER",
+        "role_name": "Developer / Pegawai Teknis",
         "assigned_at": "2026-10-28T02:00:00.000Z"
       }
     ],

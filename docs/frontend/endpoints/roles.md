@@ -6,7 +6,7 @@ Modul manajemen Role dinamis dan matriks Permission (PBAC). Perubahan permission
 
 | Method | Path | Guard / Permission | Fungsi |
 |---|---|---|---|
-| `GET` | `/roles/permissions` | `authGuard` · `ROLE_VIEW` | Katalog seluruh master permission (44 kode) dikelompokkan per modul |
+| `GET` | `/roles/permissions` | `authGuard` · `ROLE_VIEW` | Katalog seluruh master permission (43 kode) dikelompokkan per modul |
 | `GET` | `/roles` | `authGuard` · `ROLE_VIEW` | Daftar semua role (system & custom) beserta daftar permission dan jumlah user |
 | `GET` | `/roles/:roleId` | `authGuard` · `ROLE_VIEW` | Detail satu role beserta daftar permission-nya |
 | `POST` | `/roles` | `authGuard` · `ROLE_CREATE` | Buat role custom baru (mis. `ROLE_INTERN`) beserta permission awal |
@@ -74,12 +74,12 @@ Modul manajemen Role dinamis dan matriks Permission (PBAC). Perubahan permission
   "data": [
     {
       "id": "22222222-3333-4444-5555-666666666666",
-      "role_name": "PIC Lead Developer",
-      "role_code": "ROLE_PIC",
-      "description": "Penanggung jawab teknis aplikasi",
+      "role_name": "Developer / Pegawai Teknis",
+      "role_code": "ROLE_DEVELOPER",
+      "description": "Pegawai teknis / developer aplikasi (otomatis mendapat hak PIC penuh pada aplikasi tempat ia ditunjuk sebagai pic_id)",
       "is_system": true,
       "users_count": 5,
-      "permissions_count": 23,
+      "permissions_count": 17,
       "permission_codes": [
         "FUNCTION_VIEW",
         "PROJECT_VIEW",
