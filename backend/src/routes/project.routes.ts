@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { ProjectController } from '@/controllers/project.controller';
 import { authGuard } from '@/middlewares/auth.middleware';
 import { requirePermission } from '@/middlewares/permission.middleware';
@@ -7,6 +8,14 @@ import { uploadImage } from '@/middlewares/upload.middleware';
 import { PERMISSIONS } from '@/constants/permissions';
 
 const router = Router();
+
+// Pre-generate projectId sebelum upload gambar sampul pada saat pembuatan proyek (POST /projects)
+const prepareProjectIdForUpload = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.params.projectId) {
+    req.params.projectId = crypto.randomUUID();
+  }
+  next();
+};
 
 router.use(authGuard);
 
@@ -26,6 +35,8 @@ router.get(
 router.post(
   '/',
   requirePermission(PERMISSIONS.PROJECT_CREATE),
+  prepareProjectIdForUpload,
+  uploadImage('project-image').single('image'),
   ProjectController.create
 );
 
@@ -33,6 +44,7 @@ router.put(
   '/:projectId',
   requirePermission(PERMISSIONS.PROJECT_UPDATE),
   requireResourceAccess('project'),
+  uploadImage('project-image').single('image'),
   ProjectController.update
 );
 
@@ -55,14 +67,6 @@ router.delete(
   requirePermission(PERMISSIONS.PROJECT_ASSIGN_USER),
   requireResourceAccess('project'),
   ProjectController.removeUser
-);
-
-router.post(
-  '/:projectId/upload-image',
-  requirePermission(PERMISSIONS.PROJECT_UPDATE),
-  requireResourceAccess('project'),
-  uploadImage('project-image').single('image'),
-  ProjectController.uploadBanner
 );
 
 export default router;

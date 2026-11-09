@@ -82,7 +82,14 @@ export class ApplicationController {
     try {
       const { appId } = req.params;
       const validated = updateApplicationSchema.parse(req.body);
-      const data = await ApplicationService.updateApplication(appId, validated, req.user);
+      const iconFilename = req.file?.filename;
+
+      const data = await ApplicationService.updateApplication(
+        appId,
+        validated,
+        req.user,
+        iconFilename
+      );
 
       return ApiResponse.success(
         res,
@@ -90,6 +97,9 @@ export class ApplicationController {
         data
       );
     } catch (error) {
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch {}
+      }
       next(error);
     }
   }
@@ -134,30 +144,6 @@ export class ApplicationController {
         res,
         'Pengguna berhasil dihapus dari daftar anggota aplikasi.',
         null
-      );
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async uploadIcon(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { appId } = req.params;
-      if (!req.file) {
-        return ApiResponse.error(
-          res,
-          'File gambar ikon wajib disertakan.',
-          'FILE_REQUIRED',
-          400
-        );
-      }
-
-      const updated = await ApplicationService.updateIcon(appId, req.file.filename);
-
-      return ApiResponse.success(
-        res,
-        'Ikon aplikasi berhasil diperbarui.',
-        updated
       );
     } catch (error) {
       next(error);

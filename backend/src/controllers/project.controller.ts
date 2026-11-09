@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import fs from 'fs';
 import { ProjectService } from '@/services/project.service';
 import { ApiResponse } from '@/utils/api-response';
 import { parsePaginationParams } from '@/utils/pagination';
@@ -46,7 +47,15 @@ export class ProjectController {
   static async create(req: Request, res: Response, next: NextFunction) {
     try {
       const validated = createProjectSchema.parse(req.body);
-      const data = await ProjectService.createProject(validated, req.user!);
+      const preGeneratedProjectId = req.params.projectId;
+      const imageFilename = req.file?.filename;
+
+      const data = await ProjectService.createProject(
+        validated,
+        req.user!,
+        preGeneratedProjectId,
+        imageFilename
+      );
 
       return ApiResponse.success(
         res,
@@ -55,6 +64,9 @@ export class ProjectController {
         201
       );
     } catch (error) {
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch {}
+      }
       next(error);
     }
   }
@@ -63,7 +75,14 @@ export class ProjectController {
     try {
       const { projectId } = req.params;
       const validated = updateProjectSchema.parse(req.body);
-      const data = await ProjectService.updateProject(projectId, validated, req.user);
+      const imageFilename = req.file?.filename;
+
+      const data = await ProjectService.updateProject(
+        projectId,
+        validated,
+        req.user,
+        imageFilename
+      );
 
       return ApiResponse.success(
         res,
@@ -71,6 +90,9 @@ export class ProjectController {
         data
       );
     } catch (error) {
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch {}
+      }
       next(error);
     }
   }
@@ -115,30 +137,6 @@ export class ProjectController {
         res,
         'Pengguna berhasil dihapus dari proyek.',
         null
-      );
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async uploadBanner(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { projectId } = req.params;
-      if (!req.file) {
-        return ApiResponse.error(
-          res,
-          'File gambar sampul wajib disertakan.',
-          'FILE_REQUIRED',
-          400
-        );
-      }
-
-      const updated = await ProjectService.updateBannerImage(projectId, req.file.filename);
-
-      return ApiResponse.success(
-        res,
-        'Gambar sampul proyek berhasil diperbarui.',
-        updated
       );
     } catch (error) {
       next(error);

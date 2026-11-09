@@ -48,6 +48,7 @@ router.put(
   '/:appId',
   requirePermission(PERMISSIONS.APPLICATION_UPDATE),
   requireResourceAccess('application'),
+  uploadImage('app-icon').single('icon'),
   ApplicationController.update
 );
 
@@ -70,14 +71,6 @@ router.delete(
   requirePermission(PERMISSIONS.APPLICATION_ASSIGN_USER),
   requireResourceAccess('application'),
   ApplicationController.removeUser
-);
-
-router.post(
-  '/:appId/upload-icon',
-  requirePermission(PERMISSIONS.APPLICATION_UPDATE),
-  requireResourceAccess('application'),
-  uploadImage('app-icon').single('icon'),
-  ApplicationController.uploadIcon
 );
 
 router.get(

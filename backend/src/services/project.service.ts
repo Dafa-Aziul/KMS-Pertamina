@@ -1,10 +1,11 @@
+import crypto from 'crypto';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { SYSTEM_ROLES } from '@/constants/status';
 import { AppError } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
-import { deleteFileSafe } from '@/utils/file-hash';
+import { deleteFileSafe, deleteDirectorySafe } from '@/utils/file-hash';
 import { ProjectMapper } from '@/mappers';
 import { RbacHelper } from '@/helpers/rbac.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
@@ -118,7 +119,12 @@ export class ProjectService {
     };
   }
 
-  static async createProject(input: CreateProjectInput, user: UserSession) {
+  static async createProject(
+    input: CreateProjectInput,
+    user: UserSession,
+    preGeneratedProjectId?: string,
+    imageFilename?: string
+  ) {
     const functionExists = await prisma.functions.findUnique({
       where: { id: input.function_id }
     });
@@ -133,15 +139,22 @@ export class ProjectService {
       );
     }
 
+    const projectId = preGeneratedProjectId || crypto.randomUUID();
+    const imageUrl = imageFilename
+      ? `/storage/public/projects/${projectId}/images/${imageFilename}`
+      : null;
+
     const created = await prisma.$transaction(async (tx) => {
       const project = await tx.projects.create({
         data: {
+          id: projectId,
           project_name: input.project_name,
           function_id: input.function_id,
           team_leader_id: input.team_leader_id ?? null,
           manager_id: input.manager_id ?? null,
           vp_id: input.vp_id ?? null,
-          description: input.description ?? null
+          description: input.description ?? null,
+          image_url: imageUrl
         },
         include: {
           function: { select: { id: true, name: true } },
@@ -198,11 +211,20 @@ export class ProjectService {
     return ProjectMapper.toProjectDto(created);
   }
 
-  static async updateProject(projectId: string, input: UpdateProjectInput, user?: UserSession) {
+  static async updateProject(
+    projectId: string,
+    input: UpdateProjectInput,
+    user?: UserSession,
+    imageFilename?: string
+  ) {
     const existing = await prisma.projects.findUnique({ where: { id: projectId } });
     if (!existing) {
       throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
     }
+
+    const newImageUrl = imageFilename
+      ? `/storage/public/projects/${projectId}/images/${imageFilename}`
+      : undefined;
 
     const updated = await prisma.$transaction(async (tx) => {
       const project = await tx.projects.update({
@@ -213,7 +235,8 @@ export class ProjectService {
           ...(input.team_leader_id !== undefined ? { team_leader_id: input.team_leader_id } : {}),
           ...(input.manager_id !== undefined ? { manager_id: input.manager_id } : {}),
           ...(input.vp_id !== undefined ? { vp_id: input.vp_id } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {})
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(newImageUrl !== undefined ? { image_url: newImageUrl } : {})
         },
         include: {
           function: { select: { id: true, name: true } },
@@ -242,6 +265,10 @@ export class ProjectService {
 
       return project;
     });
+
+    if (newImageUrl && existing.image_url && existing.image_url !== newImageUrl) {
+      deleteFileSafe(existing.image_url);
+    }
 
     if (input.team_leader_id && input.team_leader_id !== existing.team_leader_id) {
       await NotificationHelper.notifyResourceAssignment({
@@ -328,6 +355,7 @@ export class ProjectService {
     }
 
     await prisma.projects.delete({ where: { id: projectId } });
+    deleteDirectorySafe(`storage/public/projects/${projectId}`);
     return null;
   }
 
@@ -395,33 +423,6 @@ export class ProjectService {
     });
 
     return null;
-  }
-
-  static async updateBannerImage(projectId: string, filename: string) {
-    const existing = await prisma.projects.findUnique({
-      where: { id: projectId },
-      select: { image_url: true }
-    });
-
-    const relativeUrl = `/storage/public/projects/${projectId}/images/${filename}`;
-
-    const updated = await prisma.projects.update({
-      where: { id: projectId },
-      data: { image_url: relativeUrl },
-      include: {
-        function: { select: { id: true, name: true } },
-        team_leader: { select: { id: true, name: true, email: true } },
-        manager: { select: { id: true, name: true, email: true } },
-        vp: { select: { id: true, name: true, email: true } },
-        _count: { select: { applications: true, members: true } }
-      }
-    });
-
-    if (existing?.image_url && existing.image_url !== relativeUrl) {
-      deleteFileSafe(existing.image_url);
-    }
-
-    return ProjectMapper.toProjectDto(updated);
   }
 }
 

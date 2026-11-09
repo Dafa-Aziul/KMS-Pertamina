@@ -148,12 +148,15 @@ export const uploadImage = (target: 'project-image' | 'app-icon' | 'version-scre
   });
 };
 
-### Direct Icon Upload on Application Creation (`POST /applications`)
-* **Single-Request Experience**: Client can upload the application icon directly in `POST /applications` using `multipart/form-data` with field name `icon`.
-* **Pre-Generated UUID Routing**: A route middleware (`prepareAppIdForUpload`) assigns `req.params.appId = crypto.randomUUID()` prior to Multer execution so the file is written immediately to its authoritative folder:
-  `storage/public/applications/{appId}/icon/{Date.now()}-{uuid8}.png`
-* **Auto-Cleanup on Error**: If payload validation fails (e.g. Zod validation error), the controller automatically unlinks `req.file.path` to eliminate orphaned files on disk.
-* **Update Endpoint**: Subsequent logo/icon modifications are handled by `POST /applications/:appId/upload-icon`.
+### Unified Single-Endpoint Image Upload on Projects & Applications (`POST` & `PUT`)
+* **Project Banner Upload (`POST /projects` & `PUT /projects/:projectId`)**:
+  - **Create (`POST /projects`)**: Uses `prepareProjectIdForUpload` (`req.params.projectId = crypto.randomUUID()`) + `uploadImage('project-image').single('image')` so clients can send both project metadata and the optional `image` banner file in a single `multipart/form-data` request (or plain `application/json` if no image is uploaded).
+  - **Update (`PUT /projects/:projectId`)**: Uses `uploadImage('project-image').single('image')` so updating project metadata and replacing the banner image occur in a single endpoint; the old image file on disk is automatically deleted after the DB transaction commits.
+* **Application Icon Upload (`POST /applications` & `PUT /applications/:appId`)**:
+  - **Create (`POST /applications`)**: Uses `prepareAppIdForUpload` (`req.params.appId = crypto.randomUUID()`) + `uploadImage('app-icon').single('icon')` so clients can upload the application `icon` directly when creating the application in a single `multipart/form-data` request (or plain `application/json` if no icon is uploaded).
+  - **Update (`PUT /applications/:appId`)**: Uses `uploadImage('app-icon').single('icon')` so updating application metadata and replacing the `icon` occur in a single endpoint; the previous icon file on disk is automatically deleted after the DB transaction commits.
+* **Auto-Cleanup on Validation Error**: If payload validation fails (e.g. Zod error or foreign key not found), the controller automatically unlinks `req.file.path` to prevent orphaned files on disk.
+* **No Separate Upload Endpoints**: Separate `/projects/:projectId/upload-image` and `/applications/:appId/upload-icon` endpoints have been consolidated directly into `POST / PUT /projects` and `POST / PUT /applications`.
 
 // 2. Document Upload Middleware (Max 25 MB, PDFs, Docs, Sheets, Archives)
 export const uploadDocument = multer({
