@@ -136,7 +136,7 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 ### B. Resource Assignment & Application Lifecycle Notifications
 
 8. **`PROJECT_ASSIGNED`** (`notifyResourceAssignment`)
-   - **When**: A user is appointed as `Team Leader Proyek`, `Manager Proyek`, `VP Proyek` (`POST /projects` or `PUT /projects/:projectId`), or assigned as `Anggota Tim Proyek` (`POST /projects/:projectId/users`, `POST /users`, `POST /users/:id/projects`).
+   - **When**: A user is appointed as `Team Leader Proyek`, `Manager Proyek`, or `VP Proyek` (`POST /projects` or `PUT /projects/:projectId`).
    - **Title**: `"Penugasan Proyek Baru: <ProjectName>"`
    - **Message**: `"Anda telah ditugaskan pada proyek '<ProjectName>' sebagai <RoleContext> oleh <Actor>."`
    - **Reference IDs**: `reference_type: "PROJECT"`, `project_id`, `application_id: null`, `version_id: null`
@@ -152,7 +152,7 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 10. **`RESOURCE_UNASSIGNED`** (`notifyResourceUnassigned`)
     - **When**:
       - A leadership role (`PIC Utama Aplikasi`, `Team Leader Proyek`, `Manager Proyek`, `VP Proyek`) is handed over to another user in `PUT /applications/:appId` or `PUT /projects/:projectId`.
-      - A member is removed via `DELETE /projects/:projectId/users/:userId` or `DELETE /applications/:appId/users/:userId`.
+      - A member is removed from an application via `DELETE /applications/:appId/users/:userId`.
     - **Title**: `"Perubahan Penugasan Proyek/Aplikasi: <ResourceName>"`
     - **Message**: `"Penugasan Anda sebagai <RoleContext> pada <proyek/aplikasi> '<ResourceName>' telah berakhir dan telah dialihkan kepada <NewLeaderName> oleh <Actor>."`
     - **Reference IDs**: `reference_type: "PROJECT" | "APPLICATION"`, `project_id`, `application_id`

@@ -29,9 +29,9 @@ Any code modification that violates these rules is considered a **CRITICAL SYSTE
 Protected endpoints must pass through the pipeline in strict order:
 1. `authGuard`: Validates HttpOnly cookie JWT $\rightarrow$ attaches `req.user`.
 2. `requirePermission(code)`: Validates role permissions from DB or token. Super Admin (`ROLE_SUPER_ADMIN`) bypasses.
-3. `requireResourceAccess('project' | 'application')`: Validates user assignment in `user_projects` or `user_applications`.
-* **Strict App Isolation**: Collaborator developers assigned via `user_applications` (including cross-division loans) can ONLY access the explicitly assigned application. They cannot inspect or access other applications or projects in that division.
-* **Dual-Directional User Assignment**: Managed operationally by PIC/Team Leader at `POST /applications/:appId/users`, or centrally during onboarding by Super Admin at `PUT /users/:userId/applications`.
+3. `requireResourceAccess('project' | 'application')`: Validates 4-tier hierarchy (`VP`, `MANAGER`, `team_leader_id`, `pic_id`) and application member assignment in `user_applications`.
+* **Strict App Isolation**: Collaborator developers and interns assigned via `user_applications` (including cross-division loans) can ONLY access the explicitly assigned application (and view its parent project container).
+* **Dual-Directional User Assignment**: Managed operationally by PIC/Team Leader at `POST /applications/:appId/users`, or centrally during onboarding by Super Admin at `POST /users/:userId/applications`.
 
 ### Golden Rule 5: Cryptographic Integrity Calculation on Approval
 * Every approval action recorded in `version_approval_logs` **MUST** include:

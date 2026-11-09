@@ -123,7 +123,7 @@ export class RbacMapper {
 
 ### Rule 3.3: Reusable Query Filters & Assignment-Driven Scoping in `src/utils/resource-scope.ts`
 * Do not duplicate Prisma `where` clause filters across different service methods.
-* Use `ResourceScopeHelper` (`src/utils/resource-scope.ts`) which supports both 4-tier hierarchy and dynamic assignment-driven roles (e.g., `ROLE_INTERN` / "Anak Magang" assigned via `user_applications` or `user_projects`).
+* Use `ResourceScopeHelper` (`src/utils/resource-scope.ts`) which supports both 4-tier hierarchy and dynamic assignment-driven roles (e.g., `ROLE_INTERN` / "Anak Magang" assigned at the application level via `user_applications`).
 
 ### Rule 3.4: Atomic Transactions Helper Pattern
 * When executing multi-table mutations, always group the operation in a transaction block.
