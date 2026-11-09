@@ -34,7 +34,9 @@ export interface DispatchNotificationInput {
   message: string;
   referenceType?: 'VERSION' | 'APPLICATION' | 'PROJECT';
   referenceId?: string;
-  referenceUrl?: string;
+  projectId?: string | null;
+  applicationId?: string | null;
+  versionId?: string | null;
   excludeActor?: boolean;
 }
 
@@ -62,7 +64,9 @@ export class NotificationHelper {
         message: input.message,
         reference_type: input.referenceType ?? null,
         reference_id: input.referenceId ?? null,
-        reference_url: input.referenceUrl ?? null,
+        project_id: input.projectId ?? null,
+        application_id: input.applicationId ?? null,
+        version_id: input.versionId ?? null,
         is_read: false,
         created_at: now
       }));
@@ -81,7 +85,9 @@ export class NotificationHelper {
           message: row.message,
           reference_type: row.reference_type,
           reference_id: row.reference_id,
-          reference_url: row.reference_url,
+          project_id: row.project_id,
+          application_id: row.application_id,
+          version_id: row.version_id,
           is_read: false,
           read_at: null,
           actor: input.actor
@@ -199,7 +205,8 @@ export class NotificationHelper {
 
       const appName = version.application.application_name;
       const verNum = version.version_number;
-      const refUrl = `/applications/${version.application_id}/versions/${version.id}`;
+      const projectId = version.application.project_id;
+      const appId = version.application_id;
 
       // Notify immediately if target tier is PIC and version auto-published
       if (version.status === 'PUBLISHED') {
@@ -228,7 +235,9 @@ export class NotificationHelper {
           message: `PIC (${actor.name}) telah menyelesaikan revisi pada Versi ${verNum} aplikasi '${appName}'${rejectorInfo} dan kini menunggu persetujuan Tier TEAM_LEADER Anda.`,
           referenceType: 'VERSION',
           referenceId: version.id,
-          referenceUrl: refUrl
+          projectId,
+          applicationId: appId,
+          versionId: version.id
         });
 
         // Notify previous rejector if outside Tier 2
@@ -244,7 +253,9 @@ export class NotificationHelper {
             message: `PIC (${actor.name}) telah memperbaiki Versi ${verNum} aplikasi '${appName}' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang.`,
             referenceType: 'VERSION',
             referenceId: version.id,
-            referenceUrl: refUrl
+            projectId,
+            applicationId: appId,
+            versionId: version.id
           });
         }
       } else {
@@ -257,7 +268,9 @@ export class NotificationHelper {
           message: `PIC (${actor.name}) mengajukan Versi ${verNum} aplikasi '${appName}' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda.`,
           referenceType: 'VERSION',
           referenceId: version.id,
-          referenceUrl: refUrl
+          projectId,
+          applicationId: appId,
+          versionId: version.id
         });
       }
     } catch (err) {
@@ -287,7 +300,8 @@ export class NotificationHelper {
 
       const appName = version.application.application_name;
       const verNum = version.version_number;
-      const refUrl = `/applications/${version.application_id}/versions/${version.id}`;
+      const projectId = version.application.project_id;
+      const appId = version.application_id;
 
       const nextApprovers = await this.resolveTierApproverUserIds(nextTier, version.application);
 
@@ -300,7 +314,9 @@ export class NotificationHelper {
         message: `Versi ${verNum} aplikasi '${appName}' telah disetujui pada Tier ${executedTier} oleh ${actor.name} dan kini menunggu persetujuan Tier ${nextTier} Anda.`,
         referenceType: 'VERSION',
         referenceId: version.id,
-        referenceUrl: refUrl
+        projectId,
+        applicationId: appId,
+        versionId: version.id
       });
 
       // Notify PIC & author of tier progression
@@ -312,7 +328,9 @@ export class NotificationHelper {
         message: `${actor.name} menyetujui Versi ${verNum} aplikasi '${appName}' pada Tier ${executedTier}. Giliran selanjutnya: Tier ${nextTier}.`,
         referenceType: 'VERSION',
         referenceId: version.id,
-        referenceUrl: refUrl
+        projectId,
+        applicationId: appId,
+        versionId: version.id
       });
     } catch (err) {
       console.error('[NotificationHelper] notifyNextTierApprovers error:', err);
@@ -344,7 +362,6 @@ export class NotificationHelper {
 
       const appName = version.application.application_name;
       const verNum = version.version_number;
-      const refUrl = `/applications/${version.application_id}/versions/${version.id}`;
       const reasonText = comments ? ` Catatan Revisi: "${comments}"` : '';
 
       // Collect recipients: PIC, author, app members, and prior approvers
@@ -366,7 +383,9 @@ export class NotificationHelper {
         message: `${actor.name} menolak Versi ${verNum} aplikasi '${appName}' pada Tier ${executedTier}.${reasonText}`,
         referenceType: 'VERSION',
         referenceId: version.id,
-        referenceUrl: refUrl
+        projectId: version.application.project_id,
+        applicationId: version.application_id,
+        versionId: version.id
       });
     } catch (err) {
       console.error('[NotificationHelper] notifyVersionRejected error:', err);
@@ -395,7 +414,6 @@ export class NotificationHelper {
 
       const appName = version.application.application_name;
       const verNum = version.version_number;
-      const refUrl = `/applications/${version.application_id}/versions/${version.id}`;
 
       const recipients = new Set<string>();
       if (version.application.pic_id) recipients.add(version.application.pic_id);
@@ -413,7 +431,9 @@ export class NotificationHelper {
         message: `Versi ${verNum} aplikasi '${appName}' telah menyelesaikan persetujuan final (Tier ${finalTier}) oleh ${actor.name} dan kini resmi aktif (PUBLISHED).`,
         referenceType: 'VERSION',
         referenceId: version.id,
-        referenceUrl: refUrl
+        projectId: version.application.project_id,
+        applicationId: version.application_id,
+        versionId: version.id
       });
     } catch (err) {
       console.error('[NotificationHelper] notifyVersionPublished error:', err);
@@ -425,6 +445,8 @@ export class NotificationHelper {
     resourceType: 'PROJECT' | 'APPLICATION';
     resourceId: string;
     resourceName: string;
+    projectId?: string | null;
+    applicationId?: string | null;
     roleContext?: string;
     actor?: UserSession;
   }): Promise<void> {
@@ -435,9 +457,6 @@ export class NotificationHelper {
     const label = isProject ? 'Proyek' : 'Aplikasi';
     const roleInfo = params.roleContext ? ` sebagai ${params.roleContext}` : '';
     const actorInfo = params.actor ? ` oleh ${params.actor.name}` : '';
-    const refUrl = isProject
-      ? `/projects/${params.resourceId}`
-      : `/applications/${params.resourceId}`;
 
     await this.dispatch({
       recipientIds: params.targetUserIds,
@@ -447,7 +466,9 @@ export class NotificationHelper {
       message: `Anda telah ditugaskan pada ${label.toLowerCase()} '${params.resourceName}'${roleInfo}${actorInfo}.`,
       referenceType: params.resourceType,
       referenceId: params.resourceId,
-      referenceUrl: refUrl
+      projectId: isProject ? params.resourceId : (params.projectId ?? null),
+      applicationId: isProject ? null : (params.applicationId ?? params.resourceId),
+      versionId: null
     });
   }
 
@@ -493,7 +514,9 @@ export class NotificationHelper {
         message: `Terdeteksi ketidaksesuaian sidik jari kriptografi (SHA-256 / HMAC-SHA256) pada snapshot atau berkas fisik Versi ${verNum} aplikasi '${appName}'. Segera lakukan audit keamanan!`,
         referenceType: 'VERSION',
         referenceId: version.id,
-        referenceUrl: `/applications/${version.application_id}/versions/${version.id}`
+        projectId: version.application.project_id,
+        applicationId: version.application_id,
+        versionId: version.id
       });
     } catch (err) {
       console.error('[NotificationHelper] notifySecurityTamperAlert error:', err);
@@ -535,7 +558,9 @@ export class NotificationHelper {
         message: `${actor.name} telah membuka ruang kerja Versi ${verNum} (DRAFT) untuk aplikasi '${appName}'. Silakan perbarui seksi dokumentasi sesuai catatan perubahan.`,
         referenceType: 'VERSION',
         referenceId: version.id,
-        referenceUrl: `/applications/${version.application_id}/versions/${version.id}`
+        projectId: version.application.project_id,
+        applicationId: version.application_id,
+        versionId: version.id
       });
     } catch (err) {
       console.error('[NotificationHelper] notifyVersionDraftCreated error:', err);
@@ -553,7 +578,7 @@ export class NotificationHelper {
       const version = await prisma.application_versions.findUnique({
         where: { id: versionId },
         include: {
-          application: { select: { id: true, application_name: true, pic_id: true } }
+          application: { select: { id: true, project_id: true, application_name: true, pic_id: true } }
         }
       });
 
@@ -571,7 +596,9 @@ export class NotificationHelper {
         message: `${actorName} telah mengunggah dokumen '${documentName}' (Kategori: ${category}) pada Versi ${verNum} aplikasi '${appName}'. Silakan periksa sebelum diajukan ke tahap review.`,
         referenceType: 'VERSION',
         referenceId: version.id,
-        referenceUrl: `/applications/${appId}/versions/${versionId}`
+        projectId: version.application.project_id,
+        applicationId: appId,
+        versionId: version.id
       });
     } catch (err) {
       console.error('[NotificationHelper] notifyDocumentUploadedByMember error:', err);
@@ -583,6 +610,8 @@ export class NotificationHelper {
     resourceType: 'PROJECT' | 'APPLICATION';
     resourceId: string;
     resourceName: string;
+    projectId?: string | null;
+    applicationId?: string | null;
     roleContext?: string;
     replacedByName?: string;
     actor?: UserSession;
@@ -603,7 +632,9 @@ export class NotificationHelper {
       message: `Penugasan Anda${roleInfo} pada ${label.toLowerCase()} '${params.resourceName}' telah berakhir${handoverInfo}${actorInfo}.`,
       referenceType: params.resourceType,
       referenceId: params.resourceId,
-      referenceUrl: isProject ? '/projects' : '/applications'
+      projectId: isProject ? params.resourceId : (params.projectId ?? null),
+      applicationId: isProject ? null : (params.applicationId ?? params.resourceId),
+      versionId: null
     });
   }
 
@@ -641,7 +672,9 @@ export class NotificationHelper {
         message: `Status pengembangan aplikasi '${app.application_name}' telah diubah dari '${oldStatus}' menjadi '${newStatus}'${actorInfo}.`,
         referenceType: 'APPLICATION',
         referenceId: app.id,
-        referenceUrl: `/applications/${app.id}`
+        projectId: app.project_id,
+        applicationId: app.id,
+        versionId: null
       });
     } catch (err) {
       console.error('[NotificationHelper] notifyApplicationStatusChanged error:', err);

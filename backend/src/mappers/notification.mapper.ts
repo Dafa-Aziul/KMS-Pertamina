@@ -6,7 +6,9 @@ export interface NotificationItemDto {
   message: string;
   reference_type: string | null;
   reference_id: string | null;
-  reference_url: string | null;
+  project_id: string | null;
+  application_id: string | null;
+  version_id: string | null;
   is_read: boolean;
   read_at: Date | null;
   actor: {
@@ -27,7 +29,9 @@ export class NotificationMapper {
       message: item.message,
       reference_type: item.reference_type ?? null,
       reference_id: item.reference_id ?? null,
-      reference_url: item.reference_url ?? null,
+      project_id: item.project_id ?? null,
+      application_id: item.application_id ?? null,
+      version_id: item.version_id ?? null,
       is_read: Boolean(item.is_read),
       read_at: item.read_at ?? null,
       actor: item.actor

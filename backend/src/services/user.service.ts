@@ -211,7 +211,7 @@ export class UserService {
           role: { select: { id: true, role_code: true, role_name: true } },
           function: { select: { id: true, name: true } },
           assigned_projects: { include: { project: { select: { id: true, project_name: true } } } },
-          assigned_applications: { include: { application: { select: { id: true, application_name: true } } } },
+          assigned_applications: { include: { application: { select: { id: true, project_id: true, application_name: true } } } },
           _count: { select: { assigned_projects: true, assigned_applications: true } }
         }
       });
@@ -226,6 +226,7 @@ export class UserService {
           resourceType: 'PROJECT',
           resourceId: ap.project.id,
           resourceName: ap.project.project_name,
+          projectId: ap.project.id,
           roleContext: created.role.role_name
         });
       }
@@ -235,6 +236,8 @@ export class UserService {
           resourceType: 'APPLICATION',
           resourceId: aa.application.id,
           resourceName: aa.application.application_name,
+          projectId: aa.application.project_id,
+          applicationId: aa.application.id,
           roleContext: created.role.role_name
         });
       }
@@ -397,7 +400,7 @@ export class UserService {
 
       const assigned = await tx.user_applications.findMany({
         where: { user_id: userId },
-        include: { application: { select: { id: true, application_name: true } } }
+        include: { application: { select: { id: true, project_id: true, application_name: true } } }
       });
 
       return {
@@ -405,6 +408,7 @@ export class UserService {
         total_applications: assigned.length,
         applications: assigned.map((a) => ({
           id: a.application.id,
+          project_id: a.application.project_id,
           application_name: a.application.application_name,
           assigned_at: a.assigned_at
         }))
@@ -418,6 +422,8 @@ export class UserService {
           resourceType: 'APPLICATION',
           resourceId: a.id,
           resourceName: a.application_name,
+          projectId: a.project_id,
+          applicationId: a.id,
           roleContext: 'Anggota Tim Aplikasi'
         });
       }

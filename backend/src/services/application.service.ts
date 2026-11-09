@@ -227,6 +227,8 @@ export class ApplicationService {
         resourceType: 'APPLICATION',
         resourceId: result.id,
         resourceName: result.application_name,
+        projectId: result.project_id,
+        applicationId: result.id,
         roleContext: 'PIC Utama Aplikasi (Versi 1.0.0 DRAFT siap diisi dokumentasinya)',
         actor: user
       });
@@ -235,7 +237,12 @@ export class ApplicationService {
     return ApplicationMapper.toApplicationDto(result);
   }
 
-  static async updateApplication(appId: string, input: UpdateApplicationInput, user?: UserSession) {
+  static async updateApplication(
+    appId: string,
+    input: UpdateApplicationInput,
+    user?: UserSession,
+    iconFilename?: string
+  ) {
     const existing = await prisma.applications.findUnique({ where: { id: appId } });
     if (!existing) {
       throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
@@ -247,6 +254,10 @@ export class ApplicationService {
         throw AppError.notFound('USER_NOT_FOUND', 'User PIC baru tidak ditemukan.');
       }
     }
+
+    const newImageUrl = iconFilename
+      ? `/storage/public/applications/${appId}/icon/${iconFilename}`
+      : undefined;
 
     const updated = await prisma.$transaction(async (tx) => {
       if (input.pic_id && input.pic_id !== existing.pic_id) {
@@ -264,7 +275,8 @@ export class ApplicationService {
           ...(input.pic_id !== undefined ? { pic_id: input.pic_id } : {}),
           ...(input.approval_tier_target !== undefined ? { approval_tier_target: input.approval_tier_target } : {}),
           ...(input.development_status !== undefined ? { development_status: input.development_status } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {})
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(newImageUrl !== undefined ? { image_url: newImageUrl } : {})
         },
         include: {
           project: {
@@ -281,12 +293,18 @@ export class ApplicationService {
       });
     });
 
+    if (newImageUrl && existing.image_url && existing.image_url !== newImageUrl) {
+      deleteFileSafe(existing.image_url);
+    }
+
     if (input.pic_id && input.pic_id !== existing.pic_id) {
       await NotificationHelper.notifyResourceAssignment({
         targetUserIds: [input.pic_id],
         resourceType: 'APPLICATION',
         resourceId: updated.id,
         resourceName: updated.application_name,
+        projectId: updated.project_id,
+        applicationId: updated.id,
         roleContext: 'PIC Utama Aplikasi',
         actor: user
       });
@@ -296,6 +314,8 @@ export class ApplicationService {
           resourceType: 'APPLICATION',
           resourceId: updated.id,
           resourceName: updated.application_name,
+          projectId: updated.project_id,
+          applicationId: updated.id,
           roleContext: 'PIC Utama Aplikasi',
           replacedByName: updated.pic?.name,
           actor: user
@@ -364,6 +384,8 @@ export class ApplicationService {
       resourceType: 'APPLICATION',
       resourceId: appId,
       resourceName: app.application_name,
+      projectId: app.project_id,
+      applicationId: appId,
       roleContext: 'Anggota Tim Aplikasi'
     });
 
@@ -411,43 +433,13 @@ export class ApplicationService {
       resourceType: 'APPLICATION',
       resourceId: appId,
       resourceName: app.application_name,
+      projectId: app.project_id,
+      applicationId: appId,
       roleContext: 'Anggota Tim Aplikasi',
       actor: user
     });
 
     return null;
-  }
-
-  static async updateIcon(appId: string, filename: string) {
-    const existing = await prisma.applications.findUnique({
-      where: { id: appId },
-      select: { image_url: true }
-    });
-
-    const relativeUrl = `/storage/public/applications/${appId}/icon/${filename}`;
-
-    const updated = await prisma.applications.update({
-      where: { id: appId },
-      data: { image_url: relativeUrl },
-      include: {
-        project: {
-          select: {
-            id: true,
-            project_name: true,
-            function: { select: { id: true, name: true } }
-          }
-        },
-        pic: { select: { id: true, name: true, email: true } },
-        versions: { where: { is_active: true } },
-        _count: { select: { members: true, versions: true } }
-      }
-    });
-
-    if (existing?.image_url && existing.image_url !== relativeUrl) {
-      deleteFileSafe(existing.image_url);
-    }
-
-    return ApplicationMapper.toApplicationDto(updated);
   }
 }
 
