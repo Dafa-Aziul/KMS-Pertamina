@@ -55,7 +55,7 @@
 
 ## 6. Key Database Tables (24 Tables)
 - **Core:** `functions`, `projects`, `applications`, `application_versions`
-- **RBAC & Assignment:** `roles`, `permissions`, `role_permissions`, `users`, `user_projects`, `user_applications`
+- **RBAC & Assignment:** `roles`, `permissions`, `role_permissions`, `users`, `user_applications`
 - **Approval & Audit:** `version_approval_logs` (`approval_code`, `content_hash`, `signature_hash`, `ip_address`, `user_agent`)
 - **Sections (Scoped to version_id):** `application_about`, `application_information`, `application_links`, `application_roles`, `application_features`, `role_feature_access`, `feature_flows`, `feature_screens`, `application_architecture_layers`, `application_technology_stack`, `application_development_history`, `application_team_developers`, `application_documents` (with `file_hash`).
 

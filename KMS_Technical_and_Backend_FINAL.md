@@ -40,8 +40,6 @@ erDiagram
     roles ||--o{ users : "assigned_to"
     roles ||--o{ role_permissions : "granted"
     permissions ||--o{ role_permissions : "includes"
-    users ||--o{ user_projects : "assigned_to"
-    projects ||--o{ user_projects : "manages"
     users ||--o{ user_applications : "assigned_to"
     applications ||--o{ user_applications : "manages"
     projects ||--o{ applications : "contains"
@@ -133,7 +131,7 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `name` | `VARCHAR(100)` | NOT NULL | Role display name |
-| `role_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Unique code: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_PIC` |
+| `role_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Unique code: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER` |
 | `description` | `TEXT` | NULL | Role scope explanation |
 | `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 | `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
@@ -169,15 +167,7 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 | `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 | `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
-#### 9. `user_projects` (Pivot: Project Resource Scope)
-| Column Name | Data Type | Constraints | Description |
-|---|---|---|---|
-| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `user_id` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | Assigned user |
-| `project_id` | `VARCHAR(36)` | NOT NULL, FK(`projects.id`) | Assigned project |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-
-#### 10. `user_applications` (Pivot: Application Resource Scope)
+#### 9. `user_applications` (Pivot: Application Resource Scope)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
@@ -475,7 +465,6 @@ model projects {
   updated_at    DateTime        @updated_at
   function      functions       @relation(fields: [function_id], references: [id])
   applications  applications[]
-  user_projects user_projects[]
 }
 
 model applications {
@@ -566,22 +555,10 @@ model users {
   updated_at            DateTime                @updated_at
   function              functions               @relation(fields: [function_id], references: [id])
   role                  roles                   @relation(fields: [role_id], references: [id])
-  user_projects         user_projects[]
   user_applications     user_applications[]
   created_versions      application_versions[]  @relation("VersionCreator")
   approval_logs         version_approval_logs[]
   team_developer_profiles application_team_developers[]
-}
-
-model user_projects {
-  id         String   @id @default(uuid()) @db.VarChar(36)
-  user_id    String   @db.VarChar(36)
-  project_id String   @db.VarChar(36)
-  created_at DateTime @default(now())
-  user       users    @relation(fields: [user_id], references: [id])
-  project    projects @relation(fields: [project_id], references: [id])
-
-  @@unique([user_id, project_id])
 }
 
 model user_applications {
@@ -1102,13 +1079,11 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Application does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Team Leader Rule: Unlocks all applications under their assigned project
-      const projectAssignment = await prisma.user_projects.findUnique({
-        where: { user_id_project_id: { user_id: userId, project_id: app.project_id } }
-      });
-      if (projectAssignment) return next();
+      // 3. Project Structural Leaders (Team Leader / Manager / VP of parent project)
+      if (app.project.team_leader_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) return next();
 
-      // 4. PIC / Developer Rule: Unlocks specifically assigned applications
+      // 4. Contextual PIC or Application Member Rule
+      if (app.pic_id === userId) return next();
       const appAssignment = await prisma.user_applications.findUnique({
         where: { user_id_application_id: { user_id: userId, application_id: appId } }
       });
@@ -1126,7 +1101,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const project = await prisma.projects.findUnique({
         where: { id: projectId },
-        select: { id: true, function_id: true }
+        select: { id: true, function_id: true, team_leader_id: true, manager_id: true, vp_id: true }
       });
 
       if (!project) return ApiResponse.error(res, 'Project not found.', 'NOT_FOUND', 404);
@@ -1137,11 +1112,15 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Project does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Team Leader Rule: Assigned to this specific project
-      const assigned = await prisma.user_projects.findUnique({
-        where: { user_id_project_id: { user_id: userId, project_id: projectId } }
+      // 3. Project Structural Leader Rule
+      if (project.team_leader_id === userId || project.manager_id === userId || project.vp_id === userId) return next();
+
+      // 4. Application PIC / Member Rule (automatic parent project visibility)
+      const hasAppInProject = await prisma.applications.findFirst({
+        where: { project_id: projectId, OR: [{ pic_id: userId }, { members: { some: { user_id: userId } } }] },
+        select: { id: true }
       });
-      if (assigned) return next();
+      if (hasAppInProject) return next();
 
       return ApiResponse.error(res, 'You do not have access to this project.', 'FORBIDDEN_RESOURCE', 403);
     }
@@ -1163,9 +1142,9 @@ To ensure total architectural clarity across the engineering team:
 
 ---
 
-## 8. Master Permission Seed Catalog (44 Granular Permissions)
+## 8. Master Permission Seed Catalog (43 Granular Permissions)
 
-The standard database seed includes the following 44 permissions:
+The standard database seed includes the following 43 permissions:
 
 ```typescript
 export const MASTER_PERMISSIONS = [
@@ -1180,7 +1159,6 @@ export const MASTER_PERMISSIONS = [
   { code: 'PROJECT_CREATE', name: 'Create Project', group: 'PROJECT' },
   { code: 'PROJECT_UPDATE', name: 'Update Project', group: 'PROJECT' },
   { code: 'PROJECT_DELETE', name: 'Delete Project', group: 'PROJECT' },
-  { code: 'PROJECT_ASSIGN_USER', name: 'Assign User to Project', group: 'PROJECT' },
 
   // APPLICATION MODULE
   { code: 'APPLICATION_VIEW', name: 'View Applications', group: 'APPLICATION' },
@@ -1235,11 +1213,11 @@ The standard database seed maps initial permissions across the 5 system roles as
 
 | System Role | Granted Permissions in Default Seed | Administrative / Project Permissions Scope |
 |---|---|---|
-| **`ROLE_SUPER_ADMIN`** | All 44 permissions | Programmatic master-key bypass. Sole default manager of Users and Roles. Can delegate any module to any role. |
+| **`ROLE_SUPER_ADMIN`** | All 43 permissions | Programmatic master-key bypass. Sole default manager of Users and Roles. Can delegate any module to any role. |
 | **`ROLE_VP`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_ACTION_VP`, `APPROVAL_VERIFY_INTEGRITY` | Executive Cross-Function Visibility & Tier 4 Approver. Zero access to `/users` or `/roles` by default. |
-| **`ROLE_MANAGER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `PROJECT_CREATE`, `PROJECT_UPDATE`, `PROJECT_ASSIGN_USER`, `APPLICATION_*`, `VERSION_*`, `APPROVAL_ACTION_MGR`, `DOC_SECTION_*` | Division-level management of Projects and Applications. Tier 3 Approver. Zero access to `/users` or `/roles` by default (can be delegated by Super Admin). |
+| **`ROLE_MANAGER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `PROJECT_CREATE`, `PROJECT_UPDATE`, `APPLICATION_*`, `VERSION_*`, `APPROVAL_ACTION_MGR`, `DOC_SECTION_*` | Division-level management of Projects and Applications. Tier 3 Approver. Zero access to `/users` or `/roles` by default (can be delegated by Super Admin). |
 | **`ROLE_TEAM_LEADER`** | `PROJECT_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_*`, `APPROVAL_ACTION_ASST_MGR`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects. Manages child applications under assigned projects. Tier 2 Approver. Zero access to `/users` or `/roles`. |
-| **`ROLE_PIC`** | `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_CREATE`, `VERSION_SUBMIT`, `APPROVAL_ACTION_PIC`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Application technical contributor and author of draft documentation. Tier 1 Approver. Zero access to `/users` or `/roles`. |
+| **`ROLE_DEVELOPER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Application technical contributor. When appointed as `applications.pic_id`, Contextual PIC Engine automatically grants full PIC authority (`user_access`) on that application. |
 
 ---
 
@@ -1982,7 +1960,6 @@ Mounted at base URL `/api/v1`:
 | `POST` | `/functions` | `authGuard`, `requirePermission('FUNCTION_CREATE')` | None | Create new division |
 | `GET` | `/projects` | `authGuard`, `requirePermission('PROJECT_VIEW')` | `?page=1&limit=10&search=&function_id=&status=&sortBy=created_at&sortOrder=desc` | List scoped projects with pagination & filters |
 | `POST` | `/projects` | `authGuard`, `requirePermission('PROJECT_CREATE')` | None | Create new project |
-| `POST` | `/projects/:projectId/assign` | `authGuard`, `requirePermission('PROJECT_ASSIGN_USER')` | None | Assign user to project |
 
 ### 10.4. Applications (`/applications`)
 | Method | Route | Guards | Query Parameters | Description |

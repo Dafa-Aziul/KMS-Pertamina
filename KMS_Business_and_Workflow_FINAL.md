@@ -17,7 +17,7 @@
 | **Versi Dokumen** | 2.0.0-PROD (FINAL CONSOLIDATED) |
 | **Basis Arsitektur** | Function $\rightarrow$ Project $\rightarrow$ Application $\rightarrow$ Application Version (Immutable Snapshot) $\rightarrow$ 10 Documentation Sections |
 | **Engine Basis Data** | MySQL 8.0+ / MariaDB (UUIDv4 Primary Keys) |
-| **Model Hak Akses** | PBAC (Permission-Based Access Control) + Resource-Level Scoping (`user_projects`, `user_applications`) |
+| **Model Hak Akses** | PBAC (Permission-Based Access Control) + Contextual PIC (`user_access`) + Resource-Level Scoping (`user_applications`) |
 | **Prinsip Integritas** | Strict Immutability of Published Versions, Cryptographic Audit Trail (SHA-256 + HMAC-SHA256) |
 
 ---
@@ -90,8 +90,8 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
 - **Penugasan & Scoping Akses (4-Tier Hierarchy):**
   - **VP (`ROLE_VP`):** Memiliki akses lintas divisi (*cross-function*), otomatis membuka seluruh Project dan Application di perusahaan.
   - **Manager (`ROLE_MANAGER`):** Otomatis membuka (*unlock*) seluruh Project dan Application yang berada di bawah Divisi/Function miliknya (`project.function_id == user.function_id`).
-  - **Team Leader (`ROLE_TEAM_LEADER` / `ROLE_ASST_MANAGER`):** Ditugaskan ke Project spesifik via tabel pivot `user_projects`, otomatis membuka Project tersebut dan **seluruh Application** di dalamnya. Secara default berstatus **View-Only** pada level Proyek (`PROJECT_VIEW`), sehingga dapat menelusuri katalog proyek tetapi tombol tambah/edit proyek disembunyikan.
-  - **PIC / Developer (`ROLE_PIC`):** Ditugaskan secara granular ke aplikasi tertentu via tabel pivot `user_applications`. Secara default memiliki akses View-Only ke katalog proyek (`PROJECT_VIEW`).
+  - **Team Leader (`ROLE_TEAM_LEADER` / `ROLE_ASST_MANAGER`):** Ditunjuk langsung pada `projects.team_leader_id`, otomatis membuka Project tersebut dan **seluruh Application** di dalamnya. Secara default berstatus **View-Only** pada level Proyek (`PROJECT_VIEW`), sehingga dapat menelusuri katalog proyek tetapi tombol tambah/edit proyek disembunyikan.
+  - **Developer / Pegawai Teknis (`ROLE_DEVELOPER`):** Ditugaskan secara granular ke aplikasi tertentu via tabel pivot `user_applications` atau ditunjuk sebagai `applications.pic_id` (Contextual PIC dengan wewenang penuh di aplikasi tersebut via `user_access`). Secara default memiliki akses View-Only ke katalog proyek (`PROJECT_VIEW`).
 - **Delegasi Fleksibel:** Super Admin dapat memberikan izin pembuatan/pengubahan proyek (`PROJECT_CREATE`, `PROJECT_UPDATE`) kepada role apa pun secara dinamis.
 - **Relasi:** 1 Project membawahi banyak Application (1:N).
 
@@ -216,7 +216,7 @@ Mengatur inisiasi struktur organisasi sebelum aplikasi didokumentasikan.
 flowchart TD
     SA[Super Admin] -->|1. Create Function| FN[functions Table: Divisi IT Digital]
     SA -->|2. Create Project| PR[projects Table: Core Banking Modernization]
-    PR -->|3. Assign Leadership| UP[user_projects: Asst. Manager / Manager]
+    PR -->|3. Set Structural Leaders| UP[projects: team_leader_id / manager_id / vp_id]
     MGR[Project Manager / Super Admin] -->|4. Create Application| APP[applications Table: KMS Backend]
     APP -->|5. Set Approval Target| TGT[approval_tier_target: MANAGER]
     APP -->|6. Assign Technical PIC| UA[user_applications: Lead Developer PIC]
@@ -224,7 +224,7 @@ flowchart TD
 ```
 
 1. **Super Admin** mendefinisikan Function (`IT Digital`) dan Project (`KMS System`).
-2. **Super Admin / Dept Head** menugaskan manajer ke Project melalui tabel `user_projects`.
+2. **Super Admin / Dept Head** menetapkan pejabat struktural pada Project (`team_leader_id`, `manager_id`, `vp_id`).
 3. **Manager / Super Admin** mendaftarkan Application baru di bawah Project dan menentukan `approval_tier_target` (misal: `MANAGER`).
 4. **Manager** menugaskan PIC Lead Developer ke Application melalui `user_applications`.
 5. Sistem secara otomatis membuat entri versi perdana `v1.0.0` berstatus `DRAFT`.
