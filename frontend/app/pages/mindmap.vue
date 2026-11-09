@@ -15,6 +15,7 @@ import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
 
 const route = useRoute()
+import { assetUrl } from '~/composables/useApi'
 const { fetchApi } = useApi()
 
 const appsList = ref<any[]>([])
@@ -120,7 +121,16 @@ onMounted(loadApps)
       <!-- Root Application Card -->
       <div class="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-[#004B87] p-6 text-white shadow-xl">
         <div class="flex items-center gap-4">
-          <div class="grid h-14 w-14 place-items-center rounded-2xl bg-white text-base font-black text-[#0066b3] shadow-md">
+          <img
+            v-if="mindmapData.root.image_url"
+            :src="assetUrl(mindmapData.root.image_url)!"
+            :alt="mindmapData.root.application_name"
+            class="h-14 w-14 aspect-square rounded-2xl object-cover bg-white shadow-md shrink-0"
+          />
+          <div
+            v-else
+            class="grid h-14 w-14 aspect-square place-items-center rounded-2xl bg-white text-base font-black text-[#0066b3] shadow-md shrink-0"
+          >
             {{ initials(mindmapData.root.application_name) }}
           </div>
           <div>

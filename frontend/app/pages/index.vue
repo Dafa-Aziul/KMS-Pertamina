@@ -13,6 +13,7 @@ import {
 
 const { user } = useAuth()
 const { fetchApi } = useApi()
+import { assetUrl } from '~/composables/useApi'
 
 interface DashboardSummary {
   counts: {
@@ -357,7 +358,16 @@ onMounted(async () => {
           class="p-4 px-6 flex items-center justify-between hover:bg-slate-50/80 transition"
         >
           <div class="flex items-center gap-3.5">
-            <div class="w-10 h-10 rounded-xl bg-blue-50 text-[#0066b3] font-bold text-xs flex items-center justify-center border border-blue-100">
+            <img
+              v-if="app.image_url"
+              :src="assetUrl(app.image_url)!"
+              :alt="app.application_name"
+              class="w-10 h-10 aspect-square rounded-xl object-cover border border-slate-100 shrink-0"
+            />
+            <div
+              v-else
+              class="w-10 h-10 aspect-square rounded-xl bg-blue-50 text-[#0066b3] font-bold text-xs flex items-center justify-center border border-blue-100 shrink-0"
+            >
               {{ app.application_name?.slice(0, 2).toUpperCase() }}
             </div>
             <div>

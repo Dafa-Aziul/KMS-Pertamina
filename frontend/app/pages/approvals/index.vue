@@ -22,6 +22,7 @@ import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import { APPROVAL_TIER_LABELS, formatDate, initials } from '~/utils/format'
 
+import { assetUrl } from '~/composables/useApi'
 const { fetchApi } = useApi()
 
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
@@ -248,7 +249,16 @@ onMounted(loadPending)
       >
         <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div class="flex items-center gap-3.5">
-            <div class="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 font-bold text-sm text-[#0066b3]">
+            <img
+              v-if="item.application?.image_url"
+              :src="assetUrl(item.application.image_url)!"
+              :alt="item.application?.application_name"
+              class="h-12 w-12 aspect-square rounded-xl object-cover border border-slate-100 shrink-0"
+            />
+            <div
+              v-else
+              class="grid h-12 w-12 aspect-square place-items-center rounded-xl bg-blue-50 font-bold text-sm text-[#0066b3] shrink-0"
+            >
               {{ initials(item.application?.application_name) }}
             </div>
             <div>
@@ -475,7 +485,16 @@ onMounted(loadPending)
           <!-- Modal Header -->
           <div class="flex items-start justify-between pb-4 border-b border-slate-100">
             <div class="flex items-center gap-3">
-              <div class="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 font-bold text-sm text-[#0066b3]">
+              <img
+                v-if="selectedDetail.application?.image_url"
+                :src="assetUrl(selectedDetail.application.image_url)!"
+                :alt="selectedDetail.application?.application_name"
+                class="h-12 w-12 aspect-square rounded-xl object-cover border border-slate-100 shrink-0"
+              />
+              <div
+                v-else
+                class="grid h-12 w-12 aspect-square place-items-center rounded-xl bg-blue-50 font-bold text-sm text-[#0066b3] shrink-0"
+              >
                 {{ initials(selectedDetail.application?.application_name) }}
               </div>
               <div>

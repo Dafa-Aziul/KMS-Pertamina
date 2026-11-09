@@ -16,6 +16,8 @@ import {
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
+import ImageUpload from '~/components/ui/ImageUpload.vue'
+import { assetUrl } from '~/composables/useApi'
 
 const route = useRoute()
 const { fetchApi } = useApi()
@@ -39,6 +41,7 @@ const userOptions = ref<any[]>([])
 const isCreateAppOpen = ref(false)
 const isSubmittingApp = ref(false)
 const appFormError = ref('')
+const appIconFile = ref<File | null>(null)
 const appForm = reactive({
   application_name: '',
   application_type: 'WEB_APPLICATION',
@@ -52,6 +55,7 @@ const appForm = reactive({
 const isEditProjectOpen = ref(false)
 const isSubmittingProject = ref(false)
 const editProjectError = ref('')
+const editProjectBannerFile = ref<File | null>(null)
 const editProjectForm = reactive({
   project_name: '',
   description: '',
@@ -108,6 +112,7 @@ const loadProject = async () => {
 // -------------------------------------------------------------------
 const openEditProjectModal = async () => {
   await loadUserOptions()
+  editProjectBannerFile.value = null
   editProjectForm.project_name = project.value?.project_name || ''
   editProjectForm.description = project.value?.description || ''
   editProjectForm.team_leader_id = project.value?.team_leader?.id || ''
@@ -126,17 +131,27 @@ const handleUpdateProject = async () => {
 
   isSubmittingProject.value = true
   try {
-    const payload: any = {
-      project_name: editProjectForm.project_name.trim(),
-      description: editProjectForm.description.trim() || undefined,
+    const formData = new FormData()
+    formData.append('project_name', editProjectForm.project_name.trim())
+    if (editProjectForm.description !== undefined) {
+      formData.append('description', editProjectForm.description.trim())
     }
-    if (editProjectForm.team_leader_id) payload.team_leader_id = editProjectForm.team_leader_id
-    if (editProjectForm.manager_id) payload.manager_id = editProjectForm.manager_id
-    if (editProjectForm.vp_id) payload.vp_id = editProjectForm.vp_id
+    if (editProjectForm.team_leader_id) {
+      formData.append('team_leader_id', editProjectForm.team_leader_id)
+    }
+    if (editProjectForm.manager_id) {
+      formData.append('manager_id', editProjectForm.manager_id)
+    }
+    if (editProjectForm.vp_id) {
+      formData.append('vp_id', editProjectForm.vp_id)
+    }
+    if (editProjectBannerFile.value) {
+      formData.append('image', editProjectBannerFile.value)
+    }
 
     await fetchApi<any>(`/projects/${route.params.id}`, {
       method: 'PUT',
-      body: payload,
+      body: formData,
     })
 
     actionFeedback.value = { type: 'success', message: 'Data proyek berhasil diperbarui.' }
@@ -178,6 +193,7 @@ const handleDeleteProject = async () => {
 // -------------------------------------------------------------------
 const openCreateAppModal = async () => {
   await loadUserOptions()
+  appIconFile.value = null
   appForm.application_name = ''
   appForm.application_type = 'WEB_APPLICATION'
   appForm.pic_id = user.value?.id || userOptions.value[0]?.id || ''
@@ -201,17 +217,23 @@ const handleCreateApp = async () => {
 
   isSubmittingApp.value = true
   try {
+    const formData = new FormData()
+    formData.append('project_id', route.params.id as string)
+    formData.append('application_name', appForm.application_name.trim())
+    formData.append('application_type', appForm.application_type)
+    formData.append('pic_id', appForm.pic_id)
+    formData.append('approval_tier_target', appForm.approval_tier_target)
+    formData.append('development_status', appForm.development_status)
+    if (appForm.description?.trim()) {
+      formData.append('description', appForm.description.trim())
+    }
+    if (appIconFile.value) {
+      formData.append('icon', appIconFile.value)
+    }
+
     await fetchApi<any>('/applications', {
       method: 'POST',
-      body: {
-        project_id: route.params.id,
-        application_name: appForm.application_name.trim(),
-        application_type: appForm.application_type,
-        pic_id: appForm.pic_id,
-        approval_tier_target: appForm.approval_tier_target,
-        development_status: appForm.development_status,
-        description: appForm.description.trim() || undefined,
-      },
+      body: formData,
     })
 
     actionFeedback.value = { type: 'success', message: 'Aplikasi baru berhasil ditambahkan.' }
@@ -331,21 +353,44 @@ onMounted(loadProject)
         <button class="font-bold text-slate-400 hover:text-slate-600" @click="actionFeedback = null">✕</button>
       </div>
 
-      <!-- Project Header Card with CRUD Actions -->
-      <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-[#eaf1f6] bg-white p-6 shadow-[0_6px_22px_rgba(23,70,111,0.07)] sm:flex-row sm:items-center">
+      <!-- PROJECT HERO BANNER (16:5 / 21:6 Proportional Large Banner) -->
+      <div class="relative w-full aspect-[16/5] sm:aspect-[21/6] max-h-60 rounded-2xl overflow-hidden border border-[#eaf1f6] bg-slate-900 shadow-[0_6px_22px_rgba(23,70,111,0.07)] mb-5 group">
         <img
           v-if="project.image_url"
           :src="assetUrl(project.image_url)!"
           :alt="project.project_name"
-          class="h-14 w-14 shrink-0 rounded-2xl object-cover"
+          class="w-full h-full object-cover transition duration-500 group-hover:scale-[1.02]"
         />
-        <div v-else class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-blue-50 text-base font-bold text-[#0066b3]">
-          {{ initials(project.project_name) }}
+        <div
+          v-else
+          class="w-full h-full flex items-center justify-between px-8 bg-gradient-to-r from-[#003B6E] via-[#0066B3] to-[#0080DB] text-white"
+        >
+          <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/20 grid place-items-center font-bold text-lg text-white">
+              {{ initials(project.project_name) }}
+            </div>
+            <div>
+              <span class="text-[11px] uppercase font-bold tracking-widest text-blue-200 block">KMS Project Repository</span>
+              <h2 class="text-xl font-bold text-white tracking-tight">{{ project.project_name }}</h2>
+            </div>
+          </div>
         </div>
+
+        <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
+
+        <div class="absolute top-4 right-4 flex items-center gap-2">
+          <span class="px-3 py-1 rounded-full text-xs font-bold bg-white/95 text-slate-800 shadow-md backdrop-blur-xs">
+            {{ project.division || 'Pertamina' }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Project Header Card with Info & Actions -->
+      <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-[#eaf1f6] bg-white p-6 shadow-[0_6px_22px_rgba(23,70,111,0.07)] sm:flex-row sm:items-center">
         <div class="min-w-0 flex-1">
           <span class="kicker">{{ project.division || 'PROYEK' }}</span>
           <h1 class="text-xl font-bold tracking-tight text-slate-800">{{ project.project_name }}</h1>
-          <p class="mt-1 text-sm text-slate-500">{{ project.description || 'Belum ada deskripsi proyek.' }}</p>
+          <p class="mt-1 text-sm text-slate-500 leading-relaxed">{{ project.description || 'Belum ada deskripsi proyek.' }}</p>
         </div>
 
         <!-- Project Actions & Metrics -->
@@ -423,9 +468,9 @@ onMounted(loadProject)
                     v-if="app.image_url"
                     :src="assetUrl(app.image_url)!"
                     :alt="app.application_name"
-                    class="h-9 w-9 shrink-0 rounded-lg object-cover"
+                    class="h-10 w-10 shrink-0 rounded-xl object-cover border border-slate-100 aspect-square shadow-xs"
                   />
-                  <div v-else class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-[11px] font-bold text-[#0066b3]">
+                  <div v-else class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-xs font-bold text-[#0066b3] border border-blue-100 aspect-square shadow-xs">
                     {{ initials(app.application_name) }}
                   </div>
                   <div class="min-w-0 flex-1">
@@ -552,6 +597,15 @@ onMounted(loadProject)
           </div>
 
           <form @submit.prevent="handleUpdateProject" class="mt-4 space-y-4">
+            <!-- Project Banner Upload -->
+            <ImageUpload
+              v-model="editProjectBannerFile"
+              :current-image-url="project?.image_url"
+              type="banner"
+              label="Banner Sampul Proyek"
+              hint="Rasio 16:5 • Maks. 10MB"
+            />
+
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
                 Nama Proyek <span class="text-red-500">*</span>
@@ -746,6 +800,14 @@ onMounted(loadProject)
           </div>
 
           <form @submit.prevent="handleCreateApp" class="mt-4 space-y-4">
+            <!-- Application Icon Upload (1:1 Square) -->
+            <ImageUpload
+              v-model="appIconFile"
+              type="icon"
+              label="Ikon / Logo Aplikasi"
+              hint="Format PNG, JPG, WebP, SVG • Rasio 1:1 • Maks. 10MB"
+            />
+
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
                 Nama Aplikasi <span class="text-red-500">*</span>

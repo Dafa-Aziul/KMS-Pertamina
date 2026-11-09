@@ -26,6 +26,8 @@ import {
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import ImageUpload from '~/components/ui/ImageUpload.vue'
+import { assetUrl } from '~/composables/useApi'
 
 // Import 10 Section Components
 import AboutSection from '~/components/sections/AboutSection.vue'
@@ -119,6 +121,7 @@ const canCreateNewVersion = computed(() => {
 // CRUD: EDIT APPLICATION MODAL
 // -------------------------------------------------------------------
 const isEditAppOpen = ref(false)
+const editAppIconFile = ref<File | null>(null)
 const isSubmittingEditApp = ref(false)
 const editAppError = ref('')
 const editAppForm = reactive({
@@ -341,6 +344,7 @@ watch(
 // -------------------------------------------------------------------
 const openEditAppModal = async () => {
   await loadUserOptions()
+  editAppIconFile.value = null
   editAppForm.application_name = app.value?.application_name || ''
   editAppForm.application_type = app.value?.application_type || 'WEB_APPLICATION'
   editAppForm.pic_id = app.value?.pic?.id || ''
@@ -360,18 +364,26 @@ const handleUpdateApp = async () => {
 
   isSubmittingEditApp.value = true
   try {
+    const formData = new FormData()
+    formData.append('application_name', editAppForm.application_name.trim())
+    formData.append('application_type', editAppForm.application_type)
+    if (editAppForm.pic_id) {
+      formData.append('pic_id', editAppForm.pic_id)
+    }
+    formData.append('approval_tier_target', editAppForm.approval_tier_target)
+    formData.append('development_status', editAppForm.development_status)
+    if (editAppForm.description?.trim()) {
+      formData.append('description', editAppForm.description.trim())
+    }
+    if (editAppIconFile.value) {
+      formData.append('icon', editAppIconFile.value)
+    }
+
     await fetchApi<any>(`/applications/${appId.value}`, {
       method: 'PUT',
-      body: {
-        application_name: editAppForm.application_name.trim(),
-        application_type: editAppForm.application_type,
-        pic_id: editAppForm.pic_id || undefined,
-        approval_tier_target: editAppForm.approval_tier_target,
-        development_status: editAppForm.development_status,
-        description: editAppForm.description.trim() || undefined,
-      },
+      body: formData,
     })
-    successMessage.value = 'Metadata aplikasi berhasil diperbarui.'
+    successMessage.value = 'Metadata aplikasi dan ikon berhasil diperbarui.'
     isEditAppOpen.value = false
     await loadApp()
   } catch (err: any) {
@@ -943,6 +955,15 @@ onMounted(loadApp)
           </div>
 
           <form @submit.prevent="handleUpdateApp" class="mt-4 space-y-4">
+            <!-- Application Icon Upload (1:1 Square) -->
+            <ImageUpload
+              v-model="editAppIconFile"
+              :current-image-url="app?.image_url"
+              type="icon"
+              label="Ikon / Logo Aplikasi"
+              hint="Format PNG, JPG, WebP, SVG • Rasio 1:1 • Maks. 10MB"
+            />
+
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
                 Nama Aplikasi <span class="text-red-500">*</span>

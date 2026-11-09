@@ -14,6 +14,8 @@ import {
   CheckCircle2,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import ImageUpload from '~/components/ui/ImageUpload.vue'
+import { assetUrl } from '~/composables/useApi'
 
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
@@ -36,10 +38,13 @@ const canCreateProject = computed(() => isSuperAdmin.value || hasPermission('PRO
 const isCreateOpen = ref(false)
 const isSubmitting = ref(false)
 const formError = ref('')
+const projectBannerFile = ref<File | null>(null)
 
 const canEditProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_UPDATE'))
 const isEditOpen = ref(false)
 const editingProjectId = ref<string>('')
+const editingProjectImageUrl = ref<string | null>(null)
+const editProjectBannerFile = ref<File | null>(null)
 const isSubmittingEdit = ref(false)
 const editFormError = ref('')
 
@@ -111,6 +116,7 @@ const resetForm = () => {
   projectForm.team_leader_id = ''
   projectForm.manager_id = ''
   projectForm.vp_id = ''
+  projectBannerFile.value = null
   formError.value = ''
 }
 
@@ -138,18 +144,28 @@ const handleCreateProject = async () => {
 
   isSubmitting.value = true
   try {
-    const payload: any = {
-      project_name: projectForm.project_name.trim(),
-      function_id: projectForm.function_id,
-      description: projectForm.description.trim() || undefined,
+    const formData = new FormData()
+    formData.append('project_name', projectForm.project_name.trim())
+    formData.append('function_id', projectForm.function_id)
+    if (projectForm.description?.trim()) {
+      formData.append('description', projectForm.description.trim())
     }
-    if (projectForm.team_leader_id) payload.team_leader_id = projectForm.team_leader_id
-    if (projectForm.manager_id) payload.manager_id = projectForm.manager_id
-    if (projectForm.vp_id) payload.vp_id = projectForm.vp_id
+    if (projectForm.team_leader_id) {
+      formData.append('team_leader_id', projectForm.team_leader_id)
+    }
+    if (projectForm.manager_id) {
+      formData.append('manager_id', projectForm.manager_id)
+    }
+    if (projectForm.vp_id) {
+      formData.append('vp_id', projectForm.vp_id)
+    }
+    if (projectBannerFile.value) {
+      formData.append('image', projectBannerFile.value)
+    }
 
     await fetchApi<any>('/projects', {
       method: 'POST',
-      body: payload,
+      body: formData,
     })
 
     formSuccess.value = 'Proyek baru berhasil ditambahkan.'
@@ -171,6 +187,9 @@ const openEditModal = async (project: any) => {
   }
 
   editingProjectId.value = project.id
+  editingProjectImageUrl.value = project.image_url || null
+  editProjectBannerFile.value = null
+
   editProjectForm.project_name = project.project_name || ''
   editProjectForm.function_id = project.function_id || project.function?.id || ''
   editProjectForm.description = project.description || ''
@@ -190,20 +209,30 @@ const handleUpdateProject = async () => {
 
   isSubmittingEdit.value = true
   try {
-    const payload: any = {
-      project_name: editProjectForm.project_name.trim(),
-      description: editProjectForm.description.trim() || undefined,
-      team_leader_id: editProjectForm.team_leader_id || null,
-      manager_id: editProjectForm.manager_id || null,
-      vp_id: editProjectForm.vp_id || null,
-    }
+    const formData = new FormData()
+    formData.append('project_name', editProjectForm.project_name.trim())
     if (editProjectForm.function_id) {
-      payload.function_id = editProjectForm.function_id
+      formData.append('function_id', editProjectForm.function_id)
+    }
+    if (editProjectForm.description !== undefined) {
+      formData.append('description', editProjectForm.description.trim())
+    }
+    if (editProjectForm.team_leader_id) {
+      formData.append('team_leader_id', editProjectForm.team_leader_id)
+    }
+    if (editProjectForm.manager_id) {
+      formData.append('manager_id', editProjectForm.manager_id)
+    }
+    if (editProjectForm.vp_id) {
+      formData.append('vp_id', editProjectForm.vp_id)
+    }
+    if (editProjectBannerFile.value) {
+      formData.append('image', editProjectBannerFile.value)
     }
 
     await fetchApi<any>(`/projects/${editingProjectId.value}`, {
       method: 'PUT',
-      body: payload,
+      body: formData,
     })
 
     formSuccess.value = 'Data proyek berhasil diperbarui.'
@@ -332,54 +361,84 @@ onMounted(() => {
     </div>
 
     <!-- Project grid -->
-    <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div v-else class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
       <NuxtLink
         v-for="(project, index) in projects"
         :key="project.id"
         :to="`/projects/${project.id}`"
-        class="group flex flex-col rounded-2xl border border-[#eaf1f6] bg-white p-5 shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition hover:-translate-y-0.5 hover:border-[#b7d5ed] hover:shadow-[0_12px_28px_rgba(23,70,111,0.13)]"
+        class="group flex flex-col rounded-2xl border border-[#eaf1f6] bg-white overflow-hidden shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition duration-200 hover:-translate-y-1 hover:border-[#b7d5ed] hover:shadow-[0_14px_32px_rgba(23,70,111,0.13)]"
       >
-        <div class="flex items-start gap-3">
+        <!-- Horizontal Banner (16:5 ratio) at top of card -->
+        <div class="relative w-full aspect-[16/5] bg-slate-100 overflow-hidden shrink-0 border-b border-slate-100">
           <img
             v-if="project.image_url"
             :src="assetUrl(project.image_url)!"
             :alt="project.project_name"
-            class="h-10 w-10 shrink-0 rounded-xl object-cover"
+            class="w-full h-full object-cover transition duration-300 group-hover:scale-105"
+            loading="lazy"
           />
-          <div v-else class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-xs font-bold" :class="accentFor(index)">
-            {{ initials(project.project_name) }}
+          <div
+            v-else
+            class="w-full h-full flex items-center justify-between px-5 bg-gradient-to-r from-[#004B87] via-[#0066B3] to-[#0080DB] text-white"
+          >
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 grid place-items-center font-bold text-xs">
+                {{ initials(project.project_name) }}
+              </div>
+              <div>
+                <span class="text-[10px] uppercase font-bold tracking-wider text-blue-200 block">KMS Project</span>
+                <span class="text-xs font-semibold truncate max-w-[200px] block opacity-95">{{ project.division || 'IT Digital' }}</span>
+              </div>
+            </div>
           </div>
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-bold text-slate-800">{{ project.project_name }}</p>
-            <p class="truncate text-xs text-slate-500">{{ project.division || '-' }}</p>
+
+          <!-- Subtle overlay for crisp contrast -->
+          <div class="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" />
+
+          <!-- Division Tag overlay at top-right -->
+          <div class="absolute top-2.5 right-2.5">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 text-slate-700 shadow-xs backdrop-blur-xs">
+              {{ project.division || 'Pertamina' }}
+            </span>
           </div>
-          <ArrowUpRight class="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-[#0066b3]" />
         </div>
 
-        <p class="mt-4 line-clamp-2 min-h-[40px] text-xs leading-relaxed text-slate-500">
-          {{ project.description || 'Belum ada deskripsi proyek.' }}
-        </p>
+        <!-- Card Content Body -->
+        <div class="p-5 flex-1 flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="text-base font-bold text-slate-800 group-hover:text-[#0066b3] transition line-clamp-1">
+                {{ project.project_name }}
+              </h3>
+              <ArrowUpRight class="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-[#0066b3]" />
+            </div>
 
-        <div class="mt-4 flex items-center gap-4 border-t border-[#eaf1f6] pt-3 text-xs text-slate-500">
-          <span class="flex items-center gap-1.5">
-            <Layers class="h-3.5 w-3.5 text-[#0066b3]" />
-            {{ project.applications_count ?? 0 }} aplikasi
-          </span>
-          <span class="flex items-center gap-1.5">
-            <Users class="h-3.5 w-3.5 text-[#0066b3]" />
-            {{ project.members_count ?? 0 }} anggota
-          </span>
-          <span v-if="project.team_leader" class="ml-auto truncate" :title="`Team Leader: ${project.team_leader.name}`">
-            TL: {{ project.team_leader.name }}
-          </span>
-          <button
-            v-if="canEditProject"
-            @click.prevent="openEditModal(project)"
-            class="p-1 rounded-md text-slate-400 hover:text-[#0066b3] hover:bg-slate-100 transition shrink-0 ml-1 cursor-pointer"
-            title="Ubah Penugasan & Data Proyek"
-          >
-            <Pencil class="h-3.5 w-3.5" />
-          </button>
+            <p class="mt-2 line-clamp-2 min-h-[36px] text-xs leading-relaxed text-slate-500">
+              {{ project.description || 'Belum ada deskripsi proyek.' }}
+            </p>
+          </div>
+
+          <div class="mt-4 flex items-center gap-4 border-t border-[#eaf1f6] pt-3 text-xs text-slate-500">
+            <span class="flex items-center gap-1.5">
+              <Layers class="h-3.5 w-3.5 text-[#0066b3]" />
+              {{ project.applications_count ?? 0 }} aplikasi
+            </span>
+            <span class="flex items-center gap-1.5">
+              <Users class="h-3.5 w-3.5 text-[#0066b3]" />
+              {{ project.members_count ?? 0 }} anggota
+            </span>
+            <span v-if="project.team_leader" class="ml-auto truncate text-[11px]" :title="`Team Leader: ${project.team_leader.name}`">
+              TL: {{ project.team_leader.name }}
+            </span>
+            <button
+              v-if="canEditProject"
+              @click.prevent="openEditModal(project)"
+              class="p-1 rounded-md text-slate-400 hover:text-[#0066b3] hover:bg-slate-100 transition shrink-0 ml-1 cursor-pointer"
+              title="Ubah Penugasan & Data Proyek"
+            >
+              <Pencil class="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </NuxtLink>
     </div>
@@ -437,6 +496,14 @@ onMounted(() => {
           </div>
 
           <form @submit.prevent="handleCreateProject" class="mt-4 space-y-4">
+            <!-- Image Banner Upload -->
+            <ImageUpload
+              v-model="projectBannerFile"
+              type="banner"
+              label="Banner Sampul Proyek"
+              hint="Rasio 16:5 • Maks. 10MB"
+            />
+
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
                 Nama Proyek <span class="text-red-500">*</span>
@@ -576,6 +643,15 @@ onMounted(() => {
           </div>
 
           <form @submit.prevent="handleUpdateProject" class="mt-4 space-y-4">
+            <!-- Image Banner Upload -->
+            <ImageUpload
+              v-model="editProjectBannerFile"
+              :current-image-url="editingProjectImageUrl"
+              type="banner"
+              label="Banner Sampul Proyek"
+              hint="Rasio 16:5 • Maks. 10MB"
+            />
+
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
                 Nama Proyek *
