@@ -16,7 +16,6 @@ const MASTER_PERMISSIONS = [
   { permission_code: 'PROJECT_CREATE', permission_name: 'Create Project', module: 'PROJECT', type: 'WRITE', description: 'Tambah proyek baru' },
   { permission_code: 'PROJECT_UPDATE', permission_name: 'Update Project', module: 'PROJECT', type: 'WRITE', description: 'Ubah informasi proyek' },
   { permission_code: 'PROJECT_DELETE', permission_name: 'Delete Project', module: 'PROJECT', type: 'WRITE', description: 'Hapus proyek' },
-  { permission_code: 'PROJECT_ASSIGN_USER', permission_name: 'Assign User to Project', module: 'PROJECT', type: 'WRITE', description: 'Tugaskan manajer/lead ke proyek' },
 
   // Application module
   { permission_code: 'APPLICATION_VIEW', permission_name: 'View Applications', module: 'APPLICATION', type: 'READ', description: 'Lihat daftar aplikasi' },
@@ -64,13 +63,13 @@ const MASTER_PERMISSIONS = [
   { permission_code: 'ROLE_DELETE', permission_name: 'Delete Role', module: 'RBAC', type: 'WRITE', description: 'Hapus peran' }
 ];
 
-// System roles
+// System roles (Status PIC ditentukan secara kontekstual per aplikasi via applications.pic_id)
 const MASTER_ROLES = [
   { role_code: 'ROLE_SUPER_ADMIN', role_name: 'Super Administrator', description: 'Akses penuh dan bypass seluruh sistem', is_system: true },
   { role_code: 'ROLE_VP', role_name: 'Vice President', description: 'Pimpinan divisi tingkat enterprise (Tier 4 Approval)', is_system: true },
   { role_code: 'ROLE_MANAGER', role_name: 'Department Manager', description: 'Manajer divisi/departemen (Tier 3 Approval)', is_system: true },
   { role_code: 'ROLE_TEAM_LEADER', role_name: 'Team Leader', description: 'Pimpinan tim / asisten manajer proyek (Tier 2 Approval)', is_system: true },
-  { role_code: 'ROLE_PIC', role_name: 'Person in Charge (Lead Dev)', description: 'Penanggung jawab teknis aplikasi (Tier 1 Approval)', is_system: true }
+  { role_code: 'ROLE_DEVELOPER', role_name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer (otomatis berwenang penuh sebagai PIC saat ditunjuk di applications.pic_id, atau sebagai Anggota Tim di aplikasi lain)', is_system: true }
 ];
 
 async function main() {
@@ -104,6 +103,19 @@ async function main() {
     permissionMap.set(perm.permission_code, record.id);
   }
 
+  // Migrate legacy ROLE_PIC to ROLE_DEVELOPER if present in existing DB
+  const legacyPicRole = await prisma.roles.findUnique({ where: { role_code: 'ROLE_PIC' } });
+  const existingDevRole = await prisma.roles.findUnique({ where: { role_code: 'ROLE_DEVELOPER' } });
+  if (legacyPicRole && !existingDevRole) {
+    await prisma.roles.update({
+      where: { id: legacyPicRole.id },
+      data: {
+        role_code: 'ROLE_DEVELOPER',
+        role_name: 'Developer / Pegawai Teknis'
+      }
+    });
+  }
+
   // Seed master roles
   const roleMap = new Map<string, string>();
   for (const r of MASTER_ROLES) {
@@ -132,7 +144,7 @@ async function main() {
       ];
     } else if (code === 'ROLE_MANAGER') {
       allowedCodes = [
-        'FUNCTION_VIEW', 'PROJECT_VIEW', 'PROJECT_CREATE', 'PROJECT_UPDATE', 'PROJECT_ASSIGN_USER',
+        'FUNCTION_VIEW', 'PROJECT_VIEW', 'PROJECT_CREATE', 'PROJECT_UPDATE',
         'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE', 'APPLICATION_ASSIGN_USER',
         'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
         'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_MGR', 'APPROVAL_VERIFY_INTEGRITY',
@@ -151,10 +163,9 @@ async function main() {
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',
         'DOC_SECTION_FILES_UPLOAD', 'DOC_SECTION_FILES_DELETE'
       ];
-    } else if (code === 'ROLE_PIC') {
+    } else if (code === 'ROLE_DEVELOPER') {
       allowedCodes = [
-        'PROJECT_VIEW', 'APPLICATION_VIEW', 'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_PIC',
+        'PROJECT_VIEW', 'APPLICATION_VIEW', 'VERSION_VIEW', 'APPROVAL_VIEW_LOGS',
         'DOC_SECTION_ABOUT_EDIT', 'DOC_SECTION_INFO_EDIT', 'DOC_SECTION_LINKS_EDIT',
         'DOC_SECTION_ROLES_EDIT', 'DOC_SECTION_FEATURES_EDIT', 'DOC_SECTION_ARCH_EDIT',
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',

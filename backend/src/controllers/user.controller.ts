@@ -5,7 +5,6 @@ import { parsePaginationParams } from '@/utils/pagination';
 import {
   createUserSchema,
   updateUserSchema,
-  assignUserProjectsSchema,
   assignUserApplicationsSchema
 } from '@/validations/rbac.validation';
 
@@ -74,17 +73,6 @@ export class UserController {
       const validated = updateUserSchema.parse(req.body);
       const data = await UserService.updateUser(userId, validated, req.user!.userId);
       return ApiResponse.success(res, 'Data akun pengguna berhasil diperbarui.', data);
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  static async syncProjects(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { userId } = req.params;
-      const validated = assignUserProjectsSchema.parse(req.body);
-      const data = await UserService.syncUserProjects(userId, validated);
-      return ApiResponse.success(res, 'Penugasan proyek pengguna berhasil diperbarui.', data);
     } catch (error) {
       next(error);
     }

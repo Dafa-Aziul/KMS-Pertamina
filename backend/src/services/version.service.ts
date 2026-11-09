@@ -181,17 +181,27 @@ export class VersionService {
     const result = await prisma.$transaction(async (tx) => {
       const app = await tx.applications.findUnique({
         where: { id: appId },
-        select: { id: true, application_name: true, pic_id: true, approval_tier_target: true }
+        select: {
+          id: true,
+          application_name: true,
+          pic_id: true,
+          approval_tier_target: true,
+          project: { select: { team_leader_id: true } }
+        }
       });
 
       if (!app) {
         throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
       }
 
-      if (user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN && app.pic_id !== user.userId) {
+      if (
+        user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+        app.pic_id !== user.userId &&
+        app.project.team_leader_id !== user.userId
+      ) {
         throw AppError.forbidden(
           'FORBIDDEN',
-          'Hanya PIC Utama yang berwenang mengajukan versi dokumen ke tahap peninjauan (review).'
+          'Hanya PIC Utama aplikasi ini atau Team Leader proyek yang berwenang mengajukan versi dokumen ke tahap peninjauan (review).'
         );
       }
 

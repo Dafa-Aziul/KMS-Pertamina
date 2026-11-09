@@ -9,7 +9,6 @@ import { NotificationHelper } from '@/helpers/notification.helper';
 import {
   CreateUserInput,
   UpdateUserInput,
-  AssignUserProjectsInput,
   AssignUserApplicationsInput
 } from '@/validations/rbac.validation';
 
@@ -84,7 +83,7 @@ export class UserService {
         include: {
           role: { select: { id: true, role_code: true, role_name: true } },
           function: { select: { id: true, name: true } },
-          _count: { select: { assigned_projects: true, assigned_applications: true } }
+          _count: { select: { assigned_applications: true } }
         }
       }),
       prisma.users.count({ where }),
@@ -111,14 +110,7 @@ export class UserService {
       include: {
         role: { select: { id: true, role_code: true, role_name: true } },
         function: { select: { id: true, name: true } },
-        _count: { select: { assigned_projects: true, assigned_applications: true } },
-        assigned_projects: {
-          include: {
-            project: {
-              select: { id: true, project_name: true, function: { select: { name: true } } }
-            }
-          }
-        },
+        _count: { select: { assigned_applications: true } },
         assigned_applications: {
           include: {
             application: {
@@ -141,12 +133,6 @@ export class UserService {
 
     return {
       ...RbacMapper.toUserDto(user),
-      assigned_projects: user.assigned_projects.map((ap) => ({
-        project_id: ap.project.id,
-        project_name: ap.project.project_name,
-        division: ap.project.function.name,
-        assigned_at: ap.assigned_at
-      })),
       assigned_applications: user.assigned_applications.map((aa) => ({
         application_id: aa.application.id,
         application_name: aa.application.application_name,
@@ -185,16 +171,6 @@ export class UserService {
         }
       });
 
-      if (input.project_ids && input.project_ids.length > 0) {
-        await tx.user_projects.createMany({
-          data: input.project_ids.map((projectId) => ({
-            user_id: newUser.id,
-            project_id: projectId
-          })),
-          skipDuplicates: true
-        });
-      }
-
       if (input.application_ids && input.application_ids.length > 0) {
         await tx.user_applications.createMany({
           data: input.application_ids.map((appId) => ({
@@ -210,9 +186,8 @@ export class UserService {
         include: {
           role: { select: { id: true, role_code: true, role_name: true } },
           function: { select: { id: true, name: true } },
-          assigned_projects: { include: { project: { select: { id: true, project_name: true } } } },
           assigned_applications: { include: { application: { select: { id: true, project_id: true, application_name: true } } } },
-          _count: { select: { assigned_projects: true, assigned_applications: true } }
+          _count: { select: { assigned_applications: true } }
         }
       });
     });
@@ -220,16 +195,6 @@ export class UserService {
     if (created) {
       PermissionCache.setUserStatus(created.id, created.status);
 
-      for (const ap of created.assigned_projects) {
-        await NotificationHelper.notifyResourceAssignment({
-          targetUserIds: [created.id],
-          resourceType: 'PROJECT',
-          resourceId: ap.project.id,
-          resourceName: ap.project.project_name,
-          projectId: ap.project.id,
-          roleContext: created.role.role_name
-        });
-      }
       for (const aa of created.assigned_applications) {
         await NotificationHelper.notifyResourceAssignment({
           targetUserIds: [created.id],
@@ -290,16 +255,6 @@ export class UserService {
         }
       });
 
-      if (input.project_ids !== undefined) {
-        await tx.user_projects.deleteMany({ where: { user_id: userId } });
-        if (input.project_ids.length > 0) {
-          await tx.user_projects.createMany({
-            data: input.project_ids.map((projectId) => ({ user_id: userId, project_id: projectId })),
-            skipDuplicates: true
-          });
-        }
-      }
-
       if (input.application_ids !== undefined) {
         await tx.user_applications.deleteMany({ where: { user_id: userId } });
         if (input.application_ids.length > 0) {
@@ -315,7 +270,7 @@ export class UserService {
         include: {
           role: { select: { id: true, role_code: true, role_name: true } },
           function: { select: { id: true, name: true } },
-          _count: { select: { assigned_projects: true, assigned_applications: true } }
+          _count: { select: { assigned_applications: true } }
         }
       });
     });
@@ -325,57 +280,6 @@ export class UserService {
     }
 
     return RbacMapper.toUserDto(updated);
-  }
-
-  static async syncUserProjects(userId: string, input: AssignUserProjectsInput) {
-    const prevAssigned = await prisma.user_projects.findMany({
-      where: { user_id: userId },
-      select: { project_id: true }
-    });
-    const prevIds = new Set(prevAssigned.map((p) => p.project_id));
-
-    const result = await prisma.$transaction(async (tx) => {
-      const user = await tx.users.findUnique({ where: { id: userId }, select: { id: true, name: true } });
-      if (!user) throw AppError.notFound('USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
-
-      await tx.user_projects.deleteMany({ where: { user_id: userId } });
-
-      if (input.project_ids.length > 0) {
-        await tx.user_projects.createMany({
-          data: input.project_ids.map((projectId) => ({ user_id: userId, project_id: projectId })),
-          skipDuplicates: true
-        });
-      }
-
-      const assigned = await tx.user_projects.findMany({
-        where: { user_id: userId },
-        include: { project: { select: { id: true, project_name: true } } }
-      });
-
-      return {
-        user_id: userId,
-        total_projects: assigned.length,
-        projects: assigned.map((a) => ({
-          id: a.project.id,
-          project_name: a.project.project_name,
-          assigned_at: a.assigned_at
-        }))
-      };
-    });
-
-    for (const p of result.projects) {
-      if (!prevIds.has(p.id)) {
-        await NotificationHelper.notifyResourceAssignment({
-          targetUserIds: [userId],
-          resourceType: 'PROJECT',
-          resourceId: p.id,
-          resourceName: p.project_name,
-          roleContext: 'Anggota Tim Proyek'
-        });
-      }
-    }
-
-    return result;
   }
 
   static async syncUserApplications(userId: string, input: AssignUserApplicationsInput) {

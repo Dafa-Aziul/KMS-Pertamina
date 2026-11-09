@@ -18,8 +18,8 @@ The KMS platform mandates 5 default system roles in `roles`:
 1. `ROLE_SUPER_ADMIN`: Global system superuser. Programmatic master-key bypass for all permissions and resources. Sole authority by default over User and Role Management, with full power to dynamically delegate any permission to any role at runtime.
 2. `ROLE_VP`: Vice President. Cross-functional enterprise visibility and Tier 4 (Executive) Approver. No user/role management by default.
 3. `ROLE_MANAGER`: Department/Division Manager. Unlocks all projects and applications in their assigned division (`function_id`). Tier 3 Approver. No user/role management by default (delegatable by Super Admin).
-4. `ROLE_TEAM_LEADER`: Team Leader / Asst. Manager. Assigned to specific projects via `user_projects`, unlocking the project and all applications in it. Tier 2 Approver. Has `PROJECT_VIEW` (View-Only on projects; cannot create/delete projects).
-5. `ROLE_PIC`: Person in Charge / Lead Developer. Assigned to specific applications via `user_applications`. Tier 1 Approver and author of technical documentation. Has `PROJECT_VIEW` (View-Only in project catalog; cannot create projects).
+4. `ROLE_TEAM_LEADER`: Team Leader / Asst. Manager. Appointed on `projects.team_leader_id`, unlocking the project and all applications in it. Tier 2 Approver. Has `PROJECT_VIEW` (View-Only on projects; cannot create/delete projects).
+5. `ROLE_DEVELOPER`: Developer / Pegawai Teknis. Assigned to specific applications via `user_applications` or appointed as `applications.pic_id`. When appointed as `applications.pic_id` on an application, the Contextual PIC Engine automatically grants full PIC authority on that application; on other applications where they are only in `user_applications`, they act as regular team members.
 
 ---
 
@@ -79,11 +79,11 @@ All operations across all modules are governed by 44 granular permissions in the
 ## 3. Default Role-Permission Seed Mapping & Dynamic Delegation
 
 ### Default Seed Matrix
-- **`ROLE_SUPER_ADMIN`**: All 44 permissions.
+- **`ROLE_SUPER_ADMIN`**: All 43 permissions.
 - **`ROLE_VP`**: `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_ACTION_VP`, `APPROVAL_VERIFY_INTEGRITY`. *(Zero administrative USER/ROLE access by default)*.
 - **`ROLE_MANAGER`**: Division-level project/app governance, Tier 3 approval, version submit, and all 10 doc section edits. *(Zero administrative USER/ROLE access by default; delegatable by Super Admin)*.
 - **`ROLE_TEAM_LEADER`**: `PROJECT_VIEW` (View-Only on projects), application management, Tier 2 approval, and doc section edits. *(Zero administrative USER/ROLE access by default)*.
-- **`ROLE_PIC`**: `PROJECT_VIEW` (View-Only on projects), `APPLICATION_VIEW`, version creation, Tier 1 approval, and doc section edits. *(Zero administrative USER/ROLE access by default)*.
+- **`ROLE_DEVELOPER`**: `PROJECT_VIEW` (View-Only on projects), `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, and doc section edits. *(Contextual PIC permissions `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_CREATE`, `VERSION_DELETE`, `VERSION_SUBMIT`, and `APPROVAL_ACTION_PIC` are granted dynamically per application when `applications.pic_id === user.userId`)*.
 
 ### Dynamic Runtime Delegation
 Super Admin can grant or revoke ANY permission (such as `USER_VIEW` or `ROLE_VIEW`) to ANY role at runtime via `PUT /api/v1/roles/:roleId/permissions`. When modified, the backend calls `PermissionCache.refresh()` immediately, invalidating the in-memory cache with 0 ms delay.

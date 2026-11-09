@@ -55,18 +55,4 @@ router.delete(
   ProjectController.delete
 );
 
-router.post(
-  '/:projectId/users',
-  requirePermission(PERMISSIONS.PROJECT_ASSIGN_USER),
-  requireResourceAccess('project'),
-  ProjectController.assignUsers
-);
-
-router.delete(
-  '/:projectId/users/:userId',
-  requirePermission(PERMISSIONS.PROJECT_ASSIGN_USER),
-  requireResourceAccess('project'),
-  ProjectController.removeUser
-);
-
 export default router;

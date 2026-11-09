@@ -39,16 +39,21 @@ Evaluated via the enterprise organizational tree across 4 tiers:
 │    - Automatically unlocks ALL Projects and Applications inside their       │
 │      assigned Division (users.function_id == projects.function_id).         │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ 4. TEAM LEADER (ROLE_TEAM_LEADER / ROLE_ASST_MANAGER) — Project-Level Scope │
-│    - Assigned to 1 specific Project (via user_projects).                    │
+│ 4. TEAM LEADER (projects.team_leader_id) — Project-Level Scope              │
+│    - Appointed directly on `projects.team_leader_id`.                       │
 │    - Automatically unlocks the Project and ALL Applications inside it.      │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ 5. PIC / DEVELOPER (ROLE_PIC) — Application-Level Scope (Strict Isolation)   │
-│    - Assigned to specific Applications (via user_applications).             │
-│    - Unlocks ONLY the explicitly assigned application(s) (Strict Isolation).│
-│    - Flexible cross-division loaning (e.g. IT developer on Finance app).   │
-│    - Dual-directional assignment: managed via `/applications/:id/users`    │
-│      by PIC/TL, or via User onboarding by Super Admin.                      │
+│ 5. CONTEXTUAL PIC vs APPLICATION MEMBER (`pic_id` vs `user_applications`)   │
+│    - Any developer/staff appointed to `applications.pic_id` on Application A│
+│      automatically gets full PIC authority on Application A (Submit Review, │
+│      Add/Delete Version, Manage App Members, Edit 10 Sections).             │
+│    - On Application B where the same user is ONLY in `user_applications`    │
+│      (not `pic_id`), they act as a `MEMBER` (can edit sections, cannot      │
+│      submit review, add/delete versions, or manage members).                │
+│    - Every Application DTO includes `user_access` (`is_pic`,                │
+│      `effective_role_in_app`, `can_submit_version`, `can_manage_members`,   │
+│      `can_create_version`, etc.) so the Frontend renders buttons dynamically│
+│      with zero hardcoded role checks.                                       │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -98,8 +103,9 @@ erDiagram
 #### 1. `roles` (System Role Catalog)
 - `id` (VARCHAR(36), PK)
 - `name` (VARCHAR(100), e.g. "Department Manager")
-- `role_code` (VARCHAR(50), UNIQUE: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_PIC`)
+- `role_code` (VARCHAR(50), UNIQUE: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER`)
 - `description` (TEXT)
+- Note: **PIC** is NOT a static system role; it is a contextual per-application appointment (`applications.pic_id`).
 
 #### 2. `permissions` (Granular Action Catalog — 43 Master Permissions)
 - `id` (VARCHAR(36), PK)
@@ -128,17 +134,12 @@ erDiagram
   - **0 ms Session Enforcement**: `PermissionCache` tracks `inactiveUserIds` in memory (`PermissionCache.isUserInactive` & `PermissionCache.setUserStatus`). When an account is set to `INACTIVE` in `PUT /users/:userId`, `authGuard` immediately revokes their access (`403 ACCOUNT_DEACTIVATED`) and clears their `kms_token` cookie on their next request.
   - **DTO Response**: `RbacMapper.toUserDto` and `RbacMapper.toAuthResponseDto` return both `status: "ACTIVE" | "INACTIVE"` and `is_active: boolean`. `GET /users` also returns `meta.summary: { total_users, active_users, inactive_users }`.
 
-#### 5. `user_projects` (Pivot: Project Scope for Team Leaders)
-- `id` (VARCHAR(36), PK)
-- `user_id` (VARCHAR(36), FK `users.id`)
-- `project_id` (VARCHAR(36), FK `projects.id`)
-- `@@unique([user_id, project_id])`
-
-#### 6. `user_applications` (Pivot: Application Scope for PIC / Devs)
+#### 5. `user_applications` (Pivot: Application Member Scope for Devs / Interns)
 - `id` (VARCHAR(36), PK)
 - `user_id` (VARCHAR(36), FK `users.id`)
 - `application_id` (VARCHAR(36), FK `applications.id`)
 - `@@unique([user_id, application_id])`
+- Note: Project leadership (`team_leader_id`, `manager_id`, `vp_id`) is stored directly on `projects`, and Application PIC (`pic_id`) is stored directly on `applications` (and synced to `user_applications`). There is no `user_projects` table.
 
 ---
 

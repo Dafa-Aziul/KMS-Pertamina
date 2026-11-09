@@ -1,3 +1,6 @@
+import { UserSession } from '@/middlewares/auth.middleware';
+import { RbacHelper, UserApplicationAccessDto } from '@/helpers/rbac.helper';
+
 export interface ApplicationItemDto {
   id: string;
   project_id: string;
@@ -16,6 +19,7 @@ export interface ApplicationItemDto {
     status: string;
     created_at: Date;
   } | null;
+  user_access?: UserApplicationAccessDto;
   members_count: number;
   versions_count: number;
   created_at: Date;
@@ -55,7 +59,7 @@ export interface DocumentItemDto {
 }
 
 export class ApplicationMapper {
-  static toApplicationDto(item: any): ApplicationItemDto {
+  static toApplicationDto(item: any, user?: UserSession): ApplicationItemDto {
     const activeVer = item.versions?.find((v: any) => v.is_active) ?? null;
 
     return {
@@ -78,6 +82,7 @@ export class ApplicationMapper {
             created_at: activeVer.created_at
           }
         : null,
+      ...(user ? { user_access: RbacHelper.buildUserApplicationAccess(item, user) } : {}),
       members_count: item._count?.members ?? 0,
       versions_count: item._count?.versions ?? 0,
       created_at: item.created_at,

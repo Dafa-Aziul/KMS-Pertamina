@@ -401,7 +401,6 @@ export const swaggerSpec = {
           manager: { $ref: '#/components/schemas/UserSummaryDto' },
           vp: { $ref: '#/components/schemas/UserSummaryDto' },
           applications_count: { type: 'integer', example: 3 },
-          members_count: { type: 'integer', example: 6 },
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time' }
         }
@@ -412,21 +411,6 @@ export const swaggerSpec = {
           {
             type: 'object',
             properties: {
-              members: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    user_id: { type: 'string', format: 'uuid' },
-                    name: { type: 'string' },
-                    email: { type: 'string', format: 'email' },
-                    job_title: { type: 'string', nullable: true },
-                    role_code: { type: 'string' },
-                    role_name: { type: 'string' },
-                    assigned_at: { type: 'string', format: 'date-time' }
-                  }
-                }
-              },
               applications: { type: 'array', items: { type: 'object' } }
             }
           }
@@ -508,6 +492,26 @@ export const swaggerSpec = {
               version_number: { type: 'string', example: '1.0.0' },
               status: { type: 'string', example: 'PUBLISHED' },
               created_at: { type: 'string', format: 'date-time' }
+            }
+          },
+          user_access: {
+            type: 'object',
+            description: 'Konteks akses & kapabilitas dinamis pengguna yang sedang login terhadap aplikasi ini (Contextual PIC vs Member)',
+            properties: {
+              is_pic: { type: 'boolean', example: true },
+              is_team_leader: { type: 'boolean', example: false },
+              is_member: { type: 'boolean', example: true },
+              effective_role_in_app: {
+                type: 'string',
+                enum: ['SUPER_ADMIN', 'VP', 'MANAGER', 'TEAM_LEADER', 'PIC', 'MEMBER', 'VIEWER'],
+                example: 'PIC'
+              },
+              can_update_application: { type: 'boolean', example: true },
+              can_manage_members: { type: 'boolean', example: true },
+              can_create_version: { type: 'boolean', example: true },
+              can_delete_version: { type: 'boolean', example: true },
+              can_submit_version: { type: 'boolean', example: true },
+              can_edit_sections: { type: 'boolean', example: true }
             }
           },
           members_count: { type: 'integer', example: 4 },
@@ -1073,7 +1077,6 @@ export const swaggerSpec = {
           email: { type: 'string', format: 'email', example: 'budi@kms.local' },
           password: { type: 'string', minLength: 6, maxLength: 100, example: 'Secret123!' },
           job_title: { type: 'string', nullable: true, example: 'Lead Backend Developer' },
-          project_ids: { type: 'array', items: { type: 'string', format: 'uuid' } },
           application_ids: { type: 'array', items: { type: 'string', format: 'uuid' } }
         }
       },
@@ -1088,15 +1091,7 @@ export const swaggerSpec = {
           job_title: { type: 'string', nullable: true, example: 'Lead Backend Developer' },
           status: { type: 'string', enum: ['ACTIVE', 'INACTIVE', 'NON_ACTIVE'], example: 'ACTIVE' },
           is_active: { type: 'boolean', example: true },
-          project_ids: { type: 'array', items: { type: 'string', format: 'uuid' } },
           application_ids: { type: 'array', items: { type: 'string', format: 'uuid' } }
-        }
-      },
-      SyncUserProjectsRequest: {
-        type: 'object',
-        required: ['project_ids'],
-        properties: {
-          project_ids: { type: 'array', items: { type: 'string', format: 'uuid' } }
         }
       },
       SyncUserApplicationsRequest: {
@@ -1113,8 +1108,8 @@ export const swaggerSpec = {
           name: { type: 'string', example: 'Budi Santoso' },
           email: { type: 'string', format: 'email', example: 'budi@kms.local' },
           job_title: { type: 'string', nullable: true },
-          role_code: { type: 'string', example: 'ROLE_PIC' },
-          role_name: { type: 'string', example: 'Person in Charge (Lead Dev)' },
+          role_code: { type: 'string', example: 'ROLE_DEVELOPER' },
+          role_name: { type: 'string', example: 'Developer / Pegawai Teknis' },
           function_id: { type: 'string', format: 'uuid' },
           division: { type: 'string', example: 'IT Digital Development' }
         }
@@ -1129,11 +1124,10 @@ export const swaggerSpec = {
           status: { type: 'string', enum: ['ACTIVE', 'INACTIVE'], example: 'ACTIVE' },
           is_active: { type: 'boolean', example: true },
           role_id: { type: 'string', format: 'uuid' },
-          role_code: { type: 'string', example: 'ROLE_PIC' },
-          role_name: { type: 'string', example: 'Person in Charge (Lead Dev)' },
+          role_code: { type: 'string', example: 'ROLE_DEVELOPER' },
+          role_name: { type: 'string', example: 'Developer / Pegawai Teknis' },
           function_id: { type: 'string', format: 'uuid' },
           division: { type: 'string', example: 'IT Digital Development' },
-          assigned_projects_count: { type: 'integer', example: 2 },
           assigned_applications_count: { type: 'integer', example: 3 },
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time' }
@@ -1551,45 +1545,6 @@ export const swaggerSpec = {
         responses: {
           200: okResponse('Proyek berhasil dihapus.', { type: 'object', nullable: true, example: null }),
           400: commonErrorResponses[400],
-          401: commonErrorResponses[401],
-          403: commonErrorResponses[403],
-          404: commonErrorResponses[404]
-        }
-      }
-    },
-    '/projects/{projectId}/users': {
-      post: {
-        tags: ['4. Projects'],
-        summary: '[Izin: PROJECT_ASSIGN_USER] Tugaskan anggota tim ke dalam Proyek',
-        parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: {
-          required: true,
-          content: { 'application/json': { schema: refSchema('AssignUsersRequest') } }
-        },
-        responses: {
-          200: okResponse('Pengguna berhasil ditugaskan ke dalam proyek.', {
-            type: 'object',
-            properties: {
-              project_id: { type: 'string', format: 'uuid' },
-              total_members: { type: 'integer', example: 4 }
-            }
-          }),
-          401: commonErrorResponses[401],
-          403: commonErrorResponses[403],
-          422: commonErrorResponses[422]
-        }
-      }
-    },
-    '/projects/{projectId}/users/{userId}': {
-      delete: {
-        tags: ['4. Projects'],
-        summary: '[Izin: PROJECT_ASSIGN_USER] Hapus anggota dari Proyek',
-        parameters: [
-          { name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
-          { name: 'userId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
-        ],
-        responses: {
-          200: okResponse('Pengguna berhasil dihapus dari proyek.', { type: 'object', nullable: true, example: null }),
           401: commonErrorResponses[401],
           403: commonErrorResponses[403],
           404: commonErrorResponses[404]
@@ -2409,11 +2364,11 @@ export const swaggerSpec = {
     '/users/options': {
       get: {
         tags: ['9. Users & Assignments'],
-        summary: '[Izin: PROJECT_ASSIGN_USER | APPLICATION_ASSIGN_USER | USER_VIEW] Dropdown opsi personel aktif',
+        summary: '[Auth Guard] Dropdown opsi personel aktif (untuk pemilihan PIC Aplikasi, Team Leader, Manager, atau VP)',
         parameters: [
           { name: 'search', in: 'query', schema: { type: 'string' } },
           { name: 'function_id', in: 'query', schema: { type: 'string', format: 'uuid' } },
-          { name: 'role_code', in: 'query', schema: { type: 'string', example: 'ROLE_PIC' } }
+          { name: 'role_code', in: 'query', schema: { type: 'string', example: 'ROLE_DEVELOPER' } }
         ],
         responses: {
           200: okResponse('Opsi daftar pengguna berhasil diambil.', arrayOfRef('UserOptionItemDto')),
@@ -2495,34 +2450,10 @@ export const swaggerSpec = {
         }
       }
     },
-    '/users/{userId}/projects': {
-      post: {
-        tags: ['9. Users & Assignments'],
-        summary: '[Izin: PROJECT_ASSIGN_USER] Sinkronisasi daftar proyek yang ditugaskan kepada pengguna',
-        parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: {
-          required: true,
-          content: { 'application/json': { schema: refSchema('SyncUserProjectsRequest') } }
-        },
-        responses: {
-          200: okResponse('Penugasan proyek pengguna berhasil diperbarui.', {
-            type: 'object',
-            properties: {
-              user_id: { type: 'string', format: 'uuid' },
-              total_projects: { type: 'integer', example: 2 },
-              projects: { type: 'array', items: { type: 'object' } }
-            }
-          }),
-          401: commonErrorResponses[401],
-          403: commonErrorResponses[403],
-          422: commonErrorResponses[422]
-        }
-      }
-    },
     '/users/{userId}/applications': {
       post: {
         tags: ['9. Users & Assignments'],
-        summary: '[Izin: APPLICATION_ASSIGN_USER] Sinkronisasi daftar aplikasi yang ditugaskan kepada pengguna',
+        summary: '[Izin: USER_UPDATE] Sinkronisasi daftar aplikasi yang ditugaskan kepada pengguna',
         parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         requestBody: {
           required: true,

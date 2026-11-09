@@ -31,7 +31,6 @@ export const createUserSchema = z.object({
     .min(6, { message: 'Kata sandi minimal 6 karakter.' })
     .max(100),
   job_title: z.string().trim().max(100).optional().nullable(),
-  project_ids: z.array(z.string().uuid()).optional(),
   application_ids: z.array(z.string().uuid()).optional()
 });
 
@@ -44,12 +43,7 @@ export const updateUserSchema = z.object({
   job_title: z.string().trim().max(100).optional().nullable(),
   status: userStatusEnum.optional(),
   is_active: z.boolean().optional(),
-  project_ids: z.array(z.string().uuid()).optional(),
   application_ids: z.array(z.string().uuid()).optional()
-});
-
-export const assignUserProjectsSchema = z.object({
-  project_ids: z.array(z.string().uuid({ message: 'Setiap project_id harus berformat UUID.' }))
 });
 
 export const assignUserApplicationsSchema = z.object({
@@ -93,7 +87,6 @@ export const updateRolePermissionsSchema = z
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
-export type AssignUserProjectsInput = z.infer<typeof assignUserProjectsSchema>;
 export type AssignUserApplicationsInput = z.infer<typeof assignUserApplicationsSchema>;
 export type CreateRoleInput = z.infer<typeof createRoleSchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;

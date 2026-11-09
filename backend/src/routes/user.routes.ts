@@ -38,12 +38,6 @@ router.put(
 );
 
 router.post(
-  '/:userId/projects',
-  requirePermission(PERMISSIONS.USER_UPDATE),
-  UserController.syncProjects
-);
-
-router.post(
   '/:userId/applications',
   requirePermission(PERMISSIONS.USER_UPDATE),
   UserController.syncApplications

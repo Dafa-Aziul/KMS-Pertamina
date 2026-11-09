@@ -32,7 +32,6 @@ export interface ApprovableAppScope {
     team_leader_id: string | null;
     manager_id: string | null;
     vp_id: string | null;
-    members: Array<{ user_id: string }>;
   };
 }
 
@@ -92,10 +91,7 @@ export class ApprovalHelper {
     }
 
     if (pendingTier === APPROVAL_TIER.TEAM_LEADER) {
-      return (
-        app.project.team_leader_id === user.userId ||
-        app.project.members.some((m) => m.user_id === user.userId)
-      );
+      return app.project.team_leader_id === user.userId;
     }
 
     if (pendingTier === APPROVAL_TIER.MANAGER) {
@@ -140,7 +136,7 @@ export class ApprovalHelper {
       if (pendingTier === APPROVAL_TIER.TEAM_LEADER) {
         throw AppError.forbidden(
           'FORBIDDEN_RESOURCE',
-          'Anda tidak terdaftar sebagai Team Leader atau anggota pada proyek induk aplikasi ini.'
+          'Anda tidak terdaftar sebagai Team Leader pada proyek induk aplikasi ini.'
         );
       }
       if (pendingTier === APPROVAL_TIER.MANAGER) {

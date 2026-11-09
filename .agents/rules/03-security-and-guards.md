@@ -3,7 +3,7 @@
 Protected endpoints must pass through the pipeline in strict order:
 1. `authGuard`: Validates HttpOnly cookie JWT + checks 0 ms `PermissionCache.isUserInactive(userId)` (blocking `INACTIVE` / `NON-ACTIVE` users immediately) $\rightarrow$ attaches `req.user`.
 2. `requirePermission(code)`: Validates role permissions with 0 ms DB latency via In-Memory `PermissionCache`. Super Admin (`ROLE_SUPER_ADMIN`) bypasses. Covers ALL modules (User Management, Role Management, Function, Project, Application, Version, Documents, Approvals) across 44 granular permissions.
-3. `requireResourceAccess('project' | 'application')`: Validates 4-tier hierarchical resource scoping (VP $\rightarrow$ Manager $\rightarrow$ Team Leader $\rightarrow$ PIC) + Assignment-Driven Scoping (`user_projects` & `user_applications`). **Applies ONLY to hierarchical resources** (`project` and `application`). Non-hierarchical modules (`/users`, `/roles`, `/functions`, `/notifications`, `/dashboard`) are governed by Guard 1 and Guard 2.
+3. `requireResourceAccess('project' | 'application')`: Validates 4-tier hierarchical resource scoping (VP $\rightarrow$ Manager $\rightarrow$ Team Leader (`projects.team_leader_id`) $\rightarrow$ PIC (`applications.pic_id`)) + Assignment-Driven Scoping (`user_applications`). **Applies ONLY to hierarchical resources** (`project` and `application`). Non-hierarchical modules (`/users`, `/roles`, `/functions`, `/notifications`, `/dashboard`) are governed by Guard 1 and Guard 2.
 
 ### Critical Dynamic PBAC Directives:
 - **Default Lockdown:** By default, User Management (`/users`) and Role Management (`/roles`) are inaccessible to VP, Manager, Team Leader, and PIC.
@@ -114,7 +114,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const app = await prisma.applications.findUnique({
         where: { id: appId },
-        select: { id: true, project_id: true, project: { select: { function_id: true } } }
+        select: { id: true, pic_id: true, project_id: true, project: { select: { function_id: true, team_leader_id: true } } }
       });
 
       if (!app) return ApiResponse.error(res, 'Application not found.', 'NOT_FOUND', 404);
@@ -126,12 +126,10 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
       }
 
       // 3. Team Leader Rule: Unlocks all applications under their assigned project
-      const projectAssignment = await prisma.user_projects.findUnique({
-        where: { user_id_project_id: { user_id: userId, project_id: app.project_id } }
-      });
-      if (projectAssignment) return next();
+      if (app.project.team_leader_id === userId) return next();
 
       // 4. PIC / Developer Rule: Unlocks specifically assigned applications
+      if (app.pic_id === userId) return next();
       const appAssignment = await prisma.user_applications.findUnique({
         where: { user_id_application_id: { user_id: userId, application_id: appId } }
       });
@@ -149,7 +147,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const project = await prisma.projects.findUnique({
         where: { id: projectId },
-        select: { id: true, function_id: true }
+        select: { id: true, function_id: true, team_leader_id: true }
       });
 
       if (!project) return ApiResponse.error(res, 'Project not found.', 'NOT_FOUND', 404);
@@ -161,10 +159,17 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
       }
 
       // 3. Team Leader Rule: Assigned to this specific project
-      const assigned = await prisma.user_projects.findUnique({
-        where: { user_id_project_id: { user_id: userId, project_id: projectId } }
+      if (project.team_leader_id === userId) return next();
+
+      // 4. Child Application Assignment Rule: PIC or member of any app in this project can view parent project
+      const hasAssignedAppInProject = await prisma.applications.findFirst({
+        where: {
+          project_id: projectId,
+          OR: [{ pic_id: userId }, { members: { some: { user_id: userId } } }]
+        },
+        select: { id: true }
       });
-      if (assigned) return next();
+      if (hasAssignedAppInProject) return next();
 
       return ApiResponse.error(res, 'You do not have access to this project.', 'FORBIDDEN_RESOURCE', 403);
     }

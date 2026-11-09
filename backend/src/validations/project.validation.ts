@@ -50,15 +50,5 @@ export const updateProjectSchema = z.object({
     .nullable()
 });
 
-export const assignProjectUsersSchema = z.object({
-  user_ids: z
-    .array(
-      z.string().uuid({ message: 'Format ID pengguna harus UUID yang valid.' }),
-      { required_error: 'Daftar ID pengguna (user_ids) wajib disertakan.' }
-    )
-    .min(1, { message: 'Minimal harus menyertakan 1 ID pengguna.' })
-});
-
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
-export type AssignProjectUsersInput = z.infer<typeof assignProjectUsersSchema>;
