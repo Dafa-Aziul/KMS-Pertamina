@@ -74,3 +74,14 @@ Multi-step procedures and runbooks are loaded on demand via Antigravity Skills:
    - **`src/helpers/`**: Shared/heavy business sub-routines (`ApprovalHelper`, `VersionHelper`, `RbacHelper`, `NotificationHelper`) so services stay concise.
    - **`src/mappers/`**: Domain-separated DTO / JSON formatters (`ProjectMapper`, `ApplicationMapper`, `ApprovalMapper`, `RbacMapper`, `NotificationMapper`).
    - **`src/utils/`**: Pure technical utilities (`AppError`, `ResourceScopeHelper`, `PermissionCache`, `SseManager`, `file-hash`, `crypto-integrity`, `pagination`, `api-response`).
+
+
+<!-- antislop:start -->
+## 5. antislop UI & Design System Enforcement (MANDATORY)
+For all UI, layout, typography, components, and copywriting in `frontend/`, the AI Agent MUST strictly obey `.agents/antislop.md` and `DESIGN.md`.
+
+- **UI / Visual Standard**: Follow `.agents/skills/antislop-ui/SKILL.md` (Zero generic purple-cyan gradients, zero excessive border-radius/pill buttons everywhere, zero dark-mode neon glows, zero cards-within-cards clutter).
+- **Brand Palette (Pertamina Corporate)**: Primary `#0066B3` (Pertamina Blue), Accent `#C8102E` (Pertamina Red), Background `#F8FAFC`, Sidebar Navy `#072B5E` to `#12539A`.
+- **Copywriting Standard**: Follow `.agents/skills/antislop-copywriting/SKILL.md` (Crisp, human, straightforward enterprise copy; zero robot boilerplate).
+- **Design Ground Truth**: Read `DESIGN.md` before generating any Vue component or styling.
+<!-- antislop:end -->

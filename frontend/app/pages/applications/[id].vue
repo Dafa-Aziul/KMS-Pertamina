@@ -1,0 +1,1495 @@
+<script setup lang="ts">
+import {
+  ChevronLeft,
+  Layers,
+  Send,
+  PlusCircle,
+  ShieldCheck,
+  Clock,
+  Sparkles,
+  GitBranch,
+  RefreshCw,
+  ExternalLink,
+  Users,
+  CheckCircle2,
+  AlertCircle,
+  FileEdit,
+  ShieldAlert,
+  Pencil,
+  Trash2,
+  Plus,
+  X,
+  Loader2,
+  UserPlus,
+  ClipboardCheck,
+  XCircle,
+} from 'lucide-vue-next'
+import StatusBadge from '~/components/ui/StatusBadge.vue'
+import EmptyState from '~/components/ui/EmptyState.vue'
+
+// Import 10 Section Components
+import AboutSection from '~/components/sections/AboutSection.vue'
+import InformationSection from '~/components/sections/InformationSection.vue'
+import LinksSection from '~/components/sections/LinksSection.vue'
+import RolesSection from '~/components/sections/RolesSection.vue'
+import FeaturesSection from '~/components/sections/FeaturesSection.vue'
+import ArchitectureSection from '~/components/sections/ArchitectureSection.vue'
+import TechStacksSection from '~/components/sections/TechStacksSection.vue'
+import HistorySection from '~/components/sections/HistorySection.vue'
+import TeamSection from '~/components/sections/TeamSection.vue'
+import DocumentsSection from '~/components/sections/DocumentsSection.vue'
+
+const route = useRoute()
+const { fetchApi } = useApi()
+const { user, isSuperAdmin, hasPermission } = useAuth()
+
+const appId = computed(() => route.params.id as string)
+
+const app = ref<any>(null)
+const selectedVersionId = ref<string>('')
+const sectionsData = ref<any>(null)
+const userOptions = ref<any[]>([])
+
+const isLoadingApp = ref(true)
+const isLoadingSections = ref(false)
+const isSubmitting = ref(false)
+const isCloning = ref(false)
+const showCloneModal = ref(false)
+const newVersionNumber = ref('1.1.0')
+const newChangeNote = ref('')
+const errorMessage = ref('')
+const successMessage = ref('')
+
+// Tabs
+const activeTab = ref('about')
+const tabs = [
+  { id: 'about', label: '1. About' },
+  { id: 'information', label: '2. Information' },
+  { id: 'links', label: '3. Links' },
+  { id: 'roles', label: '4. Roles' },
+  { id: 'features', label: '5. Features' },
+  { id: 'architecture', label: '6. Architecture' },
+  { id: 'tech_stacks', label: '7. Tech Stacks' },
+  { id: 'history', label: '8. History' },
+  { id: 'team', label: '9. Team' },
+  { id: 'documents', label: '10. Documents' },
+]
+
+// Current active version object
+const currentVersion = computed(() => {
+  if (!app.value?.all_versions?.length) return null
+  return app.value.all_versions.find((v: any) => v.id === selectedVersionId.value) || app.value.all_versions[0]
+})
+
+// Permissions
+const canEditApp = computed(() => {
+  return isSuperAdmin.value || hasPermission('APPLICATION_UPDATE') || app.value?.pic?.id === user.value?.id
+})
+
+const canDeleteApp = computed(() => {
+  return isSuperAdmin.value || hasPermission('APPLICATION_DELETE')
+})
+
+const isVersionEditable = computed(() => {
+  if (!currentVersion.value) return false
+  const status = currentVersion.value.status
+  const isDraftOrRejected = status === 'DRAFT' || status === 'REJECTED'
+  if (!isDraftOrRejected) return false
+  return isSuperAdmin.value || app.value?.pic?.id === user.value?.id || hasPermission('DOC_SECTION_ABOUT_EDIT')
+})
+
+const canSubmit = computed(() => {
+  if (!currentVersion.value) return false
+  const status = currentVersion.value.status
+  if (status !== 'DRAFT' && status !== 'REJECTED') return false
+  if (isSuperAdmin.value) return true
+  return app.value?.pic?.id === user.value?.id || hasPermission('VERSION_SUBMIT')
+})
+
+const canCreateNewVersion = computed(() => {
+  if (!app.value?.all_versions?.length) return false
+  const hasActivePipeline = app.value.all_versions.some(
+    (v: any) => v.status === 'DRAFT' || v.status === 'IN_REVIEW'
+  )
+  if (hasActivePipeline) return false
+  return isSuperAdmin.value || hasPermission('VERSION_CREATE')
+})
+
+// -------------------------------------------------------------------
+// CRUD: EDIT APPLICATION MODAL
+// -------------------------------------------------------------------
+const isEditAppOpen = ref(false)
+const isSubmittingEditApp = ref(false)
+const editAppError = ref('')
+const editAppForm = reactive({
+  application_name: '',
+  application_type: 'WEB_APPLICATION',
+  pic_id: '',
+  approval_tier_target: 'TEAM_LEADER',
+  development_status: 'DEVELOPMENT',
+  description: '',
+})
+
+// Confirmation Modals
+const isSubmitModalOpen = ref(false)
+const isDeleteAppModalOpen = ref(false)
+const isDeletingApp = ref(false)
+
+// -------------------------------------------------------------------
+// CRUD: SECTION EDIT MODAL (About, Information, Links, Tech Stacks, Arch)
+// -------------------------------------------------------------------
+const isEditSectionOpen = ref(false)
+const isSubmittingSection = ref(false)
+const sectionEditError = ref('')
+
+const aboutForm = reactive({ overview: '', objective: '', target_user: '' })
+const infoForm = reactive({ status: 'ACTIVE', first_developed: '', total_users: '', developer: '' })
+const linkForm = reactive({ title: '', url: '', type: 'REPOSITORY' })
+const techStackForm = reactive({ category: 'FRONTEND', stack_name: '', version: '', description: '' })
+const archLayerForm = reactive({ layer_order: 1, layer_name: '', description: '', technologies: '' })
+
+// -------------------------------------------------------------------
+// LOAD DATA
+// -------------------------------------------------------------------
+const loadUserOptions = async () => {
+  if (userOptions.value.length) return
+  try {
+    const res = await fetchApi<any>('/users/options')
+    userOptions.value = res.data || []
+  } catch {
+    userOptions.value = []
+  }
+}
+
+const loadApp = async () => {
+  isLoadingApp.value = true
+  errorMessage.value = ''
+  try {
+    const res = await fetchApi<any>(`/applications/${appId.value}`)
+    app.value = res.data
+
+    if (app.value.all_versions?.length) {
+      if (!selectedVersionId.value) {
+        const active = app.value.all_versions.find((v: any) => v.is_active)
+        selectedVersionId.value = active ? active.id : app.value.all_versions[0].id
+      }
+      await loadSections()
+    }
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal memuat detail aplikasi.'
+  } finally {
+    isLoadingApp.value = false
+  }
+}
+
+// -------------------------------------------------------------------
+// APPROVAL LOGS & ACTIONS IN APPLICATION DETAIL
+// -------------------------------------------------------------------
+const versionApprovalLogs = ref<any[]>([])
+const pendingApprovalItem = ref<any>(null)
+const isLoadingApprovalState = ref(false)
+
+const showAppActionModal = ref(false)
+const appActionType = ref<'APPROVED' | 'REJECTED'>('APPROVED')
+const appActionComments = ref('')
+const isActingAppAction = ref(false)
+const appActionError = ref('')
+
+const openApproveAction = () => {
+  appActionType.value = 'APPROVED'
+  appActionComments.value = ''
+  appActionError.value = ''
+  showAppActionModal.value = true
+}
+
+const openRejectAction = () => {
+  appActionType.value = 'REJECTED'
+  appActionComments.value = ''
+  appActionError.value = ''
+  showAppActionModal.value = true
+}
+
+const handleProcessAppAction = async () => {
+  if (!currentVersion.value) return
+  appActionError.value = ''
+
+  const trimmedComments = appActionComments.value.trim()
+  if (appActionType.value === 'REJECTED') {
+    if (!trimmedComments) {
+      appActionError.value = 'Alasan penolakan wajib diisi untuk memberi tahu poin revisi.'
+      return
+    }
+    if (trimmedComments.length < 5) {
+      appActionError.value = 'Alasan penolakan (comments) wajib diisi minimal 5 karakter.'
+      return
+    }
+  }
+
+  isActingAppAction.value = true
+  try {
+    const res = await fetchApi<any>(
+      `/approvals/${currentVersion.value.id}/action`,
+      {
+        method: 'POST',
+        body: {
+          action: appActionType.value,
+          comments: trimmedComments || null,
+        },
+      }
+    )
+    successMessage.value = res.message || `Versi berhasil ${appActionType.value === 'APPROVED' ? 'disetujui' : 'ditolak'}.`
+    showAppActionModal.value = false
+    await loadApp()
+  } catch (err: any) {
+    appActionError.value = err.message || 'Gagal memproses aksi persetujuan.'
+  } finally {
+    isActingAppAction.value = false
+  }
+}
+
+const loadVersionApprovalState = async () => {
+  if (!selectedVersionId.value) return
+  isLoadingApprovalState.value = true
+  versionApprovalLogs.value = []
+  pendingApprovalItem.value = null
+
+  try {
+    const logsRes = await fetchApi<any>(`/approvals?version_id=${selectedVersionId.value}`)
+    if (logsRes.success && logsRes.data) {
+      versionApprovalLogs.value = logsRes.data
+    }
+  } catch {}
+
+  try {
+    if (currentVersion.value?.status === 'IN_REVIEW') {
+      const pendingRes = await fetchApi<any>(`/approvals/pending?application_id=${appId.value}&mode=my_turn`)
+      if (pendingRes.success && pendingRes.data?.length) {
+        const match = pendingRes.data.find((item: any) => item.version_id === selectedVersionId.value)
+        if (match && match.approval_progress?.can_act_now) {
+          pendingApprovalItem.value = match
+        }
+      }
+    }
+  } catch {} finally {
+    isLoadingApprovalState.value = false
+  }
+}
+
+const latestRejectionLog = computed(() => {
+  return versionApprovalLogs.value.find((l: any) => l.action === 'REJECTED')
+})
+
+const ALL_TIERS = ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP']
+const getApplicableTiers = (targetTier?: string) => {
+  if (!targetTier) return ALL_TIERS
+  const targetIdx = ALL_TIERS.indexOf(targetTier)
+  return targetIdx >= 0 ? ALL_TIERS.slice(0, targetIdx + 1) : ALL_TIERS
+}
+
+const loadSections = async () => {
+  if (!selectedVersionId.value) return
+  isLoadingSections.value = true
+  try {
+    const res = await fetchApi<any>(
+      `/applications/${appId.value}/versions/${selectedVersionId.value}/sections`
+    )
+    sectionsData.value = res.data?.sections || {}
+    await loadVersionApprovalState()
+  } catch (err: any) {
+    console.error('Gagal memuat sections:', err)
+  } finally {
+    isLoadingSections.value = false
+  }
+}
+
+watch(selectedVersionId, () => {
+  loadSections()
+})
+
+// -------------------------------------------------------------------
+// APPLICATION ACTIONS (Update / Delete)
+// -------------------------------------------------------------------
+const openEditAppModal = async () => {
+  await loadUserOptions()
+  editAppForm.application_name = app.value?.application_name || ''
+  editAppForm.application_type = app.value?.application_type || 'WEB_APPLICATION'
+  editAppForm.pic_id = app.value?.pic?.id || ''
+  editAppForm.approval_tier_target = app.value?.approval_tier_target || 'TEAM_LEADER'
+  editAppForm.development_status = app.value?.development_status || 'DEVELOPMENT'
+  editAppForm.description = app.value?.description || ''
+  editAppError.value = ''
+  isEditAppOpen.value = true
+}
+
+const handleUpdateApp = async () => {
+  editAppError.value = ''
+  if (!editAppForm.application_name.trim()) {
+    editAppError.value = 'Nama aplikasi tidak boleh kosong.'
+    return
+  }
+
+  isSubmittingEditApp.value = true
+  try {
+    await fetchApi<any>(`/applications/${appId.value}`, {
+      method: 'PUT',
+      body: {
+        application_name: editAppForm.application_name.trim(),
+        application_type: editAppForm.application_type,
+        pic_id: editAppForm.pic_id || undefined,
+        approval_tier_target: editAppForm.approval_tier_target,
+        development_status: editAppForm.development_status,
+        description: editAppForm.description.trim() || undefined,
+      },
+    })
+    successMessage.value = 'Metadata aplikasi berhasil diperbarui.'
+    isEditAppOpen.value = false
+    await loadApp()
+  } catch (err: any) {
+    editAppError.value = err.message || 'Gagal memperbarui aplikasi.'
+  } finally {
+    isSubmittingEditApp.value = false
+  }
+}
+
+const handleConfirmDeleteApp = async () => {
+  isDeletingApp.value = true
+  try {
+    await fetchApi<any>(`/applications/${appId.value}`, {
+      method: 'DELETE',
+    })
+    isDeleteAppModalOpen.value = false
+    await navigateTo(app.value?.project_id ? `/projects/${app.value.project_id}` : '/projects')
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal menghapus aplikasi. Aplikasi yang memiliki versi PUBLISHED tidak dapat dihapus.'
+    isDeleteAppModalOpen.value = false
+  } finally {
+    isDeletingApp.value = false
+  }
+}
+
+// -------------------------------------------------------------------
+// SECTION EDITOR ACTIONS (Upsert Section Content)
+// -------------------------------------------------------------------
+const openSectionEditor = () => {
+  sectionEditError.value = ''
+  const cur = sectionsData.value || {}
+
+  if (activeTab.value === 'about') {
+    aboutForm.overview = cur.about?.overview || ''
+    aboutForm.objective = cur.about?.objective || ''
+    aboutForm.target_user = cur.about?.target_user || ''
+  } else if (activeTab.value === 'information') {
+    infoForm.status = cur.information?.status || 'ACTIVE'
+    infoForm.first_developed = cur.information?.first_developed
+      ? cur.information.first_developed.split('T')[0]
+      : ''
+    infoForm.total_users = cur.information?.total_users || ''
+    infoForm.developer = cur.information?.developer || ''
+  } else if (activeTab.value === 'links') {
+    linkForm.title = ''
+    linkForm.url = ''
+    linkForm.type = 'REPOSITORY'
+  } else if (activeTab.value === 'tech_stacks') {
+    techStackForm.category = 'FRONTEND'
+    techStackForm.stack_name = ''
+    techStackForm.version = ''
+    techStackForm.description = ''
+  } else if (activeTab.value === 'architecture') {
+    archLayerForm.layer_order = (cur.architecture?.length || 0) + 1
+    archLayerForm.layer_name = ''
+    archLayerForm.description = ''
+    archLayerForm.technologies = ''
+  }
+
+  isEditSectionOpen.value = true
+}
+
+const handleSaveSection = async () => {
+  sectionEditError.value = ''
+  isSubmittingSection.value = true
+
+  const vId = selectedVersionId.value
+  const basePath = `/applications/${appId.value}/versions/${vId}`
+
+  try {
+    if (activeTab.value === 'about') {
+      await fetchApi<any>(`${basePath}/about`, {
+        method: 'PUT',
+        body: {
+          overview: aboutForm.overview.trim(),
+          objective: aboutForm.objective.trim(),
+          target_user: aboutForm.target_user.trim(),
+        },
+      })
+      successMessage.value = 'Dokumentasi About berhasil diperbarui.'
+    } else if (activeTab.value === 'information') {
+      let firstDevFormatted = infoForm.first_developed.trim()
+      if (firstDevFormatted) {
+        if (/^\d{4}$/.test(firstDevFormatted)) {
+          firstDevFormatted = `${firstDevFormatted}-01-01`
+        } else if (/^\d{4}-\d{2}$/.test(firstDevFormatted)) {
+          firstDevFormatted = `${firstDevFormatted}-01`
+        }
+      }
+      await fetchApi<any>(`${basePath}/information`, {
+        method: 'PUT',
+        body: {
+          status: infoForm.status || null,
+          first_developed: firstDevFormatted || null,
+          total_users: infoForm.total_users.trim() || null,
+          developer: infoForm.developer.trim() || null,
+        },
+      })
+      successMessage.value = 'Informasi umum sistem berhasil disimpan.'
+    } else if (activeTab.value === 'links') {
+      await fetchApi<any>(`${basePath}/links`, {
+        method: 'POST',
+        body: {
+          link_type: linkForm.type,
+          label: linkForm.title.trim(),
+          url: linkForm.url.trim(),
+        },
+      })
+      successMessage.value = 'Link rujukan baru berhasil ditambahkan.'
+    } else if (activeTab.value === 'tech_stacks') {
+      await fetchApi<any>(`${basePath}/tech-stacks`, {
+        method: 'POST',
+        body: {
+          category: techStackForm.category,
+          technology_name: techStackForm.stack_name.trim(),
+          value: techStackForm.version.trim() || undefined,
+        },
+      })
+      successMessage.value = 'Komponen stack teknologi berhasil ditambahkan.'
+    } else if (activeTab.value === 'architecture') {
+      await fetchApi<any>(`${basePath}/architecture`, {
+        method: 'POST',
+        body: {
+          layer_order: Number(archLayerForm.layer_order) || 1,
+          layer_name: archLayerForm.layer_name.trim(),
+          layer_type: 'Software Component',
+          description: archLayerForm.description?.trim() || undefined,
+        },
+      })
+      successMessage.value = 'Lapisan arsitektur sistem berhasil ditambahkan.'
+    }
+
+    isEditSectionOpen.value = false
+    await loadSections()
+  } catch (err: any) {
+    if (err.details && Array.isArray(err.details)) {
+      sectionEditError.value = err.details.map((d: any) => `${d.field ? d.field + ': ' : ''}${d.message}`).join(', ')
+    } else {
+      sectionEditError.value = err.message || 'Gagal menyimpan konten seksi dokumentasi.'
+    }
+  } finally {
+    isSubmittingSection.value = false
+  }
+}
+
+// -------------------------------------------------------------------
+// REVIEW & VERSIONING ACTIONS
+// -------------------------------------------------------------------
+const handleConfirmSubmitForReview = async () => {
+  if (!currentVersion.value) return
+
+  isSubmitting.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const res = await fetchApi<any>(
+      `/applications/${appId.value}/versions/${currentVersion.value.id}/submit`,
+      { method: 'POST' }
+    )
+    isSubmitModalOpen.value = false
+    successMessage.value = res.message || 'Versi berhasil diajukan untuk review.'
+    await loadApp()
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal mengajukan review versi.'
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+const handleAddVersion = async () => {
+  if (!newVersionNumber.value.trim()) return
+
+  isCloning.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const res = await fetchApi<any>(`/applications/${appId.value}/versions`, {
+      method: 'POST',
+      body: {
+        version_number: newVersionNumber.value.trim(),
+        change_note: newChangeNote.value.trim() || undefined,
+      },
+    })
+    successMessage.value = res.message || 'Versi baru berhasil dibuat melalui deep-cloning.'
+    showCloneModal.value = false
+    selectedVersionId.value = res.data?.id
+    await loadApp()
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal membuat versi baru.'
+  } finally {
+    isCloning.value = false
+  }
+}
+
+onMounted(loadApp)
+</script>
+
+<template>
+  <div class="page pb-12">
+    <!-- Breadcrumb back -->
+    <div class="mb-4 flex items-center justify-between">
+      <NuxtLink
+        :to="app?.project_id ? `/projects/${app.project_id}` : '/projects'"
+        class="inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] hover:underline"
+      >
+        <ChevronLeft class="h-3.5 w-3.5" /> Kembali ke Proyek
+      </NuxtLink>
+
+      <NuxtLink
+        :to="`/mindmap?appId=${appId}`"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 transition"
+      >
+        <GitBranch class="h-3.5 w-3.5" />
+        <span>Buka Mindmap Aplikasi</span>
+      </NuxtLink>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div v-if="isLoadingApp" class="space-y-4">
+      <div class="h-40 animate-pulse rounded-2xl bg-white"></div>
+      <div class="h-96 animate-pulse rounded-2xl bg-white"></div>
+    </div>
+
+    <!-- Error State -->
+    <div v-else-if="errorMessage && !app" class="rounded-2xl border border-red-200 bg-white p-8 text-center text-red-600">
+      <p class="text-sm font-semibold">{{ errorMessage }}</p>
+      <button class="button button-secondary mt-4" @click="loadApp">Muat Ulang</button>
+    </div>
+
+    <template v-else-if="app">
+      <!-- Success/Error Global Banners -->
+      <div
+        v-if="successMessage"
+        class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
+      >
+        <div class="flex items-center gap-2">
+          <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
+          <span>{{ successMessage }}</span>
+        </div>
+        <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
+      </div>
+
+      <div
+        v-if="errorMessage"
+        class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
+      >
+        <div class="flex items-center gap-2">
+          <AlertCircle class="h-4 w-4 shrink-0 text-red-600" />
+          <span>{{ errorMessage }}</span>
+        </div>
+        <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
+      </div>
+
+      <!-- APPLICATION HERO HEADER -->
+      <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-[#eaf1f6] bg-white p-6 shadow-[0_6px_22px_rgba(23,70,111,0.07)] lg:flex-row lg:items-center">
+        <!-- Logo Icon -->
+        <img
+          v-if="app.image_url"
+          :src="assetUrl(app.image_url)!"
+          :alt="app.application_name"
+          class="h-16 w-16 shrink-0 rounded-2xl object-cover border border-slate-100"
+        />
+        <div v-else class="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-blue-50 text-lg font-black text-[#0066b3]">
+          {{ initials(app.application_name) }}
+        </div>
+
+        <!-- Info Main -->
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="kicker mb-0">{{ app.division || 'IT Digital' }}</span>
+            <span class="text-slate-300">•</span>
+            <span class="text-xs font-semibold text-slate-500">{{ app.project_name }}</span>
+            <span class="text-slate-300">•</span>
+            <StatusBadge :status="app.development_status" />
+          </div>
+
+          <div class="flex items-center gap-3">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-800">{{ app.application_name }}</h1>
+            <!-- Edit & Delete App Actions -->
+            <div class="flex items-center gap-1.5">
+              <button
+                v-if="canEditApp"
+                @click="openEditAppModal"
+                class="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-[#0066b3] hover:bg-slate-50 transition"
+                title="Edit Metadata Aplikasi"
+              >
+                <Pencil class="w-3.5 h-3.5" />
+              </button>
+              <button
+                v-if="canDeleteApp"
+                @click="isDeleteAppModalOpen = true"
+                class="p-1.5 rounded-lg border border-red-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                title="Hapus Aplikasi"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <p class="mt-1 text-xs text-slate-500 leading-relaxed">{{ app.description || 'Belum ada deskripsi aplikasi.' }}</p>
+
+          <div class="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-500">
+            <span><strong>PIC:</strong> {{ app.pic?.name || 'Belum ditentukan' }}</span>
+            <span><strong>Target Tier:</strong> {{ APPROVAL_TIER_LABELS[app.approval_tier_target] || app.approval_tier_target }}</span>
+            <span><strong>Tipe:</strong> {{ APPLICATION_TYPE_LABELS[app.application_type] || app.application_type }}</span>
+          </div>
+        </div>
+
+        <!-- Version Controller Box -->
+        <div class="flex flex-col gap-2 rounded-2xl border border-blue-100 bg-blue-50/40 p-4 shrink-0 sm:min-w-[260px]">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pilih Versi</span>
+            <StatusBadge v-if="currentVersion" :status="currentVersion.status" />
+          </div>
+
+          <select
+            v-model="selectedVersionId"
+            class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-semibold text-slate-800 shadow-xs outline-none focus:border-[#0066b3]"
+          >
+            <option
+              v-for="v in app.all_versions"
+              :key="v.id"
+              :value="v.id"
+            >
+              v{{ v.version_number }} ({{ v.status }}){{ v.is_active ? ' • [Aktif]' : '' }}
+            </option>
+          </select>
+
+          <!-- Submit Review Button -->
+          <button
+            v-if="canSubmit"
+            :disabled="isSubmitting"
+            @click="isSubmitModalOpen = true"
+            class="button button-primary w-full text-xs shadow-sm cursor-pointer"
+          >
+            <Send class="h-3.5 w-3.5" :class="{ 'animate-pulse': isSubmitting }" />
+            <span>{{ isSubmitting ? 'Mengajukan...' : 'Submit for Review' }}</span>
+          </button>
+
+          <!-- Add New Version (Deep Clone) Button -->
+          <button
+            v-if="canCreateNewVersion"
+            @click="showCloneModal = true"
+            class="button button-secondary w-full text-xs"
+          >
+            <PlusCircle class="h-3.5 w-3.5 text-[#0066b3]" />
+            <span>Add New Version</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- VERSION STATUS NOTICE -->
+      <div
+        v-if="currentVersion"
+        class="mb-6 flex items-center justify-between rounded-xl p-4 border text-xs"
+        :class="{
+          'bg-slate-50 border-slate-200 text-slate-700': currentVersion.status === 'DRAFT',
+          'bg-amber-50 border-amber-200 text-amber-800': currentVersion.status === 'IN_REVIEW',
+          'bg-emerald-50 border-emerald-200 text-emerald-800': currentVersion.status === 'PUBLISHED',
+          'bg-red-50 border-red-200 text-red-800': currentVersion.status === 'REJECTED',
+        }"
+      >
+        <div class="flex items-center gap-3">
+          <div class="p-2 rounded-xl bg-white shadow-xs border border-slate-200/60 shrink-0">
+            <ShieldCheck v-if="currentVersion.status === 'PUBLISHED'" class="h-4 w-4 text-emerald-600" />
+            <Clock v-else-if="currentVersion.status === 'IN_REVIEW'" class="h-4 w-4 text-amber-600" />
+            <AlertCircle v-else-if="currentVersion.status === 'REJECTED'" class="h-4 w-4 text-red-600" />
+            <FileEdit v-else class="h-4 w-4 text-[#0066b3]" />
+          </div>
+          <div>
+            <p class="font-bold">
+              Versi {{ currentVersion.version_number }} — {{ currentVersion.status }}
+            </p>
+            <p class="mt-0.5 opacity-90 text-[11px]">
+              <template v-if="currentVersion.status === 'PUBLISHED'">
+                Versi resmi aktif terpublikasi dan berstatus permanen (Immutable).
+              </template>
+              <template v-else-if="currentVersion.status === 'IN_REVIEW'">
+                Sedang dalam proses review persetujuan bertingkat. Seluruh konten terkunci dalam mode baca.
+              </template>
+              <template v-else-if="currentVersion.status === 'REJECTED'">
+                Pengajuan ditolak. Silakan periksa catatan revisi dan lakukan submit ulang setelah disunting.
+              </template>
+              <template v-else>
+                Tahap penyusunan draf. Konten dapat diedit oleh PIC dan pengembang sebelum diajukan.
+              </template>
+            </p>
+          </div>
+        </div>
+
+        <span class="font-mono text-[11px] opacity-75">
+          Dibuat {{ formatDate(currentVersion.created_at) }}
+        </span>
+      </div>
+
+      <!-- REJECTION FEEDBACK ALERT BANNER (If rejected, show reason and reviewer) -->
+      <div
+        v-if="currentVersion.status === 'REJECTED'"
+        class="mb-6 rounded-2xl border border-red-200 bg-red-50/80 p-5 shadow-xs animate-in fade-in"
+      >
+        <div class="flex items-start gap-3">
+          <XCircle class="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-xs font-bold text-red-800">
+                Pengajuan Versi v{{ currentVersion.version_number }} Ditolak pada Tahap {{ APPROVAL_TIER_LABELS[latestRejectionLog?.tier_level] || latestRejectionLog?.tier_level || 'Review' }}
+              </h3>
+              <span v-if="latestRejectionLog?.action_at" class="text-[10px] text-red-500 font-mono">
+                {{ formatDate(latestRejectionLog.action_at, true) }}
+              </span>
+            </div>
+
+            <div class="mt-2 p-3 rounded-xl bg-white/90 border border-red-100 text-xs text-red-950 font-medium">
+              <span class="block text-[10px] text-red-500 uppercase font-bold tracking-wider mb-0.5">Catatan Revisi dari Peninjau:</span>
+              <p class="leading-relaxed whitespace-pre-line">{{ latestRejectionLog?.comments || 'Catatan revisi tidak disertakan.' }}</p>
+            </div>
+
+            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span v-if="latestRejectionLog?.approver">
+                Ditinjau oleh: <strong>{{ latestRejectionLog.approver.name }}</strong> ({{ latestRejectionLog.approver.job_title || 'Reviewer' }})
+              </span>
+              <span class="text-[10px] text-red-600 font-semibold">
+                Silakan sunting seksi dokumentasi di bawah, lalu klik <strong>Submit for Review</strong>.
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTIONABLE IN-PLACE APPROVAL BANNER (For authorized approver on current tier) -->
+      <div
+        v-if="currentVersion.status === 'IN_REVIEW' && pendingApprovalItem"
+        class="mb-6 rounded-2xl border border-blue-200 bg-blue-50/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in"
+      >
+        <div class="flex items-center gap-3.5">
+          <div class="grid h-11 w-11 place-items-center rounded-xl bg-[#0066b3] text-white shrink-0 shadow-sm">
+            <ClipboardCheck class="w-5 h-5" />
+          </div>
+          <div>
+            <div class="flex items-center gap-2 mb-0.5">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-[#0066b3]">
+                Giliran Persetujuan Anda
+              </span>
+              <span class="text-xs font-bold text-slate-800">
+                Tahap: {{ APPROVAL_TIER_LABELS[pendingApprovalItem.approval_progress?.current_pending_tier] }}
+              </span>
+            </div>
+            <p class="text-xs text-slate-600">
+              Anda memiliki wewenang pada tahap ini. Silakan periksa 10 seksi dokumentasi di bawah sebelum mengambil tindakan.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+          <button
+            @click="openApproveAction"
+            class="button button-primary flex-1 sm:flex-none text-xs bg-emerald-600 hover:bg-emerald-700 shadow-emerald-700/20"
+          >
+            <CheckCircle2 class="w-3.5 h-3.5" />
+            <span>Setujui (Approve)</span>
+          </button>
+          <button
+            @click="openRejectAction"
+            class="button button-danger flex-1 sm:flex-none text-xs"
+          >
+            <XCircle class="w-3.5 h-3.5" />
+            <span>Tolak (Reject)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 10 DOCUMENTATION SECTIONS TABS -->
+      <div class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
+        <!-- Horizontal Tabs Nav -->
+        <div class="flex border-b border-[#eaf1f6] bg-slate-50/60 overflow-x-auto scrollbar-none px-2 pt-2">
+          <button
+            v-for="t in tabs"
+            :key="t.id"
+            @click="activeTab = t.id"
+            class="px-4 py-3 text-xs font-semibold whitespace-nowrap transition border-b-2"
+            :class="activeTab === t.id
+              ? 'border-[#0066b3] text-[#0066b3] bg-white rounded-t-xl font-bold shadow-xs'
+              : 'border-transparent text-slate-500 hover:text-slate-800'"
+          >
+            {{ t.label }}
+          </button>
+        </div>
+
+        <!-- Section Action Toolbar (Edit Section Content) -->
+        <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-[#eaf1f6]">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-slate-700">Konten: {{ tabs.find(t => t.id === activeTab)?.label }}</span>
+            <span v-if="isVersionEditable" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Mode Sunting Aktif
+            </span>
+            <span v-else class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500">
+              Terkunci (Read-Only)
+            </span>
+          </div>
+
+          <!-- Section Edit Button -->
+          <button
+            v-if="isVersionEditable && ['about', 'information', 'links', 'tech_stacks', 'architecture'].includes(activeTab)"
+            @click="openSectionEditor"
+            class="button button-primary text-xs py-1.5 px-3 flex items-center gap-1.5"
+          >
+            <Pencil class="w-3.5 h-3.5" />
+            <span>{{ ['links', 'tech_stacks', 'architecture'].includes(activeTab) ? 'Tambah Item Baru' : 'Sunting Konten' }}</span>
+          </button>
+        </div>
+
+        <!-- Section Content Panel -->
+        <div class="min-h-[380px] relative">
+          <!-- Top subtle loading line indicator when reloading sections -->
+          <div v-if="isLoadingSections" class="h-0.5 w-full bg-blue-100 overflow-hidden absolute top-0 left-0 z-10">
+            <div class="h-full bg-[#0066b3] w-1/3 rounded-full animate-pulse"></div>
+          </div>
+
+          <!-- Initial Loading State (only if no data yet) -->
+          <div v-if="isLoadingSections && !sectionsData" class="p-12 text-center text-xs text-slate-400">
+            <RefreshCw class="h-6 w-6 animate-spin text-[#0066b3] mx-auto mb-2" />
+            <p>Memuat seksi dokumentasi versi...</p>
+          </div>
+
+          <!-- Content Panel (Retains existing content smoothly during section refetch) -->
+          <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
+            <AboutSection v-if="activeTab === 'about'" :about="sectionsData.about" />
+            <InformationSection v-if="activeTab === 'information'" :information="sectionsData.information" />
+            <LinksSection v-if="activeTab === 'links'" :links="sectionsData.links || []" />
+            <RolesSection v-if="activeTab === 'roles'" :roles="sectionsData.roles || []" />
+            <FeaturesSection v-if="activeTab === 'features'" :features="sectionsData.features || []" />
+            <ArchitectureSection v-if="activeTab === 'architecture'" :architecture="sectionsData.architecture || []" />
+            <TechStacksSection v-if="activeTab === 'tech_stacks'" :techStacks="sectionsData.tech_stacks || []" />
+            <HistorySection v-if="activeTab === 'history'" :history="sectionsData.history || []" />
+            <TeamSection v-if="activeTab === 'team'" :team="sectionsData.team || []" />
+            <DocumentsSection
+              v-if="activeTab === 'documents'"
+              :appId="appId"
+              :versionId="selectedVersionId"
+              :documents="sectionsData.documents || []"
+            />
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: EDIT METADATA APLIKASI (PUT /applications/:id) -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isEditAppOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isEditAppOpen = false"
+      >
+        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Edit Metadata Aplikasi</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Perbarui nama, PIC, status, dan target persetujuan.</p>
+            </div>
+            <button @click="isEditAppOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div v-if="editAppError" class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+            {{ editAppError }}
+          </div>
+
+          <form @submit.prevent="handleUpdateApp" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Nama Aplikasi <span class="text-red-500">*</span>
+              </label>
+              <input
+                v-model="editAppForm.application_name"
+                type="text"
+                required
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Aplikasi</label>
+                <select
+                  v-model="editAppForm.application_type"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="WEB_APPLICATION">Web Application</option>
+                  <option value="MOBILE_APPLICATION">Mobile Application</option>
+                  <option value="BACKEND_SERVICE">Backend Service / API</option>
+                  <option value="INTEGRATION_SYSTEM">Integration System</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">PIC Utama</label>
+                <select
+                  v-model="editAppForm.pic_id"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="" disabled>Pilih PIC Utama</option>
+                  <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Target Approval Tier</label>
+                <select
+                  v-model="editAppForm.approval_tier_target"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="PIC">PIC</option>
+                  <option value="TEAM_LEADER">Team Leader</option>
+                  <option value="MANAGER">Manager</option>
+                  <option value="VP">Vice President (VP)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Status Pengembangan</label>
+                <select
+                  v-model="editAppForm.development_status"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="DEVELOPMENT">DEVELOPMENT</option>
+                  <option value="PRODUCTION">PRODUCTION</option>
+                  <option value="MAINTENANCE">MAINTENANCE</option>
+                  <option value="DEPRECATED">DEPRECATED</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Singkat</label>
+              <textarea
+                v-model="editAppForm.description"
+                rows="3"
+                class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+              ></textarea>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button type="button" @click="isEditAppOpen = false" class="button button-secondary text-xs">Batal</button>
+              <button type="submit" :disabled="isSubmittingEditApp" class="button button-primary text-xs flex items-center gap-2">
+                <Loader2 v-if="isSubmittingEditApp" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ isSubmittingEditApp ? 'Menyimpan...' : 'Simpan Perubahan' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: SECTION CONTENT EDITOR -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isEditSectionOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isEditSectionOpen = false"
+      >
+        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">
+                Sunting Seksi: {{ tabs.find(t => t.id === activeTab)?.label }}
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Simpan perubahan langsung ke dalam draf versi ini.</p>
+            </div>
+            <button @click="isEditSectionOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div v-if="sectionEditError" class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+            {{ sectionEditError }}
+          </div>
+
+          <form @submit.prevent="handleSaveSection" class="mt-4 space-y-4">
+            <!-- SECTION 1: ABOUT FORM -->
+            <template v-if="activeTab === 'about'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Ringkasan Sistem (Overview) *</label>
+                <textarea
+                  v-model="aboutForm.overview"
+                  required
+                  rows="4"
+                  placeholder="Jelaskan gambaran umum sistem..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tujuan Aplikasi (Objective) *</label>
+                <textarea
+                  v-model="aboutForm.objective"
+                  required
+                  rows="3"
+                  placeholder="Jelaskan tujuan bisnis aplikasi..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Target Pengguna (Target User) *</label>
+                <textarea
+                  v-model="aboutForm.target_user"
+                  required
+                  rows="2"
+                  placeholder="Contoh: Seluruh pekerja divisi IT, Auditor..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+            </template>
+
+            <!-- SECTION 2: INFORMATION FORM -->
+            <template v-else-if="activeTab === 'information'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Status Operasional *</label>
+                <select
+                  v-model="infoForm.status"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                >
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                  <option value="SUNSET">SUNSET</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tahun / Tanggal Awal Pengembangan *</label>
+                <input
+                  v-model="infoForm.first_developed"
+                  type="text"
+                  required
+                  placeholder="Contoh: 2026 atau 2026-01-01"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+                <p class="text-[10px] text-slate-400 mt-1">Dapat diisi tahun saja (misal: 2026) atau tanggal lengkap (YYYY-MM-DD).</p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Estimasi Total Pengguna *</label>
+                <input
+                  v-model="infoForm.total_users"
+                  type="text"
+                  required
+                  placeholder="Contoh: 1,500+ Pekerja"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Pengembang / Vendor Utama *</label>
+                <input
+                  v-model="infoForm.developer"
+                  type="text"
+                  required
+                  placeholder="Contoh: Internal IT Digital Pertamina"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+            </template>
+
+            <!-- SECTION 3: LINKS FORM -->
+            <template v-else-if="activeTab === 'links'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Judul Link *</label>
+                <input
+                  v-model="linkForm.title"
+                  type="text"
+                  required
+                  placeholder="Contoh: Repository GitHub Backend"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">URL Lengkap *</label>
+                <input
+                  v-model="linkForm.url"
+                  type="url"
+                  required
+                  placeholder="https://github.com/..."
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Link *</label>
+                <select
+                  v-model="linkForm.type"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                >
+                  <option value="REPOSITORY">Repository Source Code</option>
+                  <option value="SWAGGER">Dokumentasi API / Swagger</option>
+                  <option value="STAGING">Staging Environment</option>
+                  <option value="PRODUCTION">Production Environment</option>
+                  <option value="FIGMA">Desain UI/UX Figma</option>
+                  <option value="OTHER">Lainnya</option>
+                </select>
+              </div>
+            </template>
+
+            <!-- SECTION 6: ARCHITECTURE FORM -->
+            <template v-else-if="activeTab === 'architecture'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Urutan Layer (Order) *</label>
+                <input
+                  v-model.number="archLayerForm.layer_order"
+                  type="number"
+                  min="1"
+                  required
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Layer Arsitektur *</label>
+                <input
+                  v-model="archLayerForm.layer_name"
+                  type="text"
+                  required
+                  placeholder="Contoh: Presentation Layer / Frontend"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Teknologi Terkait</label>
+                <input
+                  v-model="archLayerForm.technologies"
+                  type="text"
+                  placeholder="Contoh: Nuxt 3, Tailwind CSS, Pinia"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Arsitektur</label>
+                <textarea
+                  v-model="archLayerForm.description"
+                  rows="3"
+                  placeholder="Jelaskan peran layer dalam arsitektur..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+            </template>
+
+            <!-- SECTION 7: TECH STACKS FORM -->
+            <template v-else-if="activeTab === 'tech_stacks'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Stack *</label>
+                <select
+                  v-model="techStackForm.category"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                >
+                  <option value="FRONTEND">Frontend Framework / Library</option>
+                  <option value="BACKEND">Backend / Server Runtime</option>
+                  <option value="DATABASE">Database / Storage</option>
+                  <option value="DEVOPS">DevOps & CI/CD</option>
+                  <option value="INFRASTRUCTURE">Infrastruktur & Cloud</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Teknologi *</label>
+                <input
+                  v-model="techStackForm.stack_name"
+                  type="text"
+                  required
+                  placeholder="Contoh: Vue.js, Node.js, MySQL..."
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Versi Rilis</label>
+                <input
+                  v-model="techStackForm.version"
+                  type="text"
+                  placeholder="Contoh: v3.4.0 atau 8.0"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi / Peruntukan</label>
+                <textarea
+                  v-model="techStackForm.description"
+                  rows="2"
+                  placeholder="Jelaskan tujuan pemakaian teknologi ini..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+            </template>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button type="button" @click="isEditSectionOpen = false" class="button button-secondary text-xs">Batal</button>
+              <button type="submit" :disabled="isSubmittingSection" class="button button-primary text-xs flex items-center gap-2">
+                <Loader2 v-if="isSubmittingSection" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ isSubmittingSection ? 'Menyimpan...' : 'Simpan Konten' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Deep-Clone / Add New Version Modal -->
+    <Teleport to="body">
+      <div
+        v-if="showCloneModal"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="showCloneModal = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <h3 class="text-base font-bold text-slate-800">Buat Versi Baru (Deep-Cloning)</h3>
+          <p class="mt-1 text-xs text-slate-500">
+            Seluruh 10 seksi dokumentasi dan file dari versi aktif saat ini akan di-kloning secara otomatis ke dalam versi draf baru.
+          </p>
+
+          <form @submit.prevent="handleAddVersion" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Versi (SemVer)</label>
+              <input
+                v-model="newVersionNumber"
+                type="text"
+                required
+                placeholder="Contoh: 1.1.0 atau 2.0.0"
+                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono outline-none focus:border-[#0066b3]"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Perubahan (Change Note)</label>
+              <textarea
+                v-model="newChangeNote"
+                rows="3"
+                placeholder="Jelaskan ringkasan perubahan di versi ini..."
+                class="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-[#0066b3]"
+              ></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                class="button button-secondary text-xs"
+                @click="showCloneModal = false"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="isCloning"
+                class="button button-primary text-xs"
+              >
+                {{ isCloning ? 'Menduplikasi...' : 'Kloning & Buat Draf' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+    <!-- ============================================================= -->
+    <!-- MODAL: CONFIRM SUBMIT FOR REVIEW -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isSubmitModalOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isSubmitModalOpen = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <!-- Icon + Header -->
+          <div class="flex items-start gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-blue-50 text-[#0066b3] border border-blue-100 flex items-center justify-center shrink-0">
+              <Send class="w-6 h-6 text-[#0066b3]" />
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Ajukan Peninjauan Persetujuan</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Apakah Anda yakin ingin mengajukan versi draf ini ke tahap peninjauan bertingkat?
+              </p>
+            </div>
+          </div>
+
+          <!-- Metadata Context Card -->
+          <div class="mt-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="text-slate-500 font-medium">Aplikasi:</span>
+              <span class="font-bold text-slate-800">{{ app?.application_name }}</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-slate-500 font-medium">Versi Diajukan:</span>
+              <span class="font-bold text-[#0066b3]">v{{ currentVersion?.version_number }} (DRAFT)</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-slate-500 font-medium">Target Approval:</span>
+              <span class="font-semibold text-slate-700">{{ APPROVAL_TIER_LABELS[app?.approval_tier_target] || app?.approval_tier_target }}</span>
+            </div>
+          </div>
+
+          <!-- Warning Notice -->
+          <div class="mt-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-[#0066b3] leading-relaxed flex items-start gap-2">
+            <ShieldCheck class="w-4 h-4 text-[#0066b3] shrink-0 mt-0.5" />
+            <span>Setelah diajukan, status versi akan beralih ke <strong>IN_REVIEW</strong> dan seluruh seksi dokumentasi akan terkunci otomatis (<em>read-only</em>) hingga disetujui.</span>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="mt-6 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              :disabled="isSubmitting"
+              @click="isSubmitModalOpen = false"
+              class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              :disabled="isSubmitting"
+              @click="handleConfirmSubmitForReview"
+              class="px-4 py-2 rounded-xl bg-[#0066b3] hover:bg-[#005494] text-white text-xs font-bold shadow-md shadow-blue-600/20 transition cursor-pointer flex items-center gap-2 disabled:opacity-60"
+            >
+              <svg v-if="isSubmitting" class="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+              </svg>
+              <span>{{ isSubmitting ? 'Memproses Pengajuan...' : 'Ya, Ajukan Versi' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: CONFIRM DELETE APPLICATION -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isDeleteAppModalOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isDeleteAppModalOpen = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <div class="flex items-start gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-600 border border-red-100 flex items-center justify-center shrink-0">
+              <Trash2 class="w-6 h-6 text-red-600" />
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Hapus Aplikasi</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Apakah Anda yakin ingin menghapus aplikasi <strong class="text-slate-800">"{{ app?.application_name }}"</strong>? Tindakan ini akan menghapus seluruh data draf dan riwayat dokumentasi aplikasi ini.
+              </p>
+            </div>
+          </div>
+
+          <div class="mt-6 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              :disabled="isDeletingApp"
+              @click="isDeleteAppModalOpen = false"
+              class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              :disabled="isDeletingApp"
+              @click="handleConfirmDeleteApp"
+              class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-600/20 transition cursor-pointer flex items-center gap-2 disabled:opacity-60"
+            >
+              <svg v-if="isDeletingApp" class="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+              </svg>
+              <span>{{ isDeletingApp ? 'Menghapus...' : 'Ya, Hapus Aplikasi' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- IN-PLACE APPROVAL CONFIRMATION MODAL -->
+    <Teleport to="body">
+      <div
+        v-if="showAppActionModal"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="showAppActionModal = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <div class="flex items-center gap-3 mb-3">
+            <div
+              class="grid h-10 w-10 place-items-center rounded-xl font-bold"
+              :class="appActionType === 'APPROVED' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'"
+            >
+              <CheckCircle2 v-if="appActionType === 'APPROVED'" class="h-5 w-5" />
+              <XCircle v-else class="h-5 w-5" />
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">
+                {{ appActionType === 'APPROVED' ? 'Konfirmasi Persetujuan Dokumen' : 'Tolak & Kembalikan ke Draf' }}
+              </h3>
+              <p class="text-xs text-slate-500 font-mono">
+                {{ app?.application_name }} v{{ currentVersion?.version_number }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Inline Modal Error Alert -->
+          <div
+            v-if="appActionError"
+            class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2"
+          >
+            <AlertCircle class="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <span>{{ appActionError }}</span>
+          </div>
+
+          <form @submit.prevent="handleProcessAppAction" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Catatan Review {{ appActionType === 'REJECTED' ? '(Wajib Diisi minimal 5 karakter)' : '(Opsional)' }}
+              </label>
+              <textarea
+                v-model="appActionComments"
+                rows="3"
+                :required="appActionType === 'REJECTED'"
+                :placeholder="appActionType === 'APPROVED' ? 'Tambahkan catatan jika diperlukan...' : 'Tuliskan alasan penolakan dan poin revisi (min. 5 karakter)...'"
+                class="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-[#0066b3]"
+              ></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                class="button button-secondary text-xs"
+                @click="showAppActionModal = false"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="isActingAppAction"
+                class="button text-xs font-bold text-white flex items-center gap-1.5"
+                :class="appActionType === 'APPROVED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'"
+              >
+                <CheckCircle2 v-if="appActionType === 'APPROVED'" class="w-3.5 h-3.5" />
+                <XCircle v-else class="w-3.5 h-3.5" />
+                <span>{{ isActingAppAction ? 'Memproses...' : appActionType === 'APPROVED' ? 'Tandatangani & Setujui' : 'Tolak Versi' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>

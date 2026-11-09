@@ -1,0 +1,89 @@
+export interface AuthUser {
+  id: string
+  name: string
+  email: string
+  role: string
+  role_name: string
+  division: string
+  job_title: string
+  status: string
+  is_active: boolean
+}
+
+export function useAuth() {
+  const user = useState<AuthUser | null>('auth_user', () => null)
+  const permissions = useState<string[]>('auth_permissions', () => [])
+  const isChecking = useState<boolean>('auth_checking', () => true)
+
+  const { fetchApi } = useApi()
+
+  const isSuperAdmin = computed(() => {
+    return user.value?.role === 'ROLE_SUPER_ADMIN' || permissions.value.includes('*')
+  })
+
+  const hasPermission = (permissionCode: string) => {
+    if (isSuperAdmin.value) return true
+    return permissions.value.includes(permissionCode)
+  }
+
+  const fetchCurrentUser = async () => {
+    isChecking.value = true
+    try {
+      const res = await fetchApi<{ user: AuthUser; permissions: string[] }>('/auth/me')
+      if (res.success && res.data) {
+        user.value = res.data.user
+        permissions.value = res.data.permissions || []
+      } else {
+        user.value = null
+        permissions.value = []
+      }
+    } catch (err) {
+      user.value = null
+      permissions.value = []
+    } finally {
+      isChecking.value = false
+    }
+  }
+
+  const login = async (email: string, password: string) => {
+    const res = await fetchApi<{ user: AuthUser; permissions: string[] }>('/auth/login', {
+      method: 'POST',
+      body: { email, password },
+    })
+
+    if (res.success && res.data) {
+      user.value = res.data.user
+      permissions.value = res.data.permissions || []
+    }
+    return res
+  }
+
+  const logout = async () => {
+    // Immediately terminate SSE socket connection to release browser TCP slot
+    try {
+      const { resetNotificationsState } = useNotifications()
+      resetNotificationsState()
+    } catch {}
+
+    try {
+      await fetchApi('/auth/logout', { method: 'POST' })
+    } catch (e) {
+      // ignore
+    } finally {
+      user.value = null
+      permissions.value = []
+      navigateTo('/login')
+    }
+  }
+
+  return {
+    user,
+    permissions,
+    isChecking,
+    isSuperAdmin,
+    hasPermission,
+    fetchCurrentUser,
+    login,
+    logout,
+  }
+}

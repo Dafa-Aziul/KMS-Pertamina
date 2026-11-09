@@ -1,0 +1,686 @@
+<script setup lang="ts">
+import {
+  Search,
+  FolderKanban,
+  Layers,
+  Users,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpRight,
+  Plus,
+  Pencil,
+  X,
+  Loader2,
+  CheckCircle2,
+} from 'lucide-vue-next'
+import EmptyState from '~/components/ui/EmptyState.vue'
+
+const { fetchApi } = useApi()
+const { isSuperAdmin, hasPermission } = useAuth()
+
+const projects = ref<any[]>([])
+const functions = ref<any[]>([])
+const userOptions = ref<any[]>([])
+const meta = ref<any>(null)
+const isLoading = ref(true)
+const errorMessage = ref('')
+const formSuccess = ref('')
+
+const search = ref('')
+const functionId = ref('')
+const page = ref(1)
+const LIMIT = 12
+
+// Creation modal state
+const canCreateProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_CREATE'))
+const isCreateOpen = ref(false)
+const isSubmitting = ref(false)
+const formError = ref('')
+
+const canEditProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_UPDATE'))
+const isEditOpen = ref(false)
+const editingProjectId = ref<string>('')
+const isSubmittingEdit = ref(false)
+const editFormError = ref('')
+
+const editProjectForm = reactive({
+  project_name: '',
+  function_id: '',
+  description: '',
+  team_leader_id: '',
+  manager_id: '',
+  vp_id: '',
+})
+
+const projectForm = reactive({
+  project_name: '',
+  function_id: '',
+  description: '',
+  team_leader_id: '',
+  manager_id: '',
+  vp_id: '',
+})
+
+// GET /functions needs FUNCTION_VIEW, which PIC / Team Leader don't have by default.
+const canFilterByFunction = computed(() => isSuperAdmin.value || hasPermission('FUNCTION_VIEW'))
+
+const loadProjects = async () => {
+  isLoading.value = true
+  errorMessage.value = ''
+  try {
+    const res = await fetchApi<any[]>('/projects', {
+      query: {
+        page: page.value,
+        limit: LIMIT,
+        search: search.value.trim() || undefined,
+        function_id: functionId.value || undefined,
+      },
+    })
+    projects.value = res.data || []
+    meta.value = res.meta || null
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal memuat daftar proyek.'
+    projects.value = []
+  } finally {
+    isLoading.value = false
+  }
+}
+
+const loadFunctions = async () => {
+  try {
+    const res = await fetchApi<any[]>('/functions', { query: { limit: 100 } })
+    functions.value = res.data || []
+  } catch {
+    functions.value = []
+  }
+}
+
+const loadUserOptions = async () => {
+  try {
+    const res = await fetchApi<any>('/users/options')
+    userOptions.value = res.data || []
+  } catch {
+    userOptions.value = []
+  }
+}
+
+const resetForm = () => {
+  projectForm.project_name = ''
+  projectForm.function_id = functions.value[0]?.id || ''
+  projectForm.description = ''
+  projectForm.team_leader_id = ''
+  projectForm.manager_id = ''
+  projectForm.vp_id = ''
+  formError.value = ''
+}
+
+const openCreateModal = async () => {
+  if (!functions.value.length) {
+    await loadFunctions()
+  }
+  if (!userOptions.value.length) {
+    await loadUserOptions()
+  }
+  resetForm()
+  isCreateOpen.value = true
+}
+
+const handleCreateProject = async () => {
+  formError.value = ''
+  if (!projectForm.project_name.trim()) {
+    formError.value = 'Nama proyek wajib diisi.'
+    return
+  }
+  if (!projectForm.function_id) {
+    formError.value = 'Divisi (Fungsi) wajib dipilih.'
+    return
+  }
+
+  isSubmitting.value = true
+  try {
+    const payload: any = {
+      project_name: projectForm.project_name.trim(),
+      function_id: projectForm.function_id,
+      description: projectForm.description.trim() || undefined,
+    }
+    if (projectForm.team_leader_id) payload.team_leader_id = projectForm.team_leader_id
+    if (projectForm.manager_id) payload.manager_id = projectForm.manager_id
+    if (projectForm.vp_id) payload.vp_id = projectForm.vp_id
+
+    await fetchApi<any>('/projects', {
+      method: 'POST',
+      body: payload,
+    })
+
+    formSuccess.value = 'Proyek baru berhasil ditambahkan.'
+    isCreateOpen.value = false
+    await loadProjects()
+  } catch (err: any) {
+    formError.value = err.message || 'Gagal menambahkan proyek.'
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+const openEditModal = async (project: any) => {
+  if (!functions.value.length) {
+    await loadFunctions()
+  }
+  if (!userOptions.value.length) {
+    await loadUserOptions()
+  }
+
+  editingProjectId.value = project.id
+  editProjectForm.project_name = project.project_name || ''
+  editProjectForm.function_id = project.function_id || project.function?.id || ''
+  editProjectForm.description = project.description || ''
+  editProjectForm.team_leader_id = project.team_leader?.id || project.team_leader_id || ''
+  editProjectForm.manager_id = project.manager?.id || project.manager_id || ''
+  editProjectForm.vp_id = project.vp?.id || project.vp_id || ''
+  editFormError.value = ''
+  isEditOpen.value = true
+}
+
+const handleUpdateProject = async () => {
+  editFormError.value = ''
+  if (!editProjectForm.project_name.trim()) {
+    editFormError.value = 'Nama proyek wajib diisi.'
+    return
+  }
+
+  isSubmittingEdit.value = true
+  try {
+    const payload: any = {
+      project_name: editProjectForm.project_name.trim(),
+      description: editProjectForm.description.trim() || undefined,
+      team_leader_id: editProjectForm.team_leader_id || null,
+      manager_id: editProjectForm.manager_id || null,
+      vp_id: editProjectForm.vp_id || null,
+    }
+    if (editProjectForm.function_id) {
+      payload.function_id = editProjectForm.function_id
+    }
+
+    await fetchApi<any>(`/projects/${editingProjectId.value}`, {
+      method: 'PUT',
+      body: payload,
+    })
+
+    formSuccess.value = 'Data proyek berhasil diperbarui.'
+    isEditOpen.value = false
+    await loadProjects()
+  } catch (err: any) {
+    editFormError.value = err.message || 'Gagal memperbarui proyek.'
+  } finally {
+    isSubmittingEdit.value = false
+  }
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadProjects()
+  }, 300)
+})
+
+watch(functionId, () => {
+  page.value = 1
+  loadProjects()
+})
+
+const goToPage = (target: number) => {
+  page.value = target
+  loadProjects()
+}
+
+const ACCENTS = ['bg-blue-50 text-[#0066b3]', 'bg-emerald-50 text-emerald-700', 'bg-violet-50 text-violet-700', 'bg-amber-50 text-amber-700']
+const accentFor = (index: number) => ACCENTS[index % ACCENTS.length]
+
+onMounted(() => {
+  loadProjects()
+  loadFunctions()
+})
+</script>
+
+<template>
+  <div class="page pb-12">
+    <div class="page-heading flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+      <div>
+        <span class="kicker">DIREKTORI</span>
+        <h1 class="page-title">Projects & Applications</h1>
+        <p>Proyek yang masuk dalam cakupan akses Anda, beserta aplikasi di dalamnya.</p>
+      </div>
+
+      <button
+        v-if="canCreateProject"
+        @click="openCreateModal"
+        class="button button-primary shrink-0 flex items-center gap-2"
+      >
+        <Plus class="h-4 w-4" />
+        <span>Tambah Proyek Baru</span>
+      </button>
+    </div>
+
+    <!-- Success Feedback Banner -->
+    <div
+      v-if="formSuccess"
+      class="mb-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
+    >
+      <div class="flex items-center gap-2">
+        <CheckCircle2 class="h-4 w-4 text-emerald-600" />
+        <span>{{ formSuccess }}</span>
+      </div>
+      <button class="font-bold text-slate-400 hover:text-slate-600" @click="formSuccess = ''">✕</button>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="mb-5 flex flex-col gap-3 sm:flex-row">
+      <label class="flex h-11 flex-1 items-center gap-3 rounded-xl border border-[#eaf1f6] bg-white px-4 shadow-[0_6px_22px_rgba(23,70,111,0.07)] focus-within:border-[#8bbbe8] focus-within:ring-4 focus-within:ring-blue-500/10">
+        <Search class="h-4 w-4 shrink-0 text-[#0066b3]" />
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Cari nama atau deskripsi proyek"
+          class="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+        />
+      </label>
+
+      <select
+        v-if="canFilterByFunction"
+        v-model="functionId"
+        class="h-11 rounded-xl border border-[#eaf1f6] bg-white px-3 text-sm text-slate-700 shadow-[0_6px_22px_rgba(23,70,111,0.07)] outline-none focus:border-[#8bbbe8] sm:w-64"
+      >
+        <option value="">Semua divisi</option>
+        <option v-for="fn in functions" :key="fn.id" :value="fn.id">{{ fn.name }}</option>
+      </select>
+    </div>
+
+    <!-- Error -->
+    <div v-if="errorMessage" class="mb-5 flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      <span>{{ errorMessage }}</span>
+      <button class="font-semibold underline" @click="loadProjects">Coba lagi</button>
+    </div>
+
+    <!-- Loading skeleton -->
+    <div v-if="isLoading" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div v-for="i in 6" :key="i" class="h-52 animate-pulse rounded-2xl border border-[#eaf1f6] bg-white p-5">
+        <div class="flex gap-3">
+          <div class="h-10 w-10 rounded-xl bg-slate-100"></div>
+          <div class="flex-1 space-y-2">
+            <div class="h-3 w-2/3 rounded bg-slate-100"></div>
+            <div class="h-3 w-1/3 rounded bg-slate-100"></div>
+          </div>
+        </div>
+        <div class="mt-5 space-y-2">
+          <div class="h-3 rounded bg-slate-100"></div>
+          <div class="h-3 w-4/5 rounded bg-slate-100"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty -->
+    <div v-else-if="!projects.length && !errorMessage" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
+      <EmptyState
+        :icon="FolderKanban"
+        :title="search || functionId ? 'Tidak ada proyek yang cocok' : 'Belum ada proyek'"
+        :description="search || functionId
+          ? 'Coba ubah kata kunci atau filter divisi.'
+          : 'Proyek yang Anda kelola atau ditugaskan kepada Anda akan muncul di sini.'"
+      />
+    </div>
+
+    <!-- Project grid -->
+    <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <NuxtLink
+        v-for="(project, index) in projects"
+        :key="project.id"
+        :to="`/projects/${project.id}`"
+        class="group flex flex-col rounded-2xl border border-[#eaf1f6] bg-white p-5 shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition hover:-translate-y-0.5 hover:border-[#b7d5ed] hover:shadow-[0_12px_28px_rgba(23,70,111,0.13)]"
+      >
+        <div class="flex items-start gap-3">
+          <img
+            v-if="project.image_url"
+            :src="assetUrl(project.image_url)!"
+            :alt="project.project_name"
+            class="h-10 w-10 shrink-0 rounded-xl object-cover"
+          />
+          <div v-else class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-xs font-bold" :class="accentFor(index)">
+            {{ initials(project.project_name) }}
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-bold text-slate-800">{{ project.project_name }}</p>
+            <p class="truncate text-xs text-slate-500">{{ project.division || '-' }}</p>
+          </div>
+          <ArrowUpRight class="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-[#0066b3]" />
+        </div>
+
+        <p class="mt-4 line-clamp-2 min-h-[40px] text-xs leading-relaxed text-slate-500">
+          {{ project.description || 'Belum ada deskripsi proyek.' }}
+        </p>
+
+        <div class="mt-4 flex items-center gap-4 border-t border-[#eaf1f6] pt-3 text-xs text-slate-500">
+          <span class="flex items-center gap-1.5">
+            <Layers class="h-3.5 w-3.5 text-[#0066b3]" />
+            {{ project.applications_count ?? 0 }} aplikasi
+          </span>
+          <span class="flex items-center gap-1.5">
+            <Users class="h-3.5 w-3.5 text-[#0066b3]" />
+            {{ project.members_count ?? 0 }} anggota
+          </span>
+          <span v-if="project.team_leader" class="ml-auto truncate" :title="`Team Leader: ${project.team_leader.name}`">
+            TL: {{ project.team_leader.name }}
+          </span>
+          <button
+            v-if="canEditProject"
+            @click.prevent="openEditModal(project)"
+            class="p-1 rounded-md text-slate-400 hover:text-[#0066b3] hover:bg-slate-100 transition shrink-0 ml-1 cursor-pointer"
+            title="Ubah Penugasan & Data Proyek"
+          >
+            <Pencil class="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </NuxtLink>
+    </div>
+
+    <!-- Pagination -->
+    <div
+      v-if="meta && meta.total_pages > 1 && !isLoading"
+      class="mt-6 flex items-center justify-between text-xs text-slate-500"
+    >
+      <span>Halaman {{ meta.page }} dari {{ meta.total_pages }} · {{ meta.total_items }} proyek</span>
+      <div class="flex gap-2">
+        <button
+          :disabled="!meta.has_prev"
+          class="button button-secondary"
+          @click="goToPage(page - 1)"
+        >
+          <ChevronLeft class="h-3.5 w-3.5" /> Sebelumnya
+        </button>
+        <button
+          :disabled="!meta.has_next"
+          class="button button-secondary"
+          @click="goToPage(page + 1)"
+        >
+          Berikutnya <ChevronRight class="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Tambah Proyek Baru -->
+    <Teleport to="body">
+      <div
+        v-if="isCreateOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isCreateOpen = false"
+      >
+        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Tambah Proyek Baru</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Daftarkan inisiatif atau repositori proyek ke direktori KMS.</p>
+            </div>
+            <button
+              @click="isCreateOpen = false"
+              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div
+            v-if="formError"
+            class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
+          >
+            {{ formError }}
+          </div>
+
+          <form @submit.prevent="handleCreateProject" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Nama Proyek <span class="text-red-500">*</span>
+              </label>
+              <input
+                v-model="projectForm.project_name"
+                type="text"
+                required
+                placeholder="Contoh: Digital Refinery Dashboard"
+                class="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Divisi / Fungsi <span class="text-red-500">*</span>
+              </label>
+              <select
+                v-model="projectForm.function_id"
+                required
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10 bg-white"
+              >
+                <option value="" disabled>Pilih divisi pengampu</option>
+                <option v-for="fn in functions" :key="fn.id" :value="fn.id">
+                  {{ fn.name }}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Deskripsi Singkat
+              </label>
+              <textarea
+                v-model="projectForm.description"
+                rows="3"
+                placeholder="Jelaskan tujuan dan ruang lingkup proyek..."
+                class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10"
+              ></textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Team Leader
+                </label>
+                <select
+                  v-model="projectForm.team_leader_id"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="">Pilih Team Leader (Opsional)</option>
+                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                    {{ u.name }} ({{ u.role_name || u.role_code }})
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Manager
+                </label>
+                <select
+                  v-model="projectForm.manager_id"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="">Pilih Manager (Opsional)</option>
+                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                    {{ u.name }} ({{ u.role_name || u.role_code }})
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Vice President (VP)
+              </label>
+              <select
+                v-model="projectForm.vp_id"
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+              >
+                <option value="">Pilih VP (Opsional)</option>
+                <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                  {{ u.name }} ({{ u.role_name || u.role_code }})
+                </option>
+              </select>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                @click="isCreateOpen = false"
+                class="button button-secondary text-xs"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="isSubmitting"
+                class="button button-primary text-xs flex items-center gap-2"
+              >
+                <Loader2 v-if="isSubmitting" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Proyek' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Modal Edit Proyek & Penugasan -->
+    <Teleport to="body">
+      <div
+        v-if="isEditOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isEditOpen = false"
+      >
+        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Ubah Proyek & Penugasan</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Perbarui informasi dan pejabat berwenang (Team Leader, Manager, VP).</p>
+            </div>
+            <button
+              @click="isEditOpen = false"
+              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+            >
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div
+            v-if="editFormError"
+            class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
+          >
+            {{ editFormError }}
+          </div>
+
+          <form @submit.prevent="handleUpdateProject" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Nama Proyek *
+              </label>
+              <input
+                v-model="editProjectForm.project_name"
+                type="text"
+                required
+                class="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Divisi / Fungsi
+              </label>
+              <select
+                v-model="editProjectForm.function_id"
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+              >
+                <option v-for="f in functions" :key="f.id" :value="f.id">
+                  {{ f.name }}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Deskripsi Singkat
+              </label>
+              <textarea
+                v-model="editProjectForm.description"
+                rows="3"
+                class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+              ></textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Team Leader (Tier 2 Approval)
+                </label>
+                <select
+                  v-model="editProjectForm.team_leader_id"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="">Tidak Ditugaskan</option>
+                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                    {{ u.name }} ({{ u.role_name || u.role_code }})
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Manager (Tier 3 Approval)
+                </label>
+                <select
+                  v-model="editProjectForm.manager_id"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                >
+                  <option value="">Tidak Ditugaskan</option>
+                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                    {{ u.name }} ({{ u.role_name || u.role_code }})
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Vice President (Tier 4 Approval)
+              </label>
+              <select
+                v-model="editProjectForm.vp_id"
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+              >
+                <option value="">Tidak Ditugaskan</option>
+                <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                  {{ u.name }} ({{ u.role_name || u.role_code }})
+                </option>
+              </select>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                @click="isEditOpen = false"
+                class="button button-secondary text-xs"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="isSubmittingEdit"
+                class="button button-primary text-xs flex items-center gap-2"
+              >
+                <Loader2 v-if="isSubmittingEdit" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ isSubmittingEdit ? 'Menyimpan...' : 'Perbarui Proyek' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>
+

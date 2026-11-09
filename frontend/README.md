@@ -1,68 +1,75 @@
-# 🎨 KMS Frontend Workspace
+# Nuxt Minimal Starter
 
-Selamat datang di ruang kerja pengembangan antarmuka (**Frontend**) untuk **Knowledge Management System (KMS) — Enterprise Digital Platform Pertamina**.
+Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
 
-Ruang kerja ini disediakan sebagai *workspace* mandiri bagi pengembang frontend. Anda memiliki kebebasan penuh dalam menentukan arsitektur UI, library, CSS framework, maupun framework utama (misalnya Next.js, Vite/React, Vue/Nuxt, Svelte, Angular, dsb.).
+## Setup
 
----
-
-## 🚀 Memulai
-
-Silakan inisialisasi atau tempatkan proyek frontend Anda langsung di dalam direktori ini:
+Make sure to install dependencies:
 
 ```bash
-cd frontend
-# Jalankan scaffolding tool atau pasang framework pilihan Anda di folder ini
+# npm
+npm install
+
+# pnpm
+pnpm install
+
+# yarn
+yarn install
+
+# bun
+bun install
 ```
 
----
+## Development Server
 
-## 🔌 Spesifikasi Koneksi Backend API
+Start the development server on `http://localhost:3000`:
 
-Backend API KMS berjalan di port `5000` dengan spesifikasi sebagai berikut:
+```bash
+# npm
+npm run dev
 
-| Parameter | Nilai Konfigurasi | Keterangan |
-|:---|:---|:---|
-| **API Base URL** | `http://localhost:5000/api/v1` | Prefix seluruh REST endpoint |
-| **Interactive Swagger UI** | `http://localhost:5000/api-docs` | Dokumentasi & pengujian API interaktif |
-| **Real-Time Notification (SSE)** | `GET http://localhost:5000/api/v1/notifications/stream` | Stream notifikasi Server-Sent Events |
-| **Penyimpanan Upload Publik** | `http://localhost:5000/storage/public/{subfolder}/{file}` | Aset publik (logo aplikasi, dsb.) |
+# pnpm
+pnpm dev
 
----
+# yarn
+yarn dev
 
-## ⚠️ Aturan Kritis Integrasi Backend
+# bun
+bun run dev
+```
 
-### 1. Autentikasi Berbasis HttpOnly Cookie
-Backend KMS mengamankan sesi pengguna menggunakan **HttpOnly Cookie** (`access_token`). 
-- **Tidak perlu** menyimpan token secara manual di `localStorage` atau menyisipkan header `Authorization: Bearer <token>`.
-- **Wajib**: Setiap HTTP request dari frontend harus mengaktifkan pengiriman cookie kredensial:
-  - **Axios**: `withCredentials: true`
-  - **Fetch API**: `credentials: 'include'`
+## Production
 
-### 2. Notifikasi Real-Time (Server-Sent Events)
-Untuk menerima notifikasi instan (approval, reject, publish, delegasi peran, dll):
-- Hubungkan client ke `GET /api/v1/notifications/stream` menggunakan `EventSource` dengan opsi kredensial cookie diaktifkan (`withCredentials: true`).
+Build the application for production:
 
-### 3. Mutasi Peran Terpadu (*Unified All-in-One*)
-Pada pengelolaan Role & Permission:
-- Pembaruan role (`PUT /roles/:roleId`) dan pembuatan role baru (`POST /roles`) mendukung pembaruan nama role, deskripsi, dan daftar izin (`permission_codes`) sekaligus dalam satu request payload.
+```bash
+# npm
+npm run build
 
-### 4. Batasan Ukuran Upload File
-- **Dokumen Teknis**: Maksimal **25 MB** (Format: PDF, DOCX, XLSX, ZIP).
-- **Gambar / Logo**: Maksimal **10 MB** (Format: JPG, PNG, WEBP).
+# pnpm
+pnpm build
 
----
+# yarn
+yarn build
 
-## 📚 Pusat Dokumentasi & Spesifikasi Lengkap
+# bun
+bun run build
+```
 
-Seluruh dokumentasi rinci terkait endpoint, alur antarmuka pengguna, format payload DTO, dan matriks hak akses telah tersedia di direktori **[`docs/frontend/`](../docs/frontend/README.md)**:
+Locally preview production build:
 
-1. **[`00-api-client-setup.md`](../docs/frontend/00-api-client-setup.md)** — Panduan konfigurasi HTTP client, penanganan sesi, dan interceptor.
-2. **[`01-conventions.md`](../docs/frontend/01-conventions.md)** — Konvensi format respons API (`success`, `data`, `message`, pagination).
-3. **[`permissions-matrix.md`](../docs/frontend/permissions-matrix.md)** — Matriks 44 izin (*granular permissions*) untuk logika *conditional rendering* elemen UI.
-4. **[`endpoints/`](../docs/frontend/endpoints/)** — Spesifikasi 14 controller REST API KMS.
-5. **[`flows/`](../docs/frontend/flows/)** — 11 alur sequence integrasi UI (Login, PBAC, Approval bertingkat, Dokumen, SSE, Mindmap, dll.).
-6. **[`KNOWN-ISSUES.md`](../docs/frontend/KNOWN-ISSUES.md)** — Catatan resolusi issue dan perubahan terbaru pada backend.
+```bash
+# npm
+npm run preview
 
----
-*Dokumentasi interaktif dapat diuji coba langsung melalui Swagger UI di `http://localhost:5000/api-docs` saat backend dijalankan.*
+# pnpm
+pnpm preview
+
+# yarn
+yarn preview
+
+# bun
+bun run preview
+```
+
+Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
