@@ -268,12 +268,14 @@ export const swaggerSpec = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           user_id: { type: 'string', format: 'uuid' },
-          type: { type: 'string', example: 'VERSION_SUBMITTED' },
-          title: { type: 'string', example: 'Pengajuan Review Versi Baru' },
-          message: { type: 'string', example: 'Versi 1.0.0 menunggu persetujuan Anda.' },
-          reference_type: { type: 'string', nullable: true, example: 'APPLICATION_VERSION' },
+          type: { type: 'string', example: 'APPROVAL_REQUIRED' },
+          title: { type: 'string', example: 'Menunggu Persetujuan Tier TEAM_LEADER: KMS Core API v1.0.0' },
+          message: { type: 'string', example: 'PIC mengajukan Versi 1.0.0 aplikasi KMS Core API ke tahap peninjauan.' },
+          reference_type: { type: 'string', enum: ['PROJECT', 'APPLICATION', 'VERSION'], nullable: true, example: 'VERSION' },
           reference_id: { type: 'string', format: 'uuid', nullable: true },
-          reference_url: { type: 'string', nullable: true, example: '/applications/uuid/versions/uuid' },
+          project_id: { type: 'string', format: 'uuid', nullable: true, description: 'Parent project UUID for Frontend routing' },
+          application_id: { type: 'string', format: 'uuid', nullable: true, description: 'Parent application UUID for Frontend routing' },
+          version_id: { type: 'string', format: 'uuid', nullable: true, description: 'Target version UUID for Frontend routing' },
           is_read: { type: 'boolean', example: false },
           read_at: { type: 'string', format: 'date-time', nullable: true },
           actor: {
@@ -350,7 +352,8 @@ export const swaggerSpec = {
           team_leader_id: { type: 'string', format: 'uuid', nullable: true },
           manager_id: { type: 'string', format: 'uuid', nullable: true },
           vp_id: { type: 'string', format: 'uuid', nullable: true },
-          description: { type: 'string', nullable: true, example: 'Proyek modernisasi sistem ERP terpadu' }
+          description: { type: 'string', nullable: true, example: 'Proyek modernisasi sistem ERP terpadu' },
+          image: { type: 'string', format: 'binary', description: 'Opsional: File gambar sampul proyek langsung saat create (JPEG, PNG, WEBP, SVG maks 10MB)' }
         }
       },
       UpdateProjectRequest: {
@@ -361,7 +364,8 @@ export const swaggerSpec = {
           team_leader_id: { type: 'string', format: 'uuid', nullable: true },
           manager_id: { type: 'string', format: 'uuid', nullable: true },
           vp_id: { type: 'string', format: 'uuid', nullable: true },
-          description: { type: 'string', nullable: true }
+          description: { type: 'string', nullable: true },
+          image: { type: 'string', format: 'binary', description: 'Opsional: File gambar sampul proyek baru saat edit (JPEG, PNG, WEBP, SVG maks 10MB)' }
         }
       },
       AssignUsersRequest: {
@@ -373,13 +377,6 @@ export const swaggerSpec = {
             minItems: 1,
             items: { type: 'string', format: 'uuid' }
           }
-        }
-      },
-      UploadProjectImageRequest: {
-        type: 'object',
-        required: ['image'],
-        properties: {
-          image: { type: 'string', format: 'binary', description: 'File gambar sampul proyek (JPEG, PNG, WEBP, SVG maks 10MB)' }
         }
       },
       UserSummaryDto: {
@@ -485,14 +482,8 @@ export const swaggerSpec = {
           pic_id: { type: 'string', format: 'uuid' },
           approval_tier_target: { type: 'string', enum: ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP'] },
           development_status: { type: 'string', enum: ['DEVELOPMENT', 'PRODUCTION', 'MAINTENANCE', 'DEPRECATED'] },
-          description: { type: 'string', nullable: true }
-        }
-      },
-      UploadApplicationIconRequest: {
-        type: 'object',
-        required: ['icon'],
-        properties: {
-          icon: { type: 'string', format: 'binary', description: 'File ikon aplikasi (JPEG, PNG, WEBP, SVG maks 10MB)' }
+          description: { type: 'string', nullable: true },
+          icon: { type: 'string', format: 'binary', description: 'Opsional: File ikon/logo aplikasi baru saat edit (JPEG, PNG, WEBP, SVG maks 10MB)' }
         }
       },
       ApplicationItemDto: {
@@ -1337,7 +1328,17 @@ export const swaggerSpec = {
     '/notifications': {
       get: {
         tags: ['2. Dashboard & Search'],
-        summary: '[Auth Guard] Daftar Riwayat Notifikasi pengguna beserta unread_count',
+        summary: '[Auth Guard] Daftar Riwayat Notifikasi pengguna beserta unread_count & Reference UUIDs untuk navigasi Frontend',
+        description:
+          'Setiap item notifikasi menyediakan `reference_type` (`PROJECT` | `APPLICATION` | `VERSION`), `reference_id`, `project_id`, `application_id`, dan `version_id` tanpa URL hardcode agar Frontend memiliki kendali penuh atas routing:\n' +
+          '- `PROJECT_ASSIGNED` -> `/projects/{project_id}`\n' +
+          '- `APPLICATION_ASSIGNED` / `APPLICATION_STATUS_CHANGED` -> `/projects/{project_id}/applications/{application_id}`\n' +
+          '- `RESOURCE_UNASSIGNED` -> Tandai dibaca / arahkan ke katalog `/projects` atau `/applications` (jangan ke detail resource karena akses sudah dicabut)\n' +
+          '- `DOCUMENT_UPLOADED_BY_MEMBER` -> `/projects/{project_id}/applications/{application_id}/versions/{version_id}?tab=documents`\n' +
+          '- `APPROVAL_REQUIRED` / `VERSION_RESUBMITTED` / `VERSION_APPROVED` / `VERSION_REJECTED` -> `/projects/{project_id}/applications/{application_id}/versions/{version_id}?tab=approval`\n' +
+          '- `SECURITY_TAMPER_ALERT` -> `/projects/{project_id}/applications/{application_id}/versions/{version_id}?tab=verify`\n' +
+          '- `VERSION_DRAFT_CREATED` -> `/projects/{project_id}/applications/{application_id}/versions/{version_id}?tab=about`\n' +
+          '- `VERSION_PUBLISHED` -> `/projects/{project_id}/applications/{application_id}/versions/{version_id}`',
         parameters: [
           { name: 'unread_only', in: 'query', schema: { type: 'boolean', default: false } },
           { name: 'type', in: 'query', schema: { type: 'string' } },
@@ -1495,10 +1496,13 @@ export const swaggerSpec = {
       },
       post: {
         tags: ['4. Projects'],
-        summary: '[Izin: PROJECT_CREATE] Buat Proyek baru (JSON murni; Banner diunggah terpisah via /upload-image)',
+        summary: '[Izin: PROJECT_CREATE] Buat Proyek baru sekaligus unggah gambar sampul opsional (multipart/form-data field: image ATAU application/json)',
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: refSchema('CreateProjectRequest') } }
+          content: {
+            'multipart/form-data': { schema: refSchema('CreateProjectRequest') },
+            'application/json': { schema: refSchema('CreateProjectRequest') }
+          }
         },
         responses: {
           201: okResponse('Proyek baru berhasil dibuat.', refSchema('ProjectItemDto')),
@@ -1523,11 +1527,14 @@ export const swaggerSpec = {
       },
       put: {
         tags: ['4. Projects'],
-        summary: '[Izin: PROJECT_UPDATE] Perbarui informasi dan kepemimpinan Proyek (TL, Manager, VP)',
+        summary: '[Izin: PROJECT_UPDATE] Perbarui informasi, kepemimpinan (TL, Manager, VP), & gambar sampul Proyek (multipart/form-data field: image ATAU application/json)',
         parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: refSchema('UpdateProjectRequest') } }
+          content: {
+            'multipart/form-data': { schema: refSchema('UpdateProjectRequest') },
+            'application/json': { schema: refSchema('UpdateProjectRequest') }
+          }
         },
         responses: {
           200: okResponse('Data proyek berhasil diperbarui.', refSchema('ProjectItemDto')),
@@ -1589,23 +1596,6 @@ export const swaggerSpec = {
         }
       }
     },
-    '/projects/{projectId}/upload-image': {
-      post: {
-        tags: ['4. Projects'],
-        summary: '[Izin: PROJECT_UPDATE] Unggah gambar sampul (banner) Proyek (multipart/form-data field: image, Max 10MB)',
-        parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: {
-          required: true,
-          content: { 'multipart/form-data': { schema: refSchema('UploadProjectImageRequest') } }
-        },
-        responses: {
-          200: okResponse('Gambar sampul proyek berhasil diperbarui.', refSchema('ProjectItemDto')),
-          400: commonErrorResponses[400],
-          401: commonErrorResponses[401],
-          403: commonErrorResponses[403]
-        }
-      }
-    },
 
     // 5. Applications
     '/applications': {
@@ -1656,11 +1646,14 @@ export const swaggerSpec = {
       },
       put: {
         tags: ['5. Applications'],
-        summary: '[Izin: APPLICATION_UPDATE] Perbarui informasi induk Aplikasi (Nama, PIC Utama, Target Tier Approval, Status Pengembangan)',
+        summary: '[Izin: APPLICATION_UPDATE] Perbarui informasi induk & ikon/logo Aplikasi (multipart/form-data field: icon ATAU application/json)',
         parameters: [{ name: 'appId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: refSchema('UpdateApplicationRequest') } }
+          content: {
+            'multipart/form-data': { schema: refSchema('UpdateApplicationRequest') },
+            'application/json': { schema: refSchema('UpdateApplicationRequest') }
+          }
         },
         responses: {
           200: okResponse('Data aplikasi berhasil diperbarui.', refSchema('ApplicationItemDto')),
@@ -1720,23 +1713,6 @@ export const swaggerSpec = {
           401: commonErrorResponses[401],
           403: commonErrorResponses[403],
           404: commonErrorResponses[404]
-        }
-      }
-    },
-    '/applications/{appId}/upload-icon': {
-      post: {
-        tags: ['5. Applications'],
-        summary: '[Izin: APPLICATION_UPDATE] Unggah ikon/logo Aplikasi (multipart/form-data field: icon, Max 10MB)',
-        parameters: [{ name: 'appId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: {
-          required: true,
-          content: { 'multipart/form-data': { schema: refSchema('UploadApplicationIconRequest') } }
-        },
-        responses: {
-          200: okResponse('Ikon aplikasi berhasil diperbarui.', refSchema('ApplicationItemDto')),
-          400: commonErrorResponses[400],
-          401: commonErrorResponses[401],
-          403: commonErrorResponses[403]
         }
       }
     },

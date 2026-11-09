@@ -40,7 +40,42 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
 
 ---
 
-## 3. Complete Catalog of the 12 Notification Types (`src/helpers/notification.helper.ts`)
+## 3. Frontend-Driven Routing via Reference IDs (Zero Hardcoded `reference_url`)
+
+Backend **never** hardcodes Frontend URLs inside the `notifications` table or SSE payload. Instead, every notification item provides explicit entity UUIDs so the Frontend router (`vue-router` / `next/router`) has 100% control over route paths:
+
+```json
+{
+  "id": "9f8c7b6a-1234-4567-89ab-cdef01234567",
+  "user_id": "11111111-2222-3333-4444-555555555555",
+  "type": "APPROVAL_REQUIRED",
+  "title": "Menunggu Persetujuan Tier TEAM_LEADER: KMS Core API v1.0.0",
+  "message": "PIC (Budi Santoso) mengajukan Versi 1.0.0 aplikasi 'KMS Core API' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda.",
+  "reference_type": "VERSION",
+  "reference_id": "c3d4e5f6-a7b8-4901-8234-567890abcdef",
+  "project_id": "a1b2c3d4-e5f6-4789-8012-3456789abcde",
+  "application_id": "b2c3d4e5-f6a7-4890-8123-456789abcdef",
+  "version_id": "c3d4e5f6-a7b8-4901-8234-567890abcdef",
+  "is_read": false,
+  "read_at": null,
+  "actor": {
+    "id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
+    "name": "Budi Santoso",
+    "job_title": "Lead Developer"
+  },
+  "created_at": "2026-04-16T08:30:00.000Z"
+}
+```
+
+| `reference_type` | Populated Reference IDs |
+|---|---|
+| `'PROJECT'` | `reference_id` (= `project_id`), `project_id`, `application_id: null`, `version_id: null` |
+| `'APPLICATION'` | `reference_id` (= `application_id`), `project_id`, `application_id`, `version_id: null` |
+| `'VERSION'` | `reference_id` (= `version_id`), `project_id`, `application_id`, `version_id` |
+
+---
+
+## 4. Complete Catalog of the 12 Notification Types (`src/helpers/notification.helper.ts`)
 
 ### A. Approval & Version Lifecycle Notifications
 
@@ -52,49 +87,49 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
    - **Message**:
      - Initial submit: `"PIC (<Actor>) mengajukan Versi <Ver> aplikasi '<AppName>' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda."`
      - Next tier handoff: `"Versi <Ver> aplikasi '<AppName>' telah disetujui pada Tier <PrevTier> oleh <Actor> dan kini menunggu persetujuan Tier <NextTier> Anda."`
-   - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+   - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 2. **`VERSION_RESUBMITTED`** (`notifyVersionSubmitted` when `wasRejectedBefore === true`)
    - **When**: A version previously in `REJECTED` status is revised and re-submitted by the PIC.
    - **Recipients & Messages**:
      - To **Tier 2 (`TEAM_LEADER`)**: `"PIC (<Actor>) telah menyelesaikan revisi pada Versi <Ver> aplikasi '<AppName>' (sebelumnya ditolak oleh <Rejector> pada Tier <RejectTier>) dan kini menunggu persetujuan Tier TEAM_LEADER Anda."`
      - To **Previous Rejector** (if rejected at `MANAGER` or `VP`): `"PIC (<Actor>) telah memperbaiki Versi <Ver> aplikasi '<AppName>' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang."`
-   - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+   - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 3. **`VERSION_APPROVED`** (`notifyNextTierApprovers`)
    - **When**: A version passes an intermediate tier (e.g., `TEAM_LEADER` or `MANAGER`) and advances to the next tier.
    - **Recipients**: Application `pic_id` and Version `created_by`.
    - **Title**: `"Lolos Tier <ExecutedTier>: <AppName> v<Ver>"`
    - **Message**: `"<Actor> menyetujui Versi <Ver> aplikasi '<AppName>' pada Tier <ExecutedTier>. Giliran selanjutnya: Tier <NextTier>."`
-   - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+   - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 4. **`VERSION_REJECTED`** (`notifyVersionRejected`)
    - **When**: Any tier (`TEAM_LEADER`, `MANAGER`, or `VP`) rejects a version (`action = 'REJECTED'`).
    - **Recipients**: Application `pic_id`, Version `created_by`, all Application `members` (including interns/collaborators), and any prior-tier approvers who already approved in that cycle.
    - **Title**: `"Versi <Ver> Ditolak pada Tier <ExecutedTier>: <AppName>"`
    - **Message**: `"<Actor> menolak Versi <Ver> aplikasi '<AppName>' pada Tier <ExecutedTier>. Catatan Revisi: \"<Comments>\""`
-   - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+   - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 5. **`VERSION_PUBLISHED`** (`notifyVersionPublished`)
    - **When**: The final target tier (`approval_tier_target`) approves the version and it transitions to `PUBLISHED` (`is_active = true`).
    - **Recipients**: Application `pic_id`, Version `created_by`, all Application `members`, and Project `team_leader_id`, `manager_id`, `vp_id`.
    - **Title**: `"Resmi Dipublikasikan (PUBLISHED): <AppName> v<Ver>"`
    - **Message**: `"Versi <Ver> aplikasi '<AppName>' telah menyelesaikan persetujuan final (Tier <FinalTier>) oleh <Actor> dan kini resmi aktif (PUBLISHED)."`
-   - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+   - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 6. **`VERSION_DRAFT_CREATED`** (`notifyVersionDraftCreated`)
    - **When**: A new development draft version is deep-cloned via `addVersion` (`POST /applications/:appId/versions`).
    - **Recipients**: All Application `members` (Developers / Interns), Application `pic_id`, and Project `team_leader_id`.
    - **Title**: `"Versi Draft Baru Dibuka: <AppName> v<Ver>"`
    - **Message**: `"<Actor> telah membuka ruang kerja Versi <Ver> (DRAFT) untuk aplikasi '<AppName>'. Silakan perbarui seksi dokumentasi sesuai catatan perubahan."`
-   - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+   - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 7. **`DOCUMENT_UPLOADED_BY_MEMBER`** (`notifyDocumentUploadedByMember`)
    - **When**: A team member / intern (other than the PIC) uploads a technical document (`POST /applications/:appId/versions/:versionId/documents`).
    - **Recipients**: Application `pic_id`.
    - **Title**: `"Dokumen Baru Diunggah pada <AppName> v<Ver>"`
    - **Message**: `"<Actor> telah mengunggah dokumen '<DocName>' (Kategori: <Category>) pada Versi <Ver> aplikasi '<AppName>'. Silakan periksa sebelum diajukan ke tahap review."`
-   - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+   - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 ---
 
@@ -104,7 +139,7 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
    - **When**: A user is appointed as `Team Leader Proyek`, `Manager Proyek`, `VP Proyek` (`POST /projects` or `PUT /projects/:projectId`), or assigned as `Anggota Tim Proyek` (`POST /projects/:projectId/users`, `POST /users`, `POST /users/:id/projects`).
    - **Title**: `"Penugasan Proyek Baru: <ProjectName>"`
    - **Message**: `"Anda telah ditugaskan pada proyek '<ProjectName>' sebagai <RoleContext> oleh <Actor>."`
-   - **Reference URL**: `"/projects/<projectId>"`
+   - **Reference IDs**: `reference_type: "PROJECT"`, `project_id`, `application_id: null`, `version_id: null`
 
 9. **`APPLICATION_ASSIGNED`** (`notifyResourceAssignment`)
    - **When**: A user is appointed as `PIC Utama Aplikasi` (`POST /applications` or `PUT /applications/:appId`) or assigned as `Anggota Tim Aplikasi` (`POST /applications/:appId/users`, `POST /users`, `POST /users/:id/applications`).
@@ -112,7 +147,7 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
    - **Message**:
      - On `POST /applications`: `"Anda telah ditugaskan pada aplikasi '<AppName>' sebagai PIC Utama Aplikasi (Versi 1.0.0 DRAFT siap diisi dokumentasinya) oleh <Actor>."`
      - On `PUT /applications/:appId` or member assignment: `"Anda telah ditugaskan pada aplikasi '<AppName>' sebagai <RoleContext>."`
-   - **Reference URL**: `"/applications/<appId>"`
+   - **Reference IDs**: `reference_type: "APPLICATION"`, `project_id`, `application_id`, `version_id: null`
 
 10. **`RESOURCE_UNASSIGNED`** (`notifyResourceUnassigned`)
     - **When**:
@@ -120,14 +155,14 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
       - A member is removed via `DELETE /projects/:projectId/users/:userId` or `DELETE /applications/:appId/users/:userId`.
     - **Title**: `"Perubahan Penugasan Proyek/Aplikasi: <ResourceName>"`
     - **Message**: `"Penugasan Anda sebagai <RoleContext> pada <proyek/aplikasi> '<ResourceName>' telah berakhir dan telah dialihkan kepada <NewLeaderName> oleh <Actor>."`
-    - **Reference URL**: `"/projects"` or `"/applications"`
+    - **Reference IDs**: `reference_type: "PROJECT" | "APPLICATION"`, `project_id`, `application_id`
 
 11. **`APPLICATION_STATUS_CHANGED`** (`notifyApplicationStatusChanged`)
     - **When**: `development_status` of an application changes in `PUT /applications/:appId` (e.g., from `DEVELOPMENT` to `PRODUCTION`, or retired to `DEPRECATED`).
     - **Recipients**: Application `pic_id`, all Application `members`, and Project `team_leader_id`, `manager_id`, `vp_id`.
     - **Title**: `"Perubahan Status Aplikasi (<NewStatus>): <AppName>"`
     - **Message**: `"Status pengembangan aplikasi '<AppName>' telah diubah dari '<OldStatus>' menjadi '<NewStatus>' oleh <Actor>."`
-    - **Reference URL**: `"/applications/<appId>"`
+    - **Reference IDs**: `reference_type: "APPLICATION"`, `project_id`, `application_id`, `version_id: null`
 
 ---
 
@@ -138,4 +173,158 @@ KMS uses a **Hybrid Notification Architecture** so notifications are **100% pers
     - **Recipients**: All active `ROLE_SUPER_ADMIN` users, Application `pic_id`, and Project `team_leader_id`, `manager_id`, `vp_id`.
     - **Title**: `"PERINGATAN KEAMANAN (TAMPER DETECTED): <AppName> v<Ver>"`
     - **Message**: `"Terdeteksi ketidaksesuaian sidik jari kriptografi (SHA-256 / HMAC-SHA256) pada snapshot atau berkas fisik Versi <Ver> aplikasi '<AppName>'. Segera lakukan audit keamanan!"`
-    - **Reference URL**: `"/applications/<appId>/versions/<versionId>"`
+    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
+
+---
+
+## 5. Frontend Navigation & Case Handling Guide (`resolveNotificationRoute`)
+
+Because the Backend provides `reference_type`, `reference_id`, `project_id`, `application_id`, and `version_id` without hardcoding any Frontend URLs, the Frontend has full control over how each notification click (`onClick`) navigates the user.
+
+### A. Decision Matrix for All 12 Notification Cases
+
+| No | Notification `type` | `reference_type` | Available UUIDs | Recommended Target Page & Tab (Frontend) | Recommended Route / Deep-Link | Why / UX Rationale |
+|---|---|---|---|---|---|---|
+| 1 | `PROJECT_ASSIGNED` | `PROJECT` | `project_id` | **Halaman Detail Proyek** (Overview & Daftar Aplikasi di dalam Proyek) | `/projects/:project_id` | Saat anggota baru / Team Leader / Manager / VP ditugaskan ke proyek, arahkan langsung ke halaman proyek agar mereka bisa melihat daftar aplikasi dan tim di dalamnya. |
+| 2 | `APPLICATION_ASSIGNED` | `APPLICATION` | `project_id`, `application_id` | **Halaman Detail Aplikasi** (Overview Aplikasi & Daftar Versi) | `/projects/:project_id/applications/:application_id` | Saat PIC baru atau anggota tim (Developer / Anak Magang) ditambahkan ke aplikasi, arahkan ke halaman detail aplikasi agar mereka melihat informasi aplikasi dan memilih versi aktif/draft. |
+| 3 | `RESOURCE_UNASSIGNED` | `PROJECT` / `APPLICATION` | `project_id`, `application_id` | **Jangan masuk ke Detail Resource!** Cukup tandai dibaca (*Mark as Read*) atau arahkan ke **Halaman Katalog** | `/projects` atau `/applications` *(atau cukup buka modal info)* | Karena akses user terhadap proyek/aplikasi tersebut baru saja dicabut/dialihkan, mengarahkan user ke URL detail akan menghasilkan **`403 FORBIDDEN_RESOURCE`** dari `requireResourceAccess`. |
+| 4 | `APPLICATION_STATUS_CHANGED` | `APPLICATION` | `project_id`, `application_id` | **Halaman Detail Aplikasi** | `/projects/:project_id/applications/:application_id` | Menampilkan badge status pengembangan terbaru (`DEVELOPMENT`, `PRODUCTION`, atau `DEPRECATED`). |
+| 5 | `VERSION_DRAFT_CREATED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi (Tab About / Seksi 1)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=about` | Saat ruang kerja versi `DRAFT` baru dibuka (`addVersion`), anggota tim diarahkan langsung ke editor versi draft tersebut untuk mulai mengisi 10 seksi dokumentasi. |
+| 6 | `DOCUMENT_UPLOADED_BY_MEMBER` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Tab Seksi 10 (Documents)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=documents` | Saat anggota tim / anak magang mengunggah dokumen teknis (FSD/BRD/API Spec), PIC langsung diarahkan ke tab **Documents** untuk memeriksa file dan SHA-256 checksum-nya sebelum submit review. |
+| 7 | `APPROVAL_REQUIRED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | Approver (`TEAM_LEADER`, `MANAGER`, atau `VP`) langsung diarahkan ke tampilan review versi beserta tombol aksi **Setujui Dokumen** / **Tolak Revisi**. |
+| 8 | `VERSION_RESUBMITTED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | Memberitahu approver bahwa revisi telah selesai diperbaiki oleh PIC dan siap ditinjau ulang pada panel Approval. |
+| 9 | `VERSION_APPROVED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval (Timeline Tier)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | PIC melihat progres bahwa versinya telah lolos salah satu tier (misal lolos `TEAM_LEADER` dan sedang menunggu `MANAGER`). |
+| 10 | `VERSION_REJECTED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Banner Catatan Revisi & Tab Approval** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | PIC dan anggota tim langsung melihat alasan penolakan (`comments`) dari approver dan bisa langsung mengedit seksi yang perlu direvisi. |
+| 11 | `VERSION_PUBLISHED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Halaman Versi Aktif (Read-Only Snapshot)** | `/projects/:project_id/applications/:application_id/versions/:version_id` | Menampilkan dokumentasi versi yang telah resmi berstatus `PUBLISHED` (`is_active = true`) beserta kode pengesahan (`approval_code`). |
+| 12 | `SECURITY_TAMPER_ALERT` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Tab Verifikasi Kriptografi (`verify`)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=verify` | Super Admin & jajaran manajemen langsung diarahkan ke panel inspeksi `GET /approvals/:versionId/verify` untuk melihat perbandingan `live_content_hash` vs `recorded_content_hash` dan daftar file fisik yang bermasalah. |
+
+---
+
+### B. Ready-to-Use Frontend Router Helper (`src/utils/notification-router.ts`)
+
+Below is the standard helper pattern for the Vue 3 (`vue-router`) Frontend to handle notification clicks cleanly:
+
+```typescript
+import type { RouteLocationRaw, Router } from 'vue-router';
+
+export interface NotificationItemDto {
+  id: string;
+  user_id: string;
+  type:
+    | 'APPROVAL_REQUIRED'
+    | 'VERSION_RESUBMITTED'
+    | 'VERSION_APPROVED'
+    | 'VERSION_REJECTED'
+    | 'VERSION_PUBLISHED'
+    | 'VERSION_DRAFT_CREATED'
+    | 'DOCUMENT_UPLOADED_BY_MEMBER'
+    | 'PROJECT_ASSIGNED'
+    | 'APPLICATION_ASSIGNED'
+    | 'RESOURCE_UNASSIGNED'
+    | 'APPLICATION_STATUS_CHANGED'
+    | 'SECURITY_TAMPER_ALERT';
+  title: string;
+  message: string;
+  reference_type: 'PROJECT' | 'APPLICATION' | 'VERSION' | null;
+  reference_id: string | null;
+  project_id: string | null;
+  application_id: string | null;
+  version_id: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  actor: {
+    id: string;
+    name: string;
+    job_title: string | null;
+  } | null;
+  created_at: string;
+}
+
+/**
+ * Menentukan target route Vue Router berdasarkan tipe notifikasi dan UUID referensi.
+ * Mengembalikan `null` jika tidak perlu pindah halaman (atau cukup ke halaman katalog).
+ */
+export function resolveNotificationRoute(notif: NotificationItemDto): RouteLocationRaw | null {
+  // 1. Kasus khusus: Akses dicabut (RESOURCE_UNASSIGNED)
+  // Jangan arahkan ke detail resource karena user sudah tidak punya akses (akan terkena 403 Forbidden)
+  if (notif.type === 'RESOURCE_UNASSIGNED') {
+    return {
+      path: notif.reference_type === 'PROJECT' ? '/projects' : '/applications'
+    };
+  }
+
+  // 2. Kasus Level VERSION (lengkap dengan deep-link query ?tab=...)
+  if (notif.reference_type === 'VERSION' && notif.project_id && notif.application_id && notif.version_id) {
+    const basePath = `/projects/${notif.project_id}/applications/${notif.application_id}/versions/${notif.version_id}`;
+
+    switch (notif.type) {
+      case 'DOCUMENT_UPLOADED_BY_MEMBER':
+        return { path: basePath, query: { tab: 'documents' } };
+
+      case 'APPROVAL_REQUIRED':
+      case 'VERSION_RESUBMITTED':
+      case 'VERSION_APPROVED':
+      case 'VERSION_REJECTED':
+        return { path: basePath, query: { tab: 'approval' } };
+
+      case 'SECURITY_TAMPER_ALERT':
+        return { path: basePath, query: { tab: 'verify' } };
+
+      case 'VERSION_DRAFT_CREATED':
+        return { path: basePath, query: { tab: 'about' } };
+
+      case 'VERSION_PUBLISHED':
+      default:
+        return { path: basePath };
+    }
+  }
+
+  // 3. Kasus Level APPLICATION (Penugasan anggota baru aplikasi / perubahan status aplikasi)
+  if (notif.reference_type === 'APPLICATION' && notif.project_id && notif.application_id) {
+    return {
+      path: `/projects/${notif.project_id}/applications/${notif.application_id}`
+    };
+  }
+
+  // 4. Kasus Level PROJECT (Penugasan anggota baru proyek / Team Leader / Manager / VP)
+  if (notif.reference_type === 'PROJECT' && notif.project_id) {
+    return {
+      path: `/projects/${notif.project_id}`
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Handler saat item notifikasi diklik pada dropdown lonceng notifikasi.
+ */
+export async function handleNotificationClick(
+  notif: NotificationItemDto,
+  router: Router,
+  markAsReadApi: (id: string) => Promise<void>
+) {
+  if (!notif.is_read) {
+    await markAsReadApi(notif.id);
+    notif.is_read = true;
+  }
+
+  const targetRoute = resolveNotificationRoute(notif);
+  if (targetRoute) {
+    await router.push(targetRoute);
+  }
+}
+```
+
+### C. Real-Time SSE Subscription (`EventSource`) in Frontend
+
+```typescript
+const sse = new EventSource(`${import.meta.env.VITE_API_BASE_URL}/notifications/stream`, {
+  withCredentials: true // Wajib agar HttpOnly cookie kms_token ikut terkirim
+});
+
+sse.addEventListener('notification', (event: MessageEvent) => {
+  const newNotif: NotificationItemDto = JSON.parse(event.data);
+  notificationStore.prependIncomingNotification(newNotif);
+});
+```
