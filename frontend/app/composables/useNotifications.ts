@@ -1,12 +1,23 @@
-import { API_BASE_URL } from './useApi'
+import { getApiBaseUrl } from './useApi'
 
 export interface NotificationItem {
   id: string
+  user_id?: string
   title: string
   message: string
   type: string
+  reference_type?: 'PROJECT' | 'APPLICATION' | 'VERSION' | string | null
+  reference_id?: string | null
+  project_id?: string | null
+  application_id?: string | null
+  version_id?: string | null
   is_read: boolean
-  action_url?: string
+  read_at?: string | null
+  actor?: {
+    id: string
+    name: string
+    job_title?: string | null
+  } | null
   created_at: string
 }
 
@@ -20,12 +31,35 @@ export function useNotifications() {
 
   const { fetchApi } = useApi()
 
+  const mapNotificationDto = (item: any): NotificationItem => ({
+    id: item.id,
+    user_id: item.user_id,
+    title: item.title,
+    message: item.message,
+    type: item.type,
+    reference_type: item.reference_type ?? null,
+    reference_id: item.reference_id ?? null,
+    project_id: item.project_id ?? null,
+    application_id: item.application_id ?? null,
+    version_id: item.version_id ?? null,
+    is_read: Boolean(item.is_read),
+    read_at: item.read_at ?? null,
+    actor: item.actor
+      ? {
+          id: item.actor.id,
+          name: item.actor.name,
+          job_title: item.actor.job_title ?? null,
+        }
+      : null,
+    created_at: item.created_at,
+  })
+
   const fetchNotifications = async () => {
     try {
-      const res = await fetchApi<any>('/notifications?limit=10')
+      const res = await fetchApi<any>('/notifications?limit=15')
       if (res.success && res.data) {
-        notifications.value = res.data.items || []
-        unreadCount.value = res.data.unread_count || 0
+        notifications.value = (res.data.items || []).map(mapNotificationDto)
+        unreadCount.value = typeof res.data.unread_count === 'number' ? res.data.unread_count : 0
       }
     } catch (e) {
       // ignore
@@ -83,7 +117,8 @@ export function useNotifications() {
     }
 
     try {
-      const source = new EventSource(`${API_BASE_URL}/notifications/stream`, {
+      const baseUrl = getApiBaseUrl()
+      const source = new EventSource(`${baseUrl}/notifications/stream`, {
         withCredentials: true,
       })
       globalEventSource = source
@@ -100,7 +135,8 @@ export function useNotifications() {
 
       source.addEventListener('notification', (e: MessageEvent) => {
         try {
-          const item = JSON.parse(e.data)
+          const rawItem = JSON.parse(e.data)
+          const item = mapNotificationDto(rawItem)
           notifications.value.unshift(item)
           unreadCount.value += 1
         } catch {}

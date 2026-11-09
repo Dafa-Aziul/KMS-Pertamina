@@ -169,10 +169,23 @@ const loadApp = async () => {
     app.value = res.data
 
     if (app.value.all_versions?.length) {
-      if (!selectedVersionId.value) {
+      // Prioritaskan version_id dari URL query jika ada
+      const queryVersionId = route.query.version_id as string
+      if (queryVersionId && app.value.all_versions.some((v: any) => v.id === queryVersionId)) {
+        selectedVersionId.value = queryVersionId
+      } else if (!selectedVersionId.value) {
         const active = app.value.all_versions.find((v: any) => v.is_active)
         selectedVersionId.value = active ? active.id : app.value.all_versions[0].id
       }
+
+      // Prioritaskan tab dari URL query jika ada
+      if (route.query.tab && typeof route.query.tab === 'string') {
+        const validTab = tabs.find((t) => t.id === route.query.tab)
+        if (validTab) {
+          activeTab.value = validTab.id
+        }
+      }
+
       await loadSections()
     }
   } catch (err: any) {
@@ -305,6 +318,23 @@ const loadSections = async () => {
 watch(selectedVersionId, () => {
   loadSections()
 })
+
+watch(
+  () => route.query,
+  (query) => {
+    if (query.version_id && app.value?.all_versions?.some((v: any) => v.id === query.version_id)) {
+      if (selectedVersionId.value !== query.version_id) {
+        selectedVersionId.value = query.version_id as string
+      }
+    }
+    if (query.tab && typeof query.tab === 'string') {
+      const validTab = tabs.find((t) => t.id === query.tab)
+      if (validTab && activeTab.value !== validTab.id) {
+        activeTab.value = validTab.id
+      }
+    }
+  }
+)
 
 // -------------------------------------------------------------------
 // APPLICATION ACTIONS (Update / Delete)
