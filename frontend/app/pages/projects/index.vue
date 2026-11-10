@@ -426,10 +426,6 @@ onMounted(() => {
               <Layers class="h-3.5 w-3.5 text-[#0066b3]" />
               {{ project.applications_count ?? 0 }} aplikasi
             </span>
-            <span class="flex items-center gap-1.5">
-              <Users class="h-3.5 w-3.5 text-[#0066b3]" />
-              {{ project.members_count ?? 0 }} anggota
-            </span>
             <span v-if="project.team_leader" class="ml-auto truncate text-[11px]" :title="`Team Leader: ${project.team_leader.name}`">
               TL: {{ project.team_leader.name }}
             </span>

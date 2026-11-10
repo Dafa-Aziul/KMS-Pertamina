@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Pencil,
   Trash2,
-  UserPlus,
   AlertTriangle,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
@@ -33,7 +32,6 @@ const canCreateApp = computed(() => isSuperAdmin.value || hasPermission('APPLICA
 const canDeleteApp = computed(() => isSuperAdmin.value || hasPermission('APPLICATION_DELETE'))
 const canEditProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_UPDATE'))
 const canDeleteProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_DELETE'))
-const canAssignMember = computed(() => isSuperAdmin.value || hasPermission('PROJECT_ASSIGN_USER'))
 
 const userOptions = ref<any[]>([])
 
@@ -69,11 +67,6 @@ const isDeleteProjectOpen = ref(false)
 const isDeletingProject = ref(false)
 const deleteProjectError = ref('')
 
-// Add Member Modal State
-const isAddMemberOpen = ref(false)
-const isSubmittingMember = ref(false)
-const addMemberError = ref('')
-const selectedMemberId = ref('')
 
 const stakeholders = computed(() => {
   if (!project.value) return []
@@ -267,47 +260,7 @@ const handleDeleteApp = async (appId: string, appName: string) => {
 // -------------------------------------------------------------------
 // CRUD: ADD & REMOVE MEMBERS
 // -------------------------------------------------------------------
-const openAddMemberModal = async () => {
-  await loadUserOptions()
-  selectedMemberId.value = userOptions.value[0]?.id || ''
-  addMemberError.value = ''
-  isAddMemberOpen.value = true
-}
 
-const handleAddMember = async () => {
-  addMemberError.value = ''
-  if (!selectedMemberId.value) {
-    addMemberError.value = 'Silakan pilih personil yang akan ditambahkan.'
-    return
-  }
-  isSubmittingMember.value = true
-  try {
-    await fetchApi<any>(`/projects/${route.params.id}/users`, {
-      method: 'POST',
-      body: { user_id: selectedMemberId.value },
-    })
-    actionFeedback.value = { type: 'success', message: 'Anggota berhasil ditambahkan ke proyek.' }
-    isAddMemberOpen.value = false
-    await loadProject()
-  } catch (err: any) {
-    addMemberError.value = err.message || 'Gagal menambahkan anggota.'
-  } finally {
-    isSubmittingMember.value = false
-  }
-}
-
-const handleRemoveMember = async (userId: string, memberName: string) => {
-  if (!confirm(`Hapus ${memberName} dari anggota proyek ini?`)) return
-  try {
-    await fetchApi<any>(`/projects/${route.params.id}/users/${userId}`, {
-      method: 'DELETE',
-    })
-    actionFeedback.value = { type: 'success', message: `${memberName} berhasil dihapus dari proyek.` }
-    await loadProject()
-  } catch (err: any) {
-    actionFeedback.value = { type: 'error', message: err.message || 'Gagal menghapus anggota.' }
-  }
-}
 
 onMounted(loadProject)
 </script>
@@ -404,10 +357,7 @@ onMounted(loadProject)
               <p class="text-base font-bold text-slate-800">{{ project.applications_count ?? project.applications?.length ?? 0 }}</p>
               <p class="text-[10px] text-slate-500">Aplikasi</p>
             </div>
-            <div class="rounded-xl bg-slate-50 px-3 py-2">
-              <p class="text-base font-bold text-slate-800">{{ project.members_count ?? project.members?.length ?? 0 }}</p>
-              <p class="text-[10px] text-slate-500">Anggota</p>
-            </div>
+            
           </div>
 
           <!-- Edit & Delete Project Buttons -->
@@ -529,49 +479,7 @@ onMounted(loadProject)
             </div>
           </section>
 
-          <!-- Member Management -->
-          <section class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
-            <div class="flex items-center justify-between border-b border-[#eaf1f6] px-5 py-4">
-              <div>
-                <h2 class="text-sm font-bold text-slate-800">Anggota Proyek</h2>
-                <p class="text-[11px] text-slate-500">{{ project.members?.length || 0 }} Personil terdaftar</p>
-              </div>
-              <button
-                v-if="canAssignMember"
-                @click="openAddMemberModal"
-                class="button button-secondary text-xs flex items-center gap-1.5 py-1 px-2.5"
-                title="Tambah Anggota"
-              >
-                <UserPlus class="w-3.5 h-3.5" />
-                <span>Tambah</span>
-              </button>
-            </div>
 
-            <p v-if="!project.members?.length" class="px-5 py-6 text-center text-xs text-slate-500">Belum ada anggota.</p>
-            <div v-else class="max-h-80 divide-y divide-[#eaf1f6] overflow-y-auto">
-              <div v-for="member in project.members" :key="member.user_id" class="flex items-center justify-between px-5 py-3 group">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-600">
-                    {{ initials(member.name) }}
-                  </div>
-                  <div class="min-w-0">
-                    <p class="truncate text-xs font-semibold text-slate-800">{{ member.name }}</p>
-                    <p class="truncate text-[11px] text-slate-500">{{ member.role_name || member.job_title }}</p>
-                  </div>
-                </div>
-
-                <!-- Remove Member Button -->
-                <button
-                  v-if="canAssignMember && member.user_id !== project.team_leader?.id"
-                  @click="handleRemoveMember(member.user_id, member.name)"
-                  class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition"
-                  title="Keluarkan dari proyek"
-                >
-                  <Trash2 class="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </section>
         </aside>
       </div>
     </template>
@@ -726,58 +634,7 @@ onMounted(loadProject)
       </div>
     </Teleport>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: TAMBAH ANGGOTA PROYEK (POST /projects/:id/users) -->
-    <!-- ============================================================= -->
-    <Teleport to="body">
-      <div
-        v-if="isAddMemberOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isAddMemberOpen = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Tambah Anggota Proyek</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Berikan akses keterlibatan personil ke proyek ini.</p>
-            </div>
-            <button @click="isAddMemberOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
-              <X class="w-4 h-4" />
-            </button>
-          </div>
 
-          <div v-if="addMemberError" class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-            {{ addMemberError }}
-          </div>
-
-          <form @submit.prevent="handleAddMember" class="mt-4 space-y-4">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Pilih Pengguna <span class="text-red-500">*</span>
-              </label>
-              <select
-                v-model="selectedMemberId"
-                required
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#0066b3]"
-              >
-                <option value="" disabled>Pilih personil</option>
-                <option v-for="u in userOptions" :key="u.id" :value="u.id">
-                  {{ u.name }} ({{ u.email }}) — {{ u.job_title || 'Staf' }}
-                </option>
-              </select>
-            </div>
-
-            <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-              <button type="button" @click="isAddMemberOpen = false" class="button button-secondary text-xs">Batal</button>
-              <button type="submit" :disabled="isSubmittingMember" class="button button-primary text-xs flex items-center gap-2">
-                <Loader2 v-if="isSubmittingMember" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingMember ? 'Menambahkan...' : 'Tambahkan Anggota' }}</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: TAMBAH APLIKASI (POST /applications) -->

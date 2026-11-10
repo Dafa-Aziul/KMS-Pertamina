@@ -23,6 +23,9 @@ import {
   UserPlus,
   ClipboardCheck,
   XCircle,
+  Crown,
+  Eye,
+  Search,
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
@@ -64,9 +67,10 @@ const successMessage = ref('')
 
 // Tabs
 const activeTab = ref('about')
-const tabs = [
+const tabs = computed(() => [
   { id: 'about', label: '1. About' },
   { id: 'information', label: '2. Information' },
+  { id: 'members', label: `Anggota Aplikasi (${app.value?.members?.length ?? app.value?.members_count ?? 0})` },
   { id: 'links', label: '3. Links' },
   { id: 'roles', label: '4. Roles' },
   { id: 'features', label: '5. Features' },
@@ -75,7 +79,7 @@ const tabs = [
   { id: 'history', label: '8. History' },
   { id: 'team', label: '9. Team' },
   { id: 'documents', label: '10. Documents' },
-]
+])
 
 // Current active version object
 const currentVersion = computed(() => {
@@ -183,7 +187,7 @@ const loadApp = async () => {
 
       // Prioritaskan tab dari URL query jika ada
       if (route.query.tab && typeof route.query.tab === 'string') {
-        const validTab = tabs.find((t) => t.id === route.query.tab)
+        const validTab = tabs.value.find((t) => t.id === route.query.tab)
         if (validTab) {
           activeTab.value = validTab.id
         }
@@ -578,6 +582,168 @@ const handleAddVersion = async () => {
   }
 }
 
+
+// -------------------------------------------------------------------
+// APPLICATION MEMBERS MANAGEMENT (user_applications)
+// -------------------------------------------------------------------
+const memberSearchQuery = ref('')
+const isAddAppMemberOpen = ref(false)
+const isSubmittingMembers = ref(false)
+const addMemberError = ref('')
+const userSearchQuery = ref('')
+const selectedUserIds = ref<string[]>([])
+
+// Remove Member State
+const showRemoveMemberModal = ref(false)
+const memberToRemove = ref<any>(null)
+const isRemovingMember = ref(false)
+const removeMemberError = ref('')
+
+// Member Detail Modal State
+const showMemberDetailModal = ref(false)
+const selectedMemberDetail = ref<any>(null)
+
+// Computed: Permission to manage members
+const canManageMembers = computed(() => {
+  return (
+    app.value?.user_access?.can_manage_members ??
+    (isSuperAdmin.value || hasPermission('APPLICATION_ASSIGN_USER') || app.value?.pic?.id === user.value?.id)
+  )
+})
+
+// Filtered members in Application Detail tab
+const filteredMembers = computed(() => {
+  const members = app.value?.members || []
+  const q = memberSearchQuery.value.trim().toLowerCase()
+  if (!q) return members
+  return members.filter((m: any) => {
+    return (
+      (m.name || '').toLowerCase().includes(q) ||
+      (m.email || '').toLowerCase().includes(q) ||
+      (m.job_title || '').toLowerCase().includes(q) ||
+      (m.role_name || '').toLowerCase().includes(q) ||
+      (m.role_code || '').toLowerCase().includes(q)
+    )
+  })
+})
+
+// Current member user IDs set to prevent duplicate assignment
+const currentMemberUserIds = computed(() => {
+  return new Set((app.value?.members || []).map((m: any) => m.user_id))
+})
+
+// Available users to add (active users not yet in app.members)
+const availableUsers = computed(() => {
+  const list = userOptions.value.filter((u: any) => !currentMemberUserIds.value.has(u.id))
+  const q = userSearchQuery.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter((u: any) => {
+    return (
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.job_title || '').toLowerCase().includes(q) ||
+      (u.role_name || '').toLowerCase().includes(q) ||
+      (u.division || '').toLowerCase().includes(q)
+    )
+  })
+})
+
+const openAddAppMemberModal = async () => {
+  await loadUserOptions()
+  selectedUserIds.value = []
+  userSearchQuery.value = ''
+  addMemberError.value = ''
+  isAddAppMemberOpen.value = true
+}
+
+const toggleUserSelection = (userId: string) => {
+  const idx = selectedUserIds.value.indexOf(userId)
+  if (idx > -1) {
+    selectedUserIds.value.splice(idx, 1)
+  } else {
+    selectedUserIds.value.push(userId)
+  }
+}
+
+const selectAllAvailableUsers = () => {
+  selectedUserIds.value = availableUsers.value.map((u: any) => u.id)
+}
+
+const clearSelectedUsers = () => {
+  selectedUserIds.value = []
+}
+
+const handleAssignMembers = async () => {
+  addMemberError.value = ''
+  if (!selectedUserIds.value.length) {
+    addMemberError.value = 'Pilih minimal satu pengguna untuk ditambahkan.'
+    return
+  }
+
+  isSubmittingMembers.value = true
+  try {
+    await fetchApi<any>(`/applications/${appId.value}/users`, {
+      method: 'POST',
+      body: { user_ids: selectedUserIds.value },
+    })
+
+    const count = selectedUserIds.value.length
+    successMessage.value = `${count} personil berhasil ditambahkan sebagai anggota aplikasi.`
+    isAddAppMemberOpen.value = false
+    selectedUserIds.value = []
+    await loadApp()
+  } catch (err: any) {
+    addMemberError.value = err.message || 'Gagal menambahkan anggota aplikasi.'
+  } finally {
+    isSubmittingMembers.value = false
+  }
+}
+
+const openRemoveMemberModal = (member: any) => {
+  memberToRemove.value = member
+  removeMemberError.value = ''
+  showRemoveMemberModal.value = true
+}
+
+const handleConfirmRemoveMember = async () => {
+  if (!memberToRemove.value) return
+  isRemovingMember.value = true
+  removeMemberError.value = ''
+  try {
+    await fetchApi<any>(`/applications/${appId.value}/users/${memberToRemove.value.user_id}`, {
+      method: 'DELETE',
+    })
+
+    successMessage.value = `${memberToRemove.value.name} berhasil dikeluarkan dari aplikasi.`
+    showRemoveMemberModal.value = false
+    memberToRemove.value = null
+    await loadApp()
+  } catch (err: any) {
+    removeMemberError.value = err.message || 'Gagal menghapus anggota aplikasi.'
+  } finally {
+    isRemovingMember.value = false
+  }
+}
+
+const openMemberDetailModal = (member: any) => {
+  selectedMemberDetail.value = member
+  showMemberDetailModal.value = true
+}
+
+const handleMakePic = async (member: any) => {
+  if (!confirm(`Tetapkan ${member.name} sebagai PIC Utama aplikasi ini?`)) return
+  try {
+    await fetchApi<any>(`/applications/${appId.value}`, {
+      method: 'PUT',
+      body: { pic_id: member.user_id },
+    })
+    successMessage.value = `${member.name} kini ditetapkan sebagai PIC Utama aplikasi.`
+    await loadApp()
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal memperbarui PIC aplikasi.'
+  }
+}
+
 onMounted(loadApp)
 </script>
 
@@ -689,6 +855,15 @@ onMounted(loadApp)
             <span><strong>PIC:</strong> {{ app.pic?.name || 'Belum ditentukan' }}</span>
             <span><strong>Target Tier:</strong> {{ APPROVAL_TIER_LABELS[app.approval_tier_target] || app.approval_tier_target }}</span>
             <span><strong>Tipe:</strong> {{ APPLICATION_TYPE_LABELS[app.application_type] || app.application_type }}</span>
+            <button
+              type="button"
+              @click="activeTab = 'members'"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/80 hover:bg-blue-100 text-[#0066b3] font-semibold transition cursor-pointer"
+              title="Buka Daftar Anggota Aplikasi"
+            >
+              <Users class="w-3.5 h-3.5" />
+              <span>{{ app.members?.length ?? app.members_count ?? 0 }} Anggota Aplikasi</span>
+            </button>
           </div>
         </div>
 
@@ -872,23 +1047,38 @@ onMounted(loadApp)
           </button>
         </div>
 
-        <!-- Section Action Toolbar (Edit Section Content) -->
+        <!-- Section Action Toolbar (Edit Section Content / Add Member) -->
         <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-[#eaf1f6]">
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-slate-700">Konten: {{ tabs.find(t => t.id === activeTab)?.label }}</span>
-            <span v-if="isVersionEditable" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Mode Sunting Aktif
+            <span class="text-xs font-bold text-slate-700">
+              {{ activeTab === 'members' ? 'Anggota Tim Aplikasi' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}` }}
             </span>
-            <span v-else class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500">
-              Terkunci (Read-Only)
+            <template v-if="activeTab !== 'members'">
+              <span v-if="isVersionEditable" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Mode Sunting Aktif
+              </span>
+              <span v-else class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500">
+                Terkunci (Read-Only)
+              </span>
+            </template>
+            <span v-else class="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-[#0066b3] border border-blue-200">
+              Pengelolaan Tim Tingkat Aplikasi
             </span>
           </div>
 
-          <!-- Section Edit Button -->
+          <!-- Section Action Buttons -->
           <button
-            v-if="isVersionEditable && ['about', 'information', 'links', 'tech_stacks', 'architecture'].includes(activeTab)"
+            v-if="activeTab === 'members' && canManageMembers"
+            @click="openAddAppMemberModal"
+            class="button button-primary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer"
+          >
+            <UserPlus class="w-3.5 h-3.5" />
+            <span>Tambah Anggota</span>
+          </button>
+          <button
+            v-else-if="isVersionEditable && ['about', 'information', 'links', 'tech_stacks', 'architecture'].includes(activeTab)"
             @click="openSectionEditor"
-            class="button button-primary text-xs py-1.5 px-3 flex items-center gap-1.5"
+            class="button button-primary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer"
           >
             <Pencil class="w-3.5 h-3.5" />
             <span>{{ ['links', 'tech_stacks', 'architecture'].includes(activeTab) ? 'Tambah Item Baru' : 'Sunting Konten' }}</span>
@@ -897,35 +1087,206 @@ onMounted(loadApp)
 
         <!-- Section Content Panel -->
         <div class="min-h-[380px] relative">
-          <!-- Top subtle loading line indicator when reloading sections -->
-          <div v-if="isLoadingSections" class="h-0.5 w-full bg-blue-100 overflow-hidden absolute top-0 left-0 z-10">
-            <div class="h-full bg-[#0066b3] w-1/3 rounded-full animate-pulse"></div>
+          <!-- ANGGOTA APLIKASI PANEL -->
+          <div v-if="activeTab === 'members'" class="p-6">
+            <!-- Filter Bar & Search -->
+            <div class="mb-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div class="relative flex-1 max-w-md">
+                <Search class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  v-model="memberSearchQuery"
+                  type="text"
+                  placeholder="Cari nama, email, atau jabatan anggota..."
+                  class="w-full h-10 pl-10 pr-8 rounded-xl border border-slate-200 bg-[#f8fafc] text-xs font-medium text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10"
+                />
+                <button
+                  v-if="memberSearchQuery"
+                  @click="memberSearchQuery = ''"
+                  class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X class="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-slate-500 font-medium">
+                  Menampilkan <strong>{{ filteredMembers.length }}</strong> dari <strong>{{ app.members?.length || 0 }}</strong> personil
+                </span>
+                <button
+                  v-if="canManageMembers"
+                  @click="openAddAppMemberModal"
+                  class="button button-primary text-xs py-2 px-3.5 flex items-center gap-1.5 shrink-0"
+                >
+                  <UserPlus class="w-3.5 h-3.5" />
+                  <span>Tambah Anggota</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Empty State for Members -->
+            <EmptyState
+              v-if="!filteredMembers.length"
+              :icon="Users"
+              :title="memberSearchQuery ? 'Tidak ada personil yang sesuai' : 'Belum ada anggota tim terdaftar'"
+              :description="memberSearchQuery ? 'Coba ubah kata kunci pencarian Anda.' : 'Aplikasi ini belum memiliki personil pengembang. Tambahkan anggota tim untuk mulai berkolaborasi.'"
+            >
+              <template v-if="!memberSearchQuery && canManageMembers" #action>
+                <button
+                  @click="openAddAppMemberModal"
+                  class="button button-primary text-xs flex items-center gap-2 mt-2"
+                >
+                  <UserPlus class="w-4 h-4" />
+                  <span>Tambah Anggota Sekarang</span>
+                </button>
+              </template>
+            </EmptyState>
+
+            <!-- Members Table -->
+            <div v-else class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <th class="py-3 px-4">Personil</th>
+                      <th class="py-3 px-4">Jabatan</th>
+                      <th class="py-3 px-4">Peran KMS</th>
+                      <th class="py-3 px-4">Status Tim</th>
+                      <th class="py-3 px-4">Ditugaskan Pada</th>
+                      <th class="py-3 px-4 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
+                    <tr
+                      v-for="member in filteredMembers"
+                      :key="member.user_id"
+                      class="hover:bg-slate-50/60 transition group"
+                    >
+                      <!-- Personil Info -->
+                      <td class="py-3.5 px-4">
+                        <div class="flex items-center gap-3">
+                          <div
+                            class="w-9 h-9 rounded-xl grid place-items-center font-bold text-xs shrink-0"
+                            :class="member.user_id === app.pic?.id ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-[#0066b3] border border-blue-100'"
+                          >
+                            {{ initials(member.name) }}
+                          </div>
+                          <div class="min-w-0">
+                            <p class="font-bold text-slate-900 truncate">{{ member.name }}</p>
+                            <p class="text-[11px] text-slate-500 truncate">{{ member.email }}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <!-- Jabatan -->
+                      <td class="py-3.5 px-4">
+                        <span class="font-medium text-slate-700">{{ member.job_title || '–' }}</span>
+                      </td>
+
+                      <!-- Role KMS -->
+                      <td class="py-3.5 px-4">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                          {{ member.role_name || member.role_code }}
+                        </span>
+                      </td>
+
+                      <!-- Status Tim / PIC -->
+                      <td class="py-3.5 px-4">
+                        <span
+                          v-if="member.user_id === app.pic?.id"
+                          class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        >
+                          <Crown class="w-3 h-3 text-emerald-600" />
+                          PIC Utama
+                        </span>
+                        <span
+                          v-else
+                          class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-[#0066b3] border border-blue-100"
+                        >
+                          Anggota Tim
+                        </span>
+                      </td>
+
+                      <!-- Tanggal Ditugaskan -->
+                      <td class="py-3.5 px-4 text-slate-500 text-[11px]">
+                        {{ formatDate(member.assigned_at, true) }}
+                      </td>
+
+                      <!-- Aksi -->
+                      <td class="py-3.5 px-4 text-right">
+                        <div class="flex items-center justify-end gap-1.5">
+                          <!-- Detail Button -->
+                          <button
+                            type="button"
+                            @click="openMemberDetailModal(member)"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                            title="Lihat Detail Personil"
+                          >
+                            <Eye class="w-4 h-4" />
+                          </button>
+
+                          <!-- Jadikan PIC Utama (jika user punya hak edit dan member belum jadi PIC) -->
+                          <button
+                            v-if="canEditApp && member.user_id !== app.pic?.id"
+                            type="button"
+                            @click="handleMakePic(member)"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                            title="Tetapkan sebagai PIC Utama"
+                          >
+                            <Crown class="w-4 h-4" />
+                          </button>
+
+                          <!-- Hapus dari Aplikasi Button -->
+                          <button
+                            v-if="canManageMembers"
+                            type="button"
+                            :disabled="member.user_id === app.pic?.id"
+                            @click="openRemoveMemberModal(member)"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 disabled:cursor-not-allowed"
+                            :title="member.user_id === app.pic?.id ? 'PIC Utama tidak dapat dihapus. Alihkan PIC terlebih dahulu.' : 'Keluarkan dari aplikasi'"
+                          >
+                            <Trash2 class="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
-          <!-- Initial Loading State (only if no data yet) -->
-          <div v-if="isLoadingSections && !sectionsData" class="p-12 text-center text-xs text-slate-400">
-            <RefreshCw class="h-6 w-6 animate-spin text-[#0066b3] mx-auto mb-2" />
-            <p>Memuat seksi dokumentasi versi...</p>
-          </div>
+          <!-- DOCUMENTATION SECTIONS -->
+          <template v-else>
+            <!-- Top subtle loading line indicator when reloading sections -->
+            <div v-if="isLoadingSections" class="h-0.5 w-full bg-blue-100 overflow-hidden absolute top-0 left-0 z-10">
+              <div class="h-full bg-[#0066b3] w-1/3 rounded-full animate-pulse"></div>
+            </div>
 
-          <!-- Content Panel (Retains existing content smoothly during section refetch) -->
-          <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
-            <AboutSection v-if="activeTab === 'about'" :about="sectionsData.about" />
-            <InformationSection v-if="activeTab === 'information'" :information="sectionsData.information" />
-            <LinksSection v-if="activeTab === 'links'" :links="sectionsData.links || []" />
-            <RolesSection v-if="activeTab === 'roles'" :roles="sectionsData.roles || []" />
-            <FeaturesSection v-if="activeTab === 'features'" :features="sectionsData.features || []" />
-            <ArchitectureSection v-if="activeTab === 'architecture'" :architecture="sectionsData.architecture || []" />
-            <TechStacksSection v-if="activeTab === 'tech_stacks'" :techStacks="sectionsData.tech_stacks || []" />
-            <HistorySection v-if="activeTab === 'history'" :history="sectionsData.history || []" />
-            <TeamSection v-if="activeTab === 'team'" :team="sectionsData.team || []" />
-            <DocumentsSection
-              v-if="activeTab === 'documents'"
-              :appId="appId"
-              :versionId="selectedVersionId"
-              :documents="sectionsData.documents || []"
-            />
-          </div>
+            <!-- Initial Loading State (only if no data yet) -->
+            <div v-if="isLoadingSections && !sectionsData" class="p-12 text-center text-xs text-slate-400">
+              <RefreshCw class="h-6 w-6 animate-spin text-[#0066b3] mx-auto mb-2" />
+              <p>Memuat seksi dokumentasi versi...</p>
+            </div>
+
+            <!-- Content Panel (Retains existing content smoothly during section refetch) -->
+            <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
+              <AboutSection v-if="activeTab === 'about'" :about="sectionsData.about" />
+              <InformationSection v-if="activeTab === 'information'" :information="sectionsData.information" />
+              <LinksSection v-if="activeTab === 'links'" :links="sectionsData.links || []" />
+              <RolesSection v-if="activeTab === 'roles'" :roles="sectionsData.roles || []" />
+              <FeaturesSection v-if="activeTab === 'features'" :features="sectionsData.features || []" />
+              <ArchitectureSection v-if="activeTab === 'architecture'" :architecture="sectionsData.architecture || []" />
+              <TechStacksSection v-if="activeTab === 'tech_stacks'" :techStacks="sectionsData.tech_stacks || []" />
+              <HistorySection v-if="activeTab === 'history'" :history="sectionsData.history || []" />
+              <TeamSection v-if="activeTab === 'team'" :team="sectionsData.team || []" />
+              <DocumentsSection
+                v-if="activeTab === 'documents'"
+                :appId="appId"
+                :versionId="selectedVersionId"
+                :documents="sectionsData.documents || []"
+              />
+            </div>
+          </template>
         </div>
       </div>
     </template>
@@ -1542,5 +1903,276 @@ onMounted(loadApp)
         </div>
       </div>
     </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: TAMBAH ANGGOTA APLIKASI (POST /applications/:appId/users) -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isAddAppMemberOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isAddAppMemberOpen = false"
+      >
+        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] flex flex-col">
+          <!-- Modal Header -->
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Tambah Anggota Aplikasi</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Tugaskan personil sebagai pengembang atau kontributor aplikasi.</p>
+            </div>
+            <button @click="isAddAppMemberOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <!-- Error Banner -->
+          <div v-if="addMemberError" class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+            {{ addMemberError }}
+          </div>
+
+          <!-- User Search Filter -->
+          <div class="mt-4 relative">
+            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              v-model="userSearchQuery"
+              type="text"
+              placeholder="Cari personil berdasarkan nama, email, atau jabatan..."
+              class="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 bg-[#f8fafc] text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:bg-white"
+            />
+            <button
+              v-if="userSearchQuery"
+              @click="userSearchQuery = ''"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <!-- Quick Select All / Deselect Controls -->
+          <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
+            <span>Tersedia: <strong>{{ availableUsers.length }}</strong> personil</span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                v-if="availableUsers.length > 0"
+                @click="selectAllAvailableUsers"
+                class="text-[11px] font-semibold text-[#0066b3] hover:underline cursor-pointer"
+              >
+                Pilih Semua
+              </button>
+              <button
+                type="button"
+                v-if="selectedUserIds.length > 0"
+                @click="clearSelectedUsers"
+                class="text-[11px] font-semibold text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                Batal Pilih
+              </button>
+            </div>
+          </div>
+
+          <!-- Selectable User List -->
+          <div class="mt-2 flex-1 overflow-y-auto max-h-72 border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white">
+            <div
+              v-if="!availableUsers.length"
+              class="p-6 text-center text-xs text-slate-400"
+            >
+              {{ userSearchQuery ? 'Tidak ada personil yang sesuai pencarian.' : 'Seluruh personil yang tersedia sudah terdaftar sebagai anggota.' }}
+            </div>
+            <div
+              v-for="u in availableUsers"
+              :key="u.id"
+              @click="toggleUserSelection(u.id)"
+              class="p-3 px-4 flex items-center justify-between gap-3 hover:bg-blue-50/40 transition cursor-pointer"
+              :class="{ 'bg-blue-50/70': selectedUserIds.includes(u.id) }"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <input
+                  type="checkbox"
+                  :checked="selectedUserIds.includes(u.id)"
+                  class="w-4 h-4 rounded text-[#0066b3] focus:ring-blue-500 border-slate-300 pointer-events-none"
+                />
+                <div class="w-8 h-8 rounded-lg bg-blue-50 text-[#0066b3] font-bold text-xs grid place-items-center shrink-0">
+                  {{ initials(u.name) }}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-800 truncate">{{ u.name }}</p>
+                  <p class="text-[11px] text-slate-500 truncate">{{ u.email }} • {{ u.job_title || 'Staf' }}</p>
+                </div>
+              </div>
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 shrink-0">
+                {{ u.role_name || u.role_code }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="flex items-center justify-between pt-4 mt-4 border-t border-slate-100">
+            <span class="text-xs font-semibold text-slate-600">
+              <strong>{{ selectedUserIds.length }}</strong> personil dipilih
+            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="isAddAppMemberOpen = false"
+                class="button button-secondary text-xs"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                :disabled="!selectedUserIds.length || isSubmittingMembers"
+                @click="handleAssignMembers"
+                class="button button-primary text-xs flex items-center gap-2 disabled:opacity-50"
+              >
+                <Loader2 v-if="isSubmittingMembers" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ isSubmittingMembers ? 'Menambahkan...' : `Tambahkan (${selectedUserIds.length})` }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: HAPUS ANGGOTA APLIKASI (DELETE /applications/:appId/users/:userId) -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="showRemoveMemberModal && memberToRemove"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="showRemoveMemberModal = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <div class="flex items-center gap-3 text-red-600 mb-3">
+            <div class="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+              <AlertCircle class="h-5 w-5" />
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-800">Keluarkan Anggota?</h3>
+              <p class="text-xs text-slate-500">Cabut penugasan personil dari aplikasi ini.</p>
+            </div>
+          </div>
+
+          <div v-if="removeMemberError" class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+            {{ removeMemberError }}
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 mb-4 space-y-1.5">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Nama Personil:</span>
+              <strong class="text-slate-800">{{ memberToRemove.name }}</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">Email:</span>
+              <span class="text-slate-600">{{ memberToRemove.email }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">Jabatan:</span>
+              <span class="text-slate-600">{{ memberToRemove.job_title || '–' }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">Peran Sistem:</span>
+              <span class="font-mono font-bold text-[#0066b3]">{{ memberToRemove.role_name || memberToRemove.role_code }}</span>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+            Akun pengguna tidak akan dihapus dari sistem. Pengguna hanya tidak lagi memiliki akses penugasan khusus pada aplikasi <strong>{{ app.application_name }}</strong>.
+          </p>
+
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              class="button button-secondary text-xs"
+              @click="showRemoveMemberModal = false"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              :disabled="isRemovingMember"
+              @click="handleConfirmRemoveMember"
+              class="button button-danger text-xs disabled:opacity-50"
+            >
+              <Trash2 class="h-3.5 w-3.5" :class="{ 'animate-spin': isRemovingMember }" />
+              <span>{{ isRemovingMember ? 'Mengeluarkan...' : 'Ya, Keluarkan Personil' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: DETAIL ANGGOTA APLIKASI -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="showMemberDetailModal && selectedMemberDetail"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="showMemberDetailModal = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <h3 class="text-base font-bold text-slate-900">Informasi Anggota Tim</h3>
+            <button @click="showMemberDetailModal = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div class="mt-4 flex items-center gap-4 p-4 rounded-xl bg-blue-50/50 border border-blue-100">
+            <div class="w-12 h-12 rounded-2xl bg-[#0066b3] text-white font-bold text-base grid place-items-center shrink-0">
+              {{ initials(selectedMemberDetail.name) }}
+            </div>
+            <div class="min-w-0">
+              <h4 class="text-sm font-bold text-slate-900 truncate">{{ selectedMemberDetail.name }}</h4>
+              <p class="text-xs text-slate-500 truncate">{{ selectedMemberDetail.email }}</p>
+              <span
+                v-if="selectedMemberDetail.user_id === app.pic?.id"
+                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800"
+              >
+                <Crown class="w-3 h-3 text-emerald-700" /> PIC Utama Aplikasi
+              </span>
+              <span
+                v-else
+                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-[#0066b3]"
+              >
+                Anggota Tim Aplikasi
+              </span>
+            </div>
+          </div>
+
+          <div class="mt-4 space-y-2 text-xs">
+            <div class="flex justify-between py-1.5 border-b border-slate-100">
+              <span class="text-slate-400 font-medium">Jabatan:</span>
+              <span class="text-slate-800 font-semibold">{{ selectedMemberDetail.job_title || '–' }}</span>
+            </div>
+            <div class="flex justify-between py-1.5 border-b border-slate-100">
+              <span class="text-slate-400 font-medium">Peran Akun KMS:</span>
+              <span class="font-mono font-bold text-[#0066b3]">{{ selectedMemberDetail.role_name || selectedMemberDetail.role_code }}</span>
+            </div>
+            <div class="flex justify-between py-1.5 border-b border-slate-100">
+              <span class="text-slate-400 font-medium">Aplikasi:</span>
+              <span class="text-slate-800 font-semibold">{{ app.application_name }}</span>
+            </div>
+            <div class="flex justify-between py-1.5">
+              <span class="text-slate-400 font-medium">Ditugaskan Pada:</span>
+              <span class="text-slate-700">{{ formatDate(selectedMemberDetail.assigned_at, true) }}</span>
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-4 mt-4 border-t border-slate-100">
+            <button
+              type="button"
+              class="button button-secondary text-xs"
+              @click="showMemberDetailModal = false"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
   </div>
 </template>
