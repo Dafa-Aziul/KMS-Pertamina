@@ -37,8 +37,8 @@ interface DashboardSummary {
   }
 }
 
-const summary = ref<DashboardSummary | null>(null)
-const isLoading = ref(true)
+const summary = useState<DashboardSummary | null>('cached_dashboard_summary', () => null)
+const isLoading = ref(summary.value === null)
 
 const loadDashboard = async () => {
   isLoading.value = true
@@ -79,6 +79,11 @@ onMounted(async () => {
       </button>
     </div>
 
+    <!-- Slim top loading indicator during refresh -->
+    <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+    </div>
+
     <!-- HERO BANNER FIGMA STYLE (Solid #0066B3, Zero Gradient) -->
     <div class="hero">
       <span class="uppercase tracking-widest font-bold text-[10px] opacity-90">
@@ -109,7 +114,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.total_functions ?? 0 }}
           </p>
@@ -126,7 +131,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.total_projects ?? 0 }}
           </p>
@@ -143,7 +148,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.total_applications ?? 0 }}
           </p>
@@ -162,7 +167,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.my_pending_approvals_count ?? 0 }}
           </p>
@@ -179,7 +184,7 @@ onMounted(async () => {
       <div class="bg-white rounded-2xl p-6 border border-[#eaf1f6] shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
         <h3 class="font-bold text-slate-800 text-sm mb-4">Distribusi Status Aplikasi</h3>
         
-        <div v-if="isLoading" class="space-y-3">
+        <div v-if="isLoading && !summary" class="space-y-3">
           <div v-for="i in 4" :key="i" class="h-6 bg-slate-100 animate-pulse rounded"></div>
         </div>
 
@@ -230,7 +235,7 @@ onMounted(async () => {
       <div class="bg-white rounded-2xl p-6 border border-[#eaf1f6] shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
         <h3 class="font-bold text-slate-800 text-sm mb-4">Pipeline Status Versi</h3>
         
-        <div v-if="isLoading" class="space-y-3">
+        <div v-if="isLoading && !summary" class="space-y-3">
           <div v-for="i in 4" :key="i" class="h-6 bg-slate-100 animate-pulse rounded"></div>
         </div>
 
@@ -334,7 +339,7 @@ onMounted(async () => {
       </div>
 
       <!-- Shimmer Placeholder -->
-      <div v-if="isLoading" class="p-6 space-y-4">
+      <div v-if="isLoading && !summary" class="p-6 space-y-4">
         <div v-for="i in 3" :key="i" class="h-12 bg-slate-100 animate-pulse rounded-xl"></div>
       </div>
 

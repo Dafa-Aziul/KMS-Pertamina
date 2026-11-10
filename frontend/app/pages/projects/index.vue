@@ -20,11 +20,11 @@ import { assetUrl } from '~/composables/useApi'
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
 
-const projects = ref<any[]>([])
-const functions = ref<any[]>([])
+const projects = useState<any[]>('cached_projects_list', () => [])
+const functions = useState<any[]>('cached_functions_list', () => [])
 const userOptions = ref<any[]>([])
-const meta = ref<any>(null)
-const isLoading = ref(true)
+const meta = useState<any>('cached_projects_meta', () => null)
+const isLoading = ref(projects.value.length === 0)
 const errorMessage = ref('')
 const formSuccess = ref('')
 
@@ -332,8 +332,13 @@ onMounted(() => {
       <button class="font-semibold underline" @click="loadProjects">Coba lagi</button>
     </div>
 
-    <!-- Loading skeleton -->
-    <div v-if="isLoading" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <!-- Slim top loading indicator during search / pagination / filter -->
+    <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+    </div>
+
+    <!-- Loading skeleton (Only when there are no projects loaded yet) -->
+    <div v-if="isLoading && !projects.length" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       <div v-for="i in 6" :key="i" class="h-52 animate-pulse rounded-2xl border border-[#eaf1f6] bg-white p-5">
         <div class="flex gap-3">
           <div class="h-10 w-10 rounded-xl bg-slate-100"></div>
@@ -350,7 +355,7 @@ onMounted(() => {
     </div>
 
     <!-- Empty -->
-    <div v-else-if="!projects.length && !errorMessage" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
+    <div v-else-if="!projects.length && !errorMessage && !isLoading" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
       <EmptyState
         :icon="FolderKanban"
         :title="search || functionId ? 'Tidak ada proyek yang cocok' : 'Belum ada proyek'"
@@ -360,8 +365,12 @@ onMounted(() => {
       />
     </div>
 
-    <!-- Project grid -->
-    <div v-else class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+    <!-- Project grid (Preserves DOM smoothly during background search/pagination/filter) -->
+    <div
+      v-else-if="projects.length"
+      class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 transition-opacity duration-150"
+      :class="{ 'opacity-60 pointer-events-none': isLoading }"
+    >
       <NuxtLink
         v-for="(project, index) in projects"
         :key="project.id"
@@ -444,7 +453,7 @@ onMounted(() => {
 
     <!-- Pagination -->
     <div
-      v-if="meta && meta.total_pages > 1 && !isLoading"
+      v-if="meta && meta.total_pages > 1"
       class="mt-6 flex items-center justify-between text-xs text-slate-500"
     >
       <span>Halaman {{ meta.page }} dari {{ meta.total_pages }} · {{ meta.total_items }} proyek</span>

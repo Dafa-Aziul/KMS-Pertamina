@@ -814,8 +814,13 @@ onMounted(loadApp)
       </button>
     </div>
 
-    <!-- Loading Skeleton -->
-    <div v-if="isLoadingApp" class="space-y-4">
+    <!-- Top Slim Loading Indicator during background app refresh -->
+    <div v-if="isLoadingApp && app" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+    </div>
+
+    <!-- Loading Skeleton (Initial Load Only) -->
+    <div v-if="isLoadingApp && !app" class="space-y-4">
       <div class="h-40 animate-pulse rounded-2xl bg-white"></div>
       <div class="h-96 animate-pulse rounded-2xl bg-white"></div>
     </div>
@@ -1285,8 +1290,8 @@ onMounted(loadApp)
 
         <!-- Section Content Panel -->
         <div class="min-h-[380px] relative">
-          <!-- VIRTUAL MINDMAP PANEL -->
-          <div v-if="activeTab === 'mindmap'">
+          <!-- VIRTUAL MINDMAP PANEL (v-show preserves mounted state for 0ms instant tab switching) -->
+          <div v-show="activeTab === 'mindmap'">
             <MindmapSection
               ref="mindmapSectionRef"
               :appId="appId"
@@ -1302,10 +1307,10 @@ onMounted(loadApp)
           </div>
 
           <!-- DOCUMENTATION SECTIONS -->
-          <template v-else>
+          <div v-show="activeTab !== 'mindmap'">
             <!-- Top subtle loading line indicator when reloading sections -->
             <div v-if="isLoadingSections" class="h-0.5 w-full bg-blue-100 overflow-hidden absolute top-0 left-0 z-10">
-              <div class="h-full bg-[#0066b3] w-1/3 rounded-full animate-pulse"></div>
+              <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
             </div>
 
             <!-- Initial Loading State (only if no data yet) -->
@@ -1316,23 +1321,24 @@ onMounted(loadApp)
 
             <!-- Content Panel (Retains existing content smoothly during section refetch) -->
             <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
-              <AboutSection v-if="activeTab === 'about'" :about="sectionsData.about" />
-              <InformationSection v-if="activeTab === 'information'" :information="sectionsData.information" />
-              <LinksSection v-if="activeTab === 'links'" :links="sectionsData.links || []" />
-              <RolesSection v-if="activeTab === 'roles'" :roles="sectionsData.roles || []" />
-              <FeaturesSection v-if="activeTab === 'features'" :features="sectionsData.features || []" />
-              <ArchitectureSection v-if="activeTab === 'architecture'" :architecture="sectionsData.architecture || []" />
-              <TechStacksSection v-if="activeTab === 'tech_stacks'" :techStacks="sectionsData.tech_stacks || []" />
-              <HistorySection v-if="activeTab === 'history'" :history="sectionsData.history || []" />
-              <TeamSection v-if="activeTab === 'team'" :team="sectionsData.team || []" />
-              <DocumentsSection
-                v-if="activeTab === 'documents'"
-                :appId="appId"
-                :versionId="selectedVersionId"
-                :documents="sectionsData.documents || []"
-              />
+              <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" /></div>
+              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" /></div>
+              <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" /></div>
+              <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" /></div>
+              <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" /></div>
+              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" /></div>
+              <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" /></div>
+              <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" /></div>
+              <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" /></div>
+              <div v-show="activeTab === 'documents'">
+                <DocumentsSection
+                  :appId="appId"
+                  :versionId="selectedVersionId"
+                  :documents="sectionsData.documents || []"
+                />
+              </div>
             </div>
-          </template>
+          </div>
         </div>
       </div>
     </template>

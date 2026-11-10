@@ -271,8 +271,13 @@ onMounted(loadProject)
       <ChevronLeft class="h-3.5 w-3.5" /> Semua proyek
     </NuxtLink>
 
-    <!-- Loading State -->
-    <div v-if="isLoading" class="space-y-4">
+    <!-- Slim top loading indicator during background refresh -->
+    <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+    </div>
+
+    <!-- Loading State (Initial Load Only) -->
+    <div v-if="isLoading && !project" class="space-y-4">
       <div class="h-32 animate-pulse rounded-2xl bg-white"></div>
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
         <div class="h-72 animate-pulse rounded-2xl bg-white"></div>

@@ -10,6 +10,8 @@ export default defineNuxtConfig({
     },
   },
   app: {
+    pageTransition: false,
+    layoutTransition: false,
     head: {
       link: [
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },

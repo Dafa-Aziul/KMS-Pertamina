@@ -26,8 +26,8 @@ import { assetUrl } from '~/composables/useApi'
 const { fetchApi } = useApi()
 
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
-const pendingItems = ref<any[]>([])
-const isLoading = ref(true)
+const pendingItems = useState<any[]>('cached_pending_approvals', () => [])
+const isLoading = ref(pendingItems.value.length === 0)
 const errorMessage = ref('')
 const successMessage = ref('')
 
@@ -222,7 +222,13 @@ onMounted(loadPending)
     </div>
 
     <!-- Loading Skeleton -->
-    <div v-if="isLoading" class="space-y-4">
+    <!-- Slim top loading indicator during refresh -->
+    <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+    </div>
+
+    <!-- Loading Skeleton (Initial Load Only) -->
+    <div v-if="isLoading && !pendingItems.length" class="space-y-4">
       <div v-for="i in 3" :key="i" class="h-44 animate-pulse rounded-2xl bg-white border border-[#eaf1f6]"></div>
     </div>
 
@@ -241,7 +247,7 @@ onMounted(loadPending)
     </div>
 
     <!-- Approval List Cards -->
-    <div v-else class="space-y-4">
+    <div v-else class="space-y-4 transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isLoading }">
       <div
         v-for="item in pendingItems"
         :key="item.version_id"

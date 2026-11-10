@@ -218,9 +218,9 @@ defineExpose({
       </button>
     </div>
 
-    <!-- Loading Skeleton -->
+    <!-- Loading Skeleton (Initial Load Only) -->
     <div
-      v-if="isLoading"
+      v-if="isLoading && !mindmapData"
       class="h-80 animate-pulse rounded-2xl bg-slate-50 border border-slate-100 flex flex-col items-center justify-center text-slate-400 gap-3"
     >
       <GitBranch class="h-8 w-8 text-[#0066b3] animate-spin" />
@@ -232,6 +232,11 @@ defineExpose({
 
     <!-- Mindmap View Content -->
     <template v-else-if="mindmapData">
+      <!-- Slim top loading indicator during background refresh -->
+      <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-3">
+        <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+      </div>
+
       <!-- ROOT SYSTEM CARD -->
       <div class="rounded-2xl border border-blue-900/20 bg-[#004B87] p-5 sm:p-6 text-white shadow-lg">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">

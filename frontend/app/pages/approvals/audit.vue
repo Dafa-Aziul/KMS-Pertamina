@@ -149,7 +149,13 @@ onMounted(loadLogs)
     </div>
 
     <!-- Loading Skeleton -->
-    <div v-if="isLoading" class="space-y-3">
+    <!-- Slim top loading indicator during filter / pagination -->
+    <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+    </div>
+
+    <!-- Loading Skeleton (Initial Load Only) -->
+    <div v-if="isLoading && !auditLogs.length" class="space-y-3">
       <div v-for="i in 5" :key="i" class="h-20 animate-pulse rounded-2xl bg-white border border-[#eaf1f6]"></div>
     </div>
 
@@ -165,10 +171,11 @@ onMounted(loadLogs)
       />
     </div>
 
-    <!-- Audit Logs Table -->
+    <!-- Audit Logs Table (Retains DOM smoothly during background filter / pagination) -->
     <div
       v-else
-      class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
+      class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition-opacity duration-150"
+      :class="{ 'opacity-60 pointer-events-none': isLoading }"
     >
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
