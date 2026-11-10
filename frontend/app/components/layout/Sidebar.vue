@@ -38,8 +38,12 @@ const isActive = (path: string) => {
   <aside class="sidebar">
     <!-- Brand Logo -->
     <NuxtLink to="/" class="brand">
-      <div class="brand-logo">
-        KMS
+      <div class="brand-logo overflow-hidden">
+        <img
+          src="/images/kms-icon.png"
+          alt="Logo KMS Pertamina"
+          class="w-full h-full object-contain p-0.5"
+        />
       </div>
       <div>
         <strong>KMS Pertamina</strong>

@@ -74,13 +74,18 @@ const selectPersona = (userEmail: string, userPass: string) => {
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         <!-- LEFT COLUMN: Headline & Login Card -->
         <div class="order-2 lg:order-1 lg:col-span-5 flex flex-col justify-center">
-          <div class="mb-5">
-            <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
-              Selamat datang di <span class="text-[#0066b3]">KMS</span>
-            </h1>
-            <p class="text-sm font-medium text-slate-500 mt-1">
-              Knowledge Management System
-            </p>
+          <div class="mb-5 flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-center p-1 shrink-0">
+              <img src="/images/kms-icon.png" alt="Logo KMS Pertamina" class="w-full h-full object-contain" />
+            </div>
+            <div>
+              <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                Selamat datang di <span class="text-[#0066b3]">KMS</span>
+              </h1>
+              <p class="text-xs font-semibold text-slate-500">
+                Knowledge Management System
+              </p>
+            </div>
           </div>
 
           <!-- Solid White Card with Soft Shadow -->
