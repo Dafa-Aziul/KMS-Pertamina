@@ -9,7 +9,6 @@ import {
   Users,
   ExternalLink,
   ChevronRight,
-  GitBranch,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -70,15 +69,6 @@ const isActive = (path: string) => {
           >
             <FolderKanban class="w-4 h-4 shrink-0" />
             <span>Projects & Apps</span>
-          </NuxtLink>
-
-          <NuxtLink
-            to="/mindmap"
-            class="nav-item"
-            :class="{ active: isActive('/mindmap') }"
-          >
-            <GitBranch class="w-4 h-4 shrink-0" />
-            <span>Virtual Mindmap</span>
           </NuxtLink>
         </div>
       </div>

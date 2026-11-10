@@ -43,6 +43,7 @@ import TechStacksSection from '~/components/sections/TechStacksSection.vue'
 import HistorySection from '~/components/sections/HistorySection.vue'
 import TeamSection from '~/components/sections/TeamSection.vue'
 import DocumentsSection from '~/components/sections/DocumentsSection.vue'
+import MindmapSection from '~/components/sections/MindmapSection.vue'
 
 const route = useRoute()
 const { fetchApi } = useApi()
@@ -79,9 +80,18 @@ const tabs = computed(() => [
   { id: 'history', label: '8. History' },
   { id: 'team', label: '9. Team' },
   { id: 'documents', label: '10. Documents' },
+  { id: 'mindmap', label: 'Mindmap' },
 ])
 
 // Current active version object
+const mindmapSectionRef = ref<any>(null)
+const handleMindmapTabSelect = (tabId: string) => {
+  activeTab.value = tabId
+}
+const handleMindmapVersionSelect = (vId: string) => {
+  selectedVersionId.value = vId
+}
+
 const currentVersion = computed(() => {
   if (!app.value?.all_versions?.length) return null
   return app.value.all_versions.find((v: any) => v.id === selectedVersionId.value) || app.value.all_versions[0]
@@ -335,7 +345,7 @@ watch(
       }
     }
     if (query.tab && typeof query.tab === 'string') {
-      const validTab = tabs.find((t) => t.id === query.tab)
+      const validTab = tabs.value.find((t) => t.id === query.tab)
       if (validTab && activeTab.value !== validTab.id) {
         activeTab.value = validTab.id
       }
@@ -758,13 +768,14 @@ onMounted(loadApp)
         <ChevronLeft class="h-3.5 w-3.5" /> Kembali ke Proyek
       </NuxtLink>
 
-      <NuxtLink
-        :to="`/mindmap?appId=${appId}`"
-        class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 transition"
+      <button
+        type="button"
+        @click="activeTab = 'mindmap'"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 transition cursor-pointer"
       >
         <GitBranch class="h-3.5 w-3.5" />
         <span>Buka Mindmap Aplikasi</span>
-      </NuxtLink>
+      </button>
     </div>
 
     <!-- Loading Skeleton -->
@@ -1051,9 +1062,9 @@ onMounted(loadApp)
         <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-[#eaf1f6]">
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold text-slate-700">
-              {{ activeTab === 'members' ? 'Anggota Tim Aplikasi' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}` }}
+              {{ activeTab === 'members' ? 'Anggota Tim Aplikasi' : activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}` }}
             </span>
-            <template v-if="activeTab !== 'members'">
+            <template v-if="activeTab !== 'members' && activeTab !== 'mindmap'">
               <span v-if="isVersionEditable" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Mode Sunting Aktif
               </span>
@@ -1061,8 +1072,11 @@ onMounted(loadApp)
                 Terkunci (Read-Only)
               </span>
             </template>
-            <span v-else class="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-[#0066b3] border border-blue-200">
+            <span v-else-if="activeTab === 'members'" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-[#0066b3] border border-blue-200">
               Pengelolaan Tim Tingkat Aplikasi
+            </span>
+            <span v-else-if="activeTab === 'mindmap'" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
+              <Sparkles class="w-3 h-3 text-purple-600" /> Agregasi Real-Time (4 Cabang)
             </span>
           </div>
 
@@ -1074,6 +1088,14 @@ onMounted(loadApp)
           >
             <UserPlus class="w-3.5 h-3.5" />
             <span>Tambah Anggota</span>
+          </button>
+          <button
+            v-else-if="activeTab === 'mindmap'"
+            @click="mindmapSectionRef?.loadMindmap()"
+            class="button button-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <RefreshCw class="w-3.5 h-3.5" />
+            <span>Segarkan Mindmap</span>
           </button>
           <button
             v-else-if="isVersionEditable && ['about', 'information', 'links', 'tech_stacks', 'architecture'].includes(activeTab)"
@@ -1253,6 +1275,22 @@ onMounted(loadApp)
                 </table>
               </div>
             </div>
+          </div>
+
+          <!-- VIRTUAL MINDMAP PANEL -->
+          <div v-else-if="activeTab === 'mindmap'">
+            <MindmapSection
+              ref="mindmapSectionRef"
+              :appId="appId"
+              :versionId="selectedVersionId"
+              :versions="app?.all_versions || []"
+              :appName="app?.application_name"
+              :projectName="app?.project?.project_name"
+              :divisionName="app?.project?.function?.name"
+              :imageUrl="app?.image_url"
+              @selectVersion="handleMindmapVersionSelect"
+              @navigateToTab="handleMindmapTabSelect"
+            />
           </div>
 
           <!-- DOCUMENTATION SECTIONS -->
