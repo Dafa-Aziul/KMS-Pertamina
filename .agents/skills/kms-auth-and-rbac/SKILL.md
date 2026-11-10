@@ -91,8 +91,6 @@ erDiagram
     roles ||--o{ users : "assigned_to"
     roles ||--o{ role_permissions : "granted"
     permissions ||--o{ role_permissions : "includes"
-    users ||--o{ user_projects : "assigned_to"
-    projects ||--o{ user_projects : "manages"
     users ||--o{ user_applications : "assigned_to"
     applications ||--o{ user_applications : "manages"
     projects ||--o{ applications : "contains"
@@ -261,7 +259,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
       // Fetch parent project and function of the application
       const app = await prisma.applications.findUnique({
         where: { id: appId },
-        select: { id: true, project_id: true, project: { select: { function_id: true } } }
+        select: { id: true, pic_id: true, project_id: true, project: { select: { function_id: true, team_leader_id: true, manager_id: true, vp_id: true } } }
       });
 
       if (!app) {
@@ -274,13 +272,13 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Application does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Team Leader Rule: Unlocks all applications under their assigned project
-      const projectAssignment = await prisma.user_projects.findUnique({
-        where: { user_id_project_id: { user_id: userId, project_id: app.project_id } }
-      });
-      if (projectAssignment) return next();
+      // 3. Project Structural Leaders (Team Leader / Manager / VP of parent project)
+      if (app.project.team_leader_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) {
+        return next();
+      }
 
-      // 4. PIC / Developer Rule: Unlocks specifically assigned applications
+      // 4. Contextual PIC or Application Member Rule
+      if (app.pic_id === userId) return next();
       const appAssignment = await prisma.user_applications.findUnique({
         where: { user_id_application_id: { user_id: userId, application_id: appId } }
       });
@@ -298,7 +296,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const project = await prisma.projects.findUnique({
         where: { id: projectId },
-        select: { id: true, function_id: true }
+        select: { id: true, function_id: true, team_leader_id: true, manager_id: true, vp_id: true }
       });
 
       if (!project) {
@@ -311,11 +309,20 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Project does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Team Leader Rule: Assigned to this specific project
-      const assigned = await prisma.user_projects.findUnique({
-        where: { user_id_project_id: { user_id: userId, project_id: projectId } }
+      // 3. Project Structural Leader Rule
+      if (project.team_leader_id === userId || project.manager_id === userId || project.vp_id === userId) {
+        return next();
+      }
+
+      // 4. Application PIC / Member Rule (automatic parent project visibility)
+      const hasAppInProject = await prisma.applications.findFirst({
+        where: {
+          project_id: projectId,
+          OR: [{ pic_id: userId }, { members: { some: { user_id: userId } } }]
+        },
+        select: { id: true }
       });
-      if (assigned) return next();
+      if (hasAppInProject) return next();
 
       return ApiResponse.error(res, 'You do not have access to this project.', 'FORBIDDEN_RESOURCE', 403);
     }

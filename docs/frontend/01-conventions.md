@@ -118,7 +118,7 @@ Status HTTP + `error` code. Yang spesifik endpoint ada di dokumen masing-masing.
 | `ApplicationType` | `WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM` |
 | `DevelopmentStatus` | `DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED` |
 | `UserStatus` | `ACTIVE`, `INACTIVE` (input juga menerima `NON_ACTIVE`, `true/false`, `1/0`) |
-| Role sistem | `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_PIC` (+ role custom, contoh `ROLE_INTERN`) |
+| Role sistem | `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER` (+ role custom, contoh `ROLE_INTERN`) |
 
 Siklus status versi:
 

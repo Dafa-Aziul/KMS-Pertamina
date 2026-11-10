@@ -7,13 +7,15 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 | Method | Path | Guard / Permission | Fungsi |
 |---|---|---|---|
 | `GET` | `/projects` | `authGuard` · `PROJECT_VIEW` (ter-scope otomatis) | Daftar proyek yang berhak dilihat user |
-| `GET` | `/projects/:projectId` | `authGuard` · `PROJECT_VIEW` · `requireResourceAccess('project')` | Detail proyek beserta daftar anggota & aplikasi (ter-scope) |
-| `POST` | `/projects` | `authGuard` · `PROJECT_CREATE` | Buat proyek baru + auto-assign Team Leader ke `user_projects` |
-| `PUT` | `/projects/:projectId` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Perbarui data proyek & struktural (TL/Manager/VP) |
+| `GET` | `/projects/:projectId` | `authGuard` · `PROJECT_VIEW` · `requireResourceAccess('project')` | Detail proyek beserta daftar aplikasi (ter-scope) |
+| `POST` | `/projects` | `authGuard` · `PROJECT_CREATE` | Buat proyek baru (mendukung JSON atau `multipart/form-data` dengan field `image`) |
+| `PUT` | `/projects/:projectId` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Perbarui data proyek & struktural (`team_leader_id`, `manager_id`, `vp_id`) |
 | `DELETE` | `/projects/:projectId` | `authGuard` · `PROJECT_DELETE` · `requireResourceAccess('project')` | Hapus proyek (ditolak jika masih memiliki aplikasi) |
-| `POST` | `/projects/:projectId/users` | `authGuard` · `PROJECT_ASSIGN_USER` · `requireResourceAccess('project')` | Tambahkan anggota tim ke proyek |
-| `DELETE` | `/projects/:projectId/users/:userId` | `authGuard` · `PROJECT_ASSIGN_USER` · `requireResourceAccess('project')` | Hapus anggota dari proyek |
 | `POST` | `/projects/:projectId/upload-image` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Upload gambar sampul/banner proyek (`multipart/form-data`) |
+
+> [!NOTE]
+> **Pemisahan Struktural Proyek vs Anggota Aplikasi:**
+> Di level **Project**, sistem hanya menyimpan 3 pimpinan struktural (`team_leader_id`, `manager_id`, `vp_id`). Penugasan anggota tim teknis (developer / intern) dilakukan **murni di level Aplikasi** (`POST /applications/:appId/users` / `user_applications`). Tidak ada tabel atau endpoint `user_projects`.
 
 ---
 
@@ -63,7 +65,6 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
         "email": "vp.it@pertamina.com"
       },
       "applications_count": 3,
-      "members_count": 4,
       "created_at": "2026-10-28T01:00:00.000Z",
       "updated_at": "2026-10-28T01:00:00.000Z"
     }
@@ -86,12 +87,12 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 
 ### `GET /projects/:projectId` — Detail Proyek
 
-- **Tujuan:** Mengambil detail proyek beserta daftar `members` proyek dan `applications` di bawahnya.
+- **Tujuan:** Mengambil detail proyek beserta daftar `applications` di bawahnya.
 - **Auth/Guard:** `authGuard` · permission `PROJECT_VIEW` · `requireResourceAccess('project')`
 
 #### Catatan Penting Scoping Aplikasi di Dalam Proyek
-- Jika user memiliki akses penuh ke proyek (`Super Admin`, `VP`, `Manager` divisi, `team_leader` proyek, atau terdaftar di `user_projects`), maka array `applications` berisi **seluruh aplikasi** di proyek tersebut.
-- Jika user (misal `PIC` atau `ROLE_INTERN`) hanya ditugaskan ke **aplikasi tertentu** (`user_applications`), ia tetap diizinkan membuka `GET /projects/:projectId`, tetapi array `applications` yang dikembalikan **hanya aplikasi yang ditugaskan kepadanya**.
+- Jika user memiliki akses penuh ke proyek (`Super Admin`, `VP`, `Manager` divisi, atau pimpinan struktural proyek `team_leader_id` / `manager_id` / `vp_id`), maka array `applications` berisi **seluruh aplikasi** di proyek tersebut.
+- Jika user (misal `ROLE_DEVELOPER` atau `ROLE_INTERN`) hanya ditugaskan ke **aplikasi tertentu** (`pic_id` atau `user_applications`), ia tetap diizinkan membuka `GET /projects/:projectId`, tetapi array `applications` yang dikembalikan **hanya aplikasi yang ditugaskan kepadanya**.
 
 #### Contoh Response Sukses (`200 OK`)
 
@@ -110,20 +111,8 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
     "manager": { "id": "...", "name": "Siti Rahma", "email": "mgr.it@pertamina.com" },
     "vp": { "id": "...", "name": "Hendra Wijaya", "email": "vp.it@pertamina.com" },
     "applications_count": 3,
-    "members_count": 1,
     "created_at": "2026-10-28T01:00:00.000Z",
     "updated_at": "2026-10-28T01:00:00.000Z",
-    "members": [
-      {
-        "user_id": "u1111111-1111-1111-1111-111111111111",
-        "name": "Dedi Kurniawan",
-        "email": "tl.erp@pertamina.com",
-        "job_title": "Lead Solution Architect",
-        "role_code": "ROLE_TEAM_LEADER",
-        "role_name": "Team Leader / Asst. Manager",
-        "assigned_at": "2026-10-28T01:00:00.000Z"
-      }
-    ],
     "applications": [
       {
         "id": "cccccccc-dddd-eeee-ffff-000000000000",
@@ -149,9 +138,9 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 
 ### `POST /projects` — Buat Proyek Baru
 
-- **Tujuan:** Membuat proyek baru. Jika `team_leader_id` diisi, user tersebut otomatis ditambahkan ke tabel `user_projects`. Pejabat yang dipilih (`team_leader_id`, `manager_id`, `vp_id`) akan menerima notifikasi `PROJECT_ASSIGNED`.
+- **Tujuan:** Membuat proyek baru (bisa `application/json` atau `multipart/form-data` jika sekaligus mengunggah banner `image`). Pejabat yang dipilih (`team_leader_id`, `manager_id`, `vp_id`) akan menerima notifikasi `PROJECT_ASSIGNED`.
 - **Auth/Guard:** `authGuard` · permission `PROJECT_CREATE`
-- **Content-Type:** `application/json`
+- **Content-Type:** `application/json` atau `multipart/form-data`
 
 #### Request Body
 
@@ -212,45 +201,6 @@ Sama dengan field pada `POST /projects`.
 |---|---|---|
 | `400` | `PROJECT_HAS_APPLICATIONS` | Proyek masih memiliki aplikasi (`applications_count > 0`) |
 | `404` | `PROJECT_NOT_FOUND` | Proyek tidak ditemukan |
-
----
-
-### `POST /projects/:projectId/users` — Tambah Anggota Proyek
-
-- **Tujuan:** Menambahkan satu atau beberapa user ke proyek (`user_projects`, sifatnya *additive* / `skipDuplicates`) dan mengirimkan notifikasi `PROJECT_ASSIGNED`.
-- **Auth/Guard:** `authGuard` · permission `PROJECT_ASSIGN_USER` · `requireResourceAccess('project')`
-
-#### Request Body
-
-| Field | Tipe | Wajib? | Aturan Validasi |
-|---|---|---|---|
-| `user_ids` | `string[] (UUID)` | Ya | Minimal 1 UUID user |
-
-#### Contoh Response Sukses (`200 OK`)
-
-```json
-{
-  "success": true,
-  "message": "Pengguna berhasil ditugaskan ke dalam proyek.",
-  "data": {
-    "project_id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
-    "total_members": 5
-  }
-}
-```
-
----
-
-### `DELETE /projects/:projectId/users/:userId` — Hapus Anggota Proyek
-
-- **Tujuan:** Mencabut penugasan satu user dari proyek dan mengirimkan notifikasi `PROJECT_UNASSIGNED`.
-- **Auth/Guard:** `authGuard` · permission `PROJECT_ASSIGN_USER` · `requireResourceAccess('project')`
-
-#### Error yang Mungkin
-
-| HTTP | `error` | Kapan Terjadi |
-|---|---|---|
-| `404` | `MEMBER_NOT_FOUND` | User tidak terdaftar sebagai anggota proyek tersebut |
 
 ---
 

@@ -23,9 +23,9 @@ The KMS platform mandates 5 default system roles in `roles`:
 
 ---
 
-## 2. Granular Master Permissions (44 System Permissions)
+## 2. Granular Master Permissions (43 System Permissions)
 
-All operations across all modules are governed by 44 granular permissions in the `permissions` table:
+All operations across all modules are governed by 43 granular permissions in the `permissions` table:
 
 | Module Group | Permission Code | Description |
 |---|---|---|
@@ -37,7 +37,6 @@ All operations across all modules are governed by 44 granular permissions in the
 | **PROJECT** | `PROJECT_CREATE` | Create new project under division |
 | **PROJECT** | `PROJECT_UPDATE` | Update project metadata and status |
 | **PROJECT** | `PROJECT_DELETE` | Archive or delete project |
-| **PROJECT** | `PROJECT_ASSIGN_USER` | Assign managers/leads to project (`user_projects`) |
 | **APPLICATION** | `APPLICATION_VIEW` | View applications catalog |
 | **APPLICATION** | `APPLICATION_CREATE` | Register new application under project |
 | **APPLICATION** | `APPLICATION_UPDATE` | Update application metadata |
@@ -111,7 +110,6 @@ const MASTER_PERMISSIONS = [
   { permission_code: 'PROJECT_CREATE', name: 'Create Project', module_group: 'PROJECT', description: 'Tambah proyek baru' },
   { permission_code: 'PROJECT_UPDATE', name: 'Update Project', module_group: 'PROJECT', description: 'Ubah informasi proyek' },
   { permission_code: 'PROJECT_DELETE', name: 'Delete Project', module_group: 'PROJECT', description: 'Hapus proyek' },
-  { permission_code: 'PROJECT_ASSIGN_USER', name: 'Assign User to Project', module_group: 'PROJECT', description: 'Tugaskan manajer/lead ke proyek' },
 
   // APPLICATION MODULE
   { permission_code: 'APPLICATION_VIEW', name: 'View Applications', module_group: 'APPLICATION', description: 'Lihat daftar aplikasi' },
@@ -165,7 +163,7 @@ const MASTER_ROLES = [
   { role_code: 'ROLE_VP', name: 'Vice President', description: 'Pimpinan divisi tingkat enterprise (Tier 4 Approval)' },
   { role_code: 'ROLE_MANAGER', name: 'Department Manager', description: 'Manajer divisi/departemen (Tier 3 Approval)' },
   { role_code: 'ROLE_TEAM_LEADER', name: 'Team Leader', description: 'Pimpinan tim / asisten manajer proyek (Tier 2 Approval)' },
-  { role_code: 'ROLE_PIC', name: 'Person in Charge (Lead Dev)', description: 'Penanggung jawab teknis aplikasi (Tier 1 Approval)' }
+  { role_code: 'ROLE_DEVELOPER', name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer aplikasi (otomatis mendapat hak PIC penuh pada aplikasi tempat ia ditunjuk sebagai pic_id)' }
 ];
 
 async function main() {
@@ -231,7 +229,7 @@ async function main() {
       ];
     } else if (code === 'ROLE_MANAGER') {
       allowedCodes = [
-        'FUNCTION_VIEW', 'PROJECT_VIEW', 'PROJECT_CREATE', 'PROJECT_UPDATE', 'PROJECT_ASSIGN_USER',
+        'FUNCTION_VIEW', 'PROJECT_VIEW', 'PROJECT_CREATE', 'PROJECT_UPDATE',
         'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE', 'APPLICATION_ASSIGN_USER',
         'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
         'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_MGR', 'APPROVAL_VERIFY_INTEGRITY',
@@ -250,10 +248,10 @@ async function main() {
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',
         'DOC_SECTION_FILES_UPLOAD', 'DOC_SECTION_FILES_DELETE'
       ];
-    } else if (code === 'ROLE_PIC') {
+    } else if (code === 'ROLE_DEVELOPER') {
       allowedCodes = [
-        'PROJECT_VIEW', 'APPLICATION_VIEW', 'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_PIC',
+        'FUNCTION_VIEW', 'PROJECT_VIEW', 'APPLICATION_VIEW', 'VERSION_VIEW',
+        'APPROVAL_VIEW_LOGS', 'APPROVAL_VERIFY_INTEGRITY',
         'DOC_SECTION_ABOUT_EDIT', 'DOC_SECTION_INFO_EDIT', 'DOC_SECTION_LINKS_EDIT',
         'DOC_SECTION_ROLES_EDIT', 'DOC_SECTION_FEATURES_EDIT', 'DOC_SECTION_ARCH_EDIT',
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',

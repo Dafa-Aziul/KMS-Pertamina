@@ -1,6 +1,6 @@
 # Endpoints · Users (`/api/v1/users`)
 
-Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`), opsi dropdown lintas modul, serta penugasan proyek & aplikasi dari sisi pengguna. Lihat juga alur [flows/07-assignment-scoping.md](../flows/07-assignment-scoping.md).
+Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`), opsi dropdown lintas modul, serta penugasan aplikasi dari sisi pengguna. Lihat juga alur [flows/07-assignment-scoping.md](../flows/07-assignment-scoping.md).
 
 ## Ringkasan Endpoint
 
@@ -8,10 +8,9 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 |---|---|---|---|
 | `GET` | `/users/options` | `authGuard` (tanpa permission khusus) | Dropdown daftar user aktif (maks 50 item) untuk pilih PIC / Team Leader / anggota |
 | `GET` | `/users` | `authGuard` · `USER_VIEW` | Daftar pengguna dengan paginasi, filter role/divisi/status, dan ringkasan jumlah |
-| `GET` | `/users/:userId` | `authGuard` · `USER_VIEW` | Detail pengguna beserta daftar proyek & aplikasi yang ditugaskan |
-| `POST` | `/users` | `authGuard` · `USER_CREATE` | Buat pengguna baru (otomatis `ACTIVE`) + opsional langsung assign ke proyek/aplikasi |
-| `PUT` | `/users/:userId` | `authGuard` · `USER_UPDATE` | Edit profil, role, divisi, password, status `ACTIVE`/`INACTIVE`, dan penugasan |
-| `POST` | `/users/:userId/projects` | `authGuard` · `USER_UPDATE` | Sinkronisasi (replace) seluruh daftar proyek yang ditugaskan ke user |
+| `GET` | `/users/:userId` | `authGuard` · `USER_VIEW` | Detail pengguna beserta daftar aplikasi yang ditugaskan (`assigned_applications`) |
+| `POST` | `/users` | `authGuard` · `USER_CREATE` | Buat pengguna baru (otomatis `ACTIVE`) + opsional langsung assign ke aplikasi |
+| `PUT` | `/users/:userId` | `authGuard` · `USER_UPDATE` | Edit profil, role, divisi, password, status `ACTIVE`/`INACTIVE`, dan penugasan aplikasi |
 | `POST` | `/users/:userId/applications` | `authGuard` · `USER_UPDATE` | Sinkronisasi (replace) seluruh daftar aplikasi yang ditugaskan ke user |
 | `DELETE` | `/users/:userId` | `authGuard` · `USER_DELETE` | Hapus akun (atau otomatis deaktifasi jika user punya jejak audit versi/approval) |
 
@@ -21,7 +20,7 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 
 - **Tujuan:** Mengambil daftar ringkas user berstatus `ACTIVE` (maksimal 50) untuk komponen Select/Autocomplete saat memilih Team Leader proyek, PIC aplikasi, atau anggota tim.
 - **Auth/Guard:** `authGuard` (semua user yang login bisa mengakses endpoint ini tanpa butuh `USER_VIEW`).
-- **Role yang biasanya pakai:** Semua role yang bisa membuat/mengedit proyek atau aplikasi (`Super Admin`, `VP`, `Manager`, `Team Leader`, `PIC`).
+- **Role yang biasanya pakai:** Semua role yang bisa membuat/mengedit proyek atau aplikasi (`Super Admin`, `VP`, `Manager`, `Team Leader`, `Developer / PIC Kontekstual`).
 
 #### Query Parameters
 
@@ -29,7 +28,7 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 |---|---|---|---|
 | `search` atau `q` | `string` | Tidak | Cari berdasarkan `name`, `email`, atau `job_title` |
 | `function_id` | `string (UUID)` | Tidak | Filter berdasarkan divisi (`function_id`) |
-| `role_code` | `string` | Tidak | Filter berdasarkan kode role (contoh: `ROLE_TEAM_LEADER`, `ROLE_PIC`) |
+| `role_code` | `string` | Tidak | Filter berdasarkan kode role (contoh: `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER`) |
 
 #### Contoh Response Sukses (`200 OK`)
 
@@ -46,8 +45,8 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
       "function_id": "11111111-2222-3333-4444-555555555555",
       "division": "IT Digital",
       "role_id": "22222222-3333-4444-5555-666666666666",
-      "role_code": "ROLE_PIC",
-      "role_name": "PIC Lead Developer"
+      "role_code": "ROLE_DEVELOPER",
+      "role_name": "Developer / Pegawai Teknis"
     }
   ]
 }
@@ -88,11 +87,10 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
       "status": "ACTIVE",
       "is_active": true,
       "role_id": "22222222-3333-4444-5555-666666666666",
-      "role_code": "ROLE_PIC",
-      "role_name": "PIC Lead Developer",
+      "role_code": "ROLE_DEVELOPER",
+      "role_name": "Developer / Pegawai Teknis",
       "function_id": "11111111-2222-3333-4444-555555555555",
       "division": "IT Digital",
-      "assigned_projects_count": 1,
       "assigned_applications_count": 2,
       "created_at": "2026-10-27T04:00:00.000Z",
       "updated_at": "2026-10-27T04:00:00.000Z"
@@ -121,7 +119,7 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 
 ### `GET /users/:userId` — Detail Pengguna
 
-- **Tujuan:** Mengambil detail lengkap satu pengguna beserta array `assigned_projects` dan `assigned_applications`.
+- **Tujuan:** Mengambil detail lengkap satu pengguna beserta array `assigned_applications`.
 - **Auth/Guard:** `authGuard` · permission `USER_VIEW`
 
 #### Contoh Response Sukses (`200 OK`)
@@ -138,22 +136,13 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
     "status": "ACTIVE",
     "is_active": true,
     "role_id": "22222222-3333-4444-5555-666666666666",
-    "role_code": "ROLE_PIC",
-    "role_name": "PIC Lead Developer",
+    "role_code": "ROLE_DEVELOPER",
+    "role_name": "Developer / Pegawai Teknis",
     "function_id": "11111111-2222-3333-4444-555555555555",
     "division": "IT Digital",
-    "assigned_projects_count": 1,
     "assigned_applications_count": 1,
     "created_at": "2026-10-27T04:00:00.000Z",
     "updated_at": "2026-10-27T04:00:00.000Z",
-    "assigned_projects": [
-      {
-        "project_id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
-        "project_name": "Core ERP Modernization",
-        "division": "IT Digital",
-        "assigned_at": "2026-10-28T02:10:00.000Z"
-      }
-    ],
     "assigned_applications": [
       {
         "application_id": "cccccccc-dddd-eeee-ffff-000000000000",
@@ -179,7 +168,7 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 
 ### `POST /users` — Buat Pengguna Baru
 
-- **Tujuan:** Mendaftarkan pengguna baru. Status akun otomatis di-set `ACTIVE` dan disinkronkan ke `PermissionCache`. Jika `project_ids` / `application_ids` diisi, user langsung ditugaskan dan dikirimi notifikasi real-time.
+- **Tujuan:** Mendaftarkan pengguna baru. Status akun otomatis di-set `ACTIVE` dan disinkronkan ke `PermissionCache`. Jika `application_ids` diisi, user langsung ditugaskan ke aplikasi tersebut dan dikirimi notifikasi real-time.
 - **Auth/Guard:** `authGuard` · permission `USER_CREATE`
 - **Content-Type:** `application/json`
 
@@ -193,7 +182,6 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 | `email` | `string` | Ya | Email valid, maks 150 karakter, unik |
 | `password` | `string` | Ya | 6–100 karakter |
 | `job_title` | `string \| null` | Tidak | Maks 100 karakter |
-| `project_ids` | `string[] (UUID)` | Tidak | Array UUID proyek yang langsung ditugaskan |
 | `application_ids` | `string[] (UUID)` | Tidak | Array UUID aplikasi yang langsung ditugaskan |
 
 #### Contoh Request
@@ -242,7 +230,6 @@ Mengembalikan objek `UserItemDto` (sama seperti item pada `GET /users`).
 | `job_title` | `string \| null` | Tidak | Maks 100 karakter |
 | `status` | `'ACTIVE' \| 'INACTIVE' \| 'NON_ACTIVE' \| 'NON-ACTIVE'` | Tidak | Mengubah status akun |
 | `is_active` | `boolean` | Tidak | Alternatif boolean untuk mengubah status (`true` = `ACTIVE`, `false` = `INACTIVE`). Jika dikirim bersamaan dengan `status`, `is_active` lebih diprioritaskan |
-| `project_ids` | `string[] (UUID)` | Tidak | Jika dikirim, **mengganti penuh (replace)** seluruh penugasan proyek user |
 | `application_ids` | `string[] (UUID)` | Tidak | Jika dikirim, **mengganti penuh (replace)** seluruh penugasan aplikasi user |
 
 #### Contoh Request (Nonaktifkan User)
@@ -264,40 +251,7 @@ Mengembalikan objek `UserItemDto` (sama seperti item pada `GET /users`).
 
 #### Catatan Frontend
 - Begitu status user diubah ke `INACTIVE`, `PermissionCache` langsung diperbarui di memori (0 ms). Request berikutnya dari user tersebut akan langsung ditolak dengan `403 ACCOUNT_DEACTIVATED` dan cookie-nya dihapus.
-- **Hati-hati:** Jangan mengirim `project_ids: []` atau `application_ids: []` saat hanya mengedit nama/status kecuali memang berniat menghapus semua penugasan user tersebut. Cukup omit field tersebut.
-
----
-
-### `POST /users/:userId/projects` — Sinkronisasi Penugasan Proyek
-
-- **Tujuan:** Mengganti (replace) daftar proyek yang ditugaskan ke user (`user_projects`). Proyek yang baru ditambahkan akan memicu notifikasi `PROJECT_ASSIGNED` ke user terkait.
-- **Auth/Guard:** `authGuard` · permission `USER_UPDATE`
-
-#### Request Body
-
-| Field | Tipe | Wajib? | Aturan Validasi |
-|---|---|---|---|
-| `project_ids` | `string[] (UUID)` | Ya | Array UUID proyek (kirim `[]` untuk menghapus semua penugasan proyek) |
-
-#### Contoh Response Sukses (`200 OK`)
-
-```json
-{
-  "success": true,
-  "message": "Penugasan proyek pengguna berhasil diperbarui.",
-  "data": {
-    "user_id": "a8098c1a-f86e-11da-bd1a-00112444be1e",
-    "total_projects": 1,
-    "projects": [
-      {
-        "id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
-        "project_name": "Core ERP Modernization",
-        "assigned_at": "2026-11-02T01:55:00.000Z"
-      }
-    ]
-  }
-}
-```
+- **Hati-hati:** Jangan mengirim `application_ids: []` saat hanya mengedit nama/status kecuali memang berniat menghapus semua penugasan aplikasi user tersebut. Cukup omit field tersebut.
 
 ---
 

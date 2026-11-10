@@ -62,7 +62,9 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
         "message": "PIC (Andi Pratama) mengajukan Versi 1.1.0 aplikasi 'KMS Enterprise Portal' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda.",
         "reference_type": "VERSION",
         "reference_id": "v2222222-3333-4444-5555-666666666666",
-        "reference_url": "/applications/cccccccc-dddd-eeee-ffff-000000000000/versions/v2222222-3333-4444-5555-666666666666",
+        "project_id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
+        "application_id": "cccccccc-dddd-eeee-ffff-000000000000",
+        "version_id": "v2222222-3333-4444-5555-666666666666",
         "is_read": false,
         "read_at": null,
         "actor": {
@@ -87,7 +89,7 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
 
 #### Catatan Frontend
 - Perhatikan bahwa `data` berisi objek `{ unread_count, items }`, **bukan** langsung array.
-- Gunakan `item.reference_url` untuk navigasi langsung (router push) saat user mengklik kartu notifikasi di lonceng navbar.
+- Backend **tidak** mengirim URL yang di-hardcode. Sebagai gantinya, gunakan kombinasi `type`, `reference_type`, `reference_id`, `project_id`, `application_id`, dan `version_id` untuk mengarahkan router di sisi Frontend (lihat tabel matriks rute lengkap di [flows/10-notifikasi-sse.md](../flows/10-notifikasi-sse.md)).
 
 ---
 
@@ -132,7 +134,9 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
       "message": "...",
       "reference_type": "VERSION",
       "reference_id": "v2222222-3333-4444-5555-666666666666",
-      "reference_url": "/applications/cccccccc-dddd-eeee-ffff-000000000000/versions/v2222222-3333-4444-5555-666666666666",
+      "project_id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
+      "application_id": "cccccccc-dddd-eeee-ffff-000000000000",
+      "version_id": "v2222222-3333-4444-5555-666666666666",
       "is_read": true,
       "read_at": "2026-11-01T11:05:00.000Z",
       "actor": {

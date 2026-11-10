@@ -62,7 +62,7 @@ Set-Cookie header otomatis dikirim oleh server:
 
 > [!NOTE]
 > - Untuk `ROLE_SUPER_ADMIN`, `permissions` berisi `["*"]` (wildcard penuh).
-> - Untuk role lain (mis. `ROLE_PIC`, `ROLE_MANAGER`, `ROLE_INTERN`), `permissions` berisi array kode permission eksplisit seperti `["APPLICATION_VIEW", "VERSION_CREATE", "DOC_SECTION_ABOUT_EDIT"]`.
+> - Untuk role lain (mis. `ROLE_DEVELOPER`, `ROLE_MANAGER`, `ROLE_INTERN`), `permissions` berisi array kode permission eksplisit seperti `["APPLICATION_VIEW", "DOC_SECTION_ABOUT_EDIT"]`. Khusus aksi level aplikasi yang berkaitan dengan jabatan PIC (seperti `VERSION_SUBMIT`, `VERSION_CREATE`, `APPLICATION_ASSIGN_USER`), gunakan objek `app.user_access` dari `GET /applications/:appId`.
 
 #### Error yang Mungkin
 
@@ -124,8 +124,8 @@ Set-Cookie header otomatis dikirim oleh server:
       "id": "a8098c1a-f86e-11da-bd1a-00112444be1e",
       "name": "Andi Pratama",
       "email": "pic.dev@pertamina.com",
-      "role": "ROLE_PIC",
-      "role_name": "PIC Lead Developer",
+      "role": "ROLE_DEVELOPER",
+      "role_name": "Developer / Pegawai Teknis",
       "division": "IT Digital",
       "job_title": "Senior Backend Engineer",
       "status": "ACTIVE",
@@ -135,14 +135,8 @@ Set-Cookie header otomatis dikirim oleh server:
       "FUNCTION_VIEW",
       "PROJECT_VIEW",
       "APPLICATION_VIEW",
-      "APPLICATION_UPDATE",
-      "APPLICATION_ASSIGN_USER",
       "VERSION_VIEW",
-      "VERSION_CREATE",
-      "VERSION_SUBMIT",
-      "VERSION_DELETE",
       "APPROVAL_VIEW_LOGS",
-      "APPROVAL_ACTION_PIC",
       "APPROVAL_VERIFY_INTEGRITY",
       "DOC_SECTION_ABOUT_EDIT",
       "DOC_SECTION_INFO_EDIT",
