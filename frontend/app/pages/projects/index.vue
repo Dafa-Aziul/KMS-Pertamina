@@ -20,11 +20,10 @@ import { assetUrl } from '~/composables/useApi'
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
 
-const projects = useState<any[]>('cached_projects_list', () => [])
+import { useProjectQueries } from '~/composables/useProjectQueries'
+
 const functions = useState<any[]>('cached_functions_list', () => [])
 const userOptions = ref<any[]>([])
-const meta = useState<any>('cached_projects_meta', () => null)
-const isLoading = ref(projects.value.length === 0)
 const errorMessage = ref('')
 const formSuccess = ref('')
 
@@ -32,6 +31,17 @@ const search = ref('')
 const functionId = ref('')
 const page = ref(1)
 const LIMIT = 12
+
+const { useProjectsList, invalidateProjects } = useProjectQueries()
+const {
+  data: projectsQueryData,
+  isLoading,
+  isFetching,
+  refetch: loadProjects,
+} = useProjectsList({ page, search, functionId, limit: LIMIT })
+
+const projects = computed(() => projectsQueryData.value?.items || [])
+const meta = computed(() => projectsQueryData.value?.meta || null)
 
 // Creation modal state
 const canCreateProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_CREATE'))
@@ -69,27 +79,7 @@ const projectForm = reactive({
 // GET /functions needs FUNCTION_VIEW, which PIC / Team Leader don't have by default.
 const canFilterByFunction = computed(() => isSuperAdmin.value || hasPermission('FUNCTION_VIEW'))
 
-const loadProjects = async () => {
-  isLoading.value = true
-  errorMessage.value = ''
-  try {
-    const res = await fetchApi<any[]>('/projects', {
-      query: {
-        page: page.value,
-        limit: LIMIT,
-        search: search.value.trim() || undefined,
-        function_id: functionId.value || undefined,
-      },
-    })
-    projects.value = res.data || []
-    meta.value = res.meta || null
-  } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal memuat daftar proyek.'
-    projects.value = []
-  } finally {
-    isLoading.value = false
-  }
-}
+// Data loading handled by TanStack Query useProjectsList
 
 const loadFunctions = async () => {
   try {
@@ -170,7 +160,7 @@ const handleCreateProject = async () => {
 
     formSuccess.value = 'Proyek baru berhasil ditambahkan.'
     isCreateOpen.value = false
-    await loadProjects()
+    invalidateProjects(); await loadProjects()
   } catch (err: any) {
     formError.value = err.message || 'Gagal menambahkan proyek.'
   } finally {
@@ -369,7 +359,7 @@ onMounted(() => {
     <div
       v-else-if="projects.length"
       class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 transition-opacity duration-150"
-      :class="{ 'opacity-60 pointer-events-none': isLoading }"
+      :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
       <NuxtLink
         v-for="(project, index) in projects"

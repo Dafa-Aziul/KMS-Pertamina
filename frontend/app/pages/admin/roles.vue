@@ -29,13 +29,29 @@ import RoleForm from '~/components/roles/RoleForm.vue'
 const { fetchApi } = useApi()
 const route = useRoute()
 
-// Master Data State
-const rolesList = ref<any[]>([])
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryKeys } from '~/constants/queryKeys'
+
+const queryClient = useQueryClient()
 const permissionsCatalog = ref<any[]>([])
-const isLoading = ref(true)
 const isFormSaving = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+
+const {
+  data: rolesQueryData,
+  isLoading,
+  isFetching,
+  refetch: loadRoles,
+} = useQuery({
+  queryKey: queryKeys.admin.roles({}),
+  queryFn: async () => {
+    const res = await fetchApi<any[]>('/roles')
+    return res.data || []
+  },
+})
+
+const rolesList = computed(() => rolesQueryData.value || [])
 
 // View Modes: 'LIST' | 'CREATE' | 'EDIT'
 const viewMode = ref<'LIST' | 'CREATE' | 'EDIT'>('LIST')
@@ -422,7 +438,7 @@ onMounted(loadData)
         </div>
 
         <!-- Table View (Retains DOM smoothly during background filter / search) -->
-        <div v-else class="overflow-x-auto transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isLoading }">
+        <div v-else class="overflow-x-auto transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
           <table class="w-full text-left text-xs border-collapse">
             <thead>
               <tr class="border-b border-slate-200 bg-[#f8fafc] text-[10px] font-bold text-slate-600 uppercase tracking-wider">

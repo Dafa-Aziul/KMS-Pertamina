@@ -37,26 +37,17 @@ interface DashboardSummary {
   }
 }
 
-const summary = useState<DashboardSummary | null>('cached_dashboard_summary', () => null)
-const isLoading = ref(summary.value === null)
+import { useDashboardQueries } from '~/composables/useDashboardQueries'
 
-const loadDashboard = async () => {
-  isLoading.value = true
-  try {
-    const res = await fetchApi<DashboardSummary>('/dashboard/summary')
-    if (res.success && res.data) {
-      summary.value = res.data
-    }
-  } catch (err) {
-    console.error('Gagal mengambil data summary dashboard:', err)
-  } finally {
-    isLoading.value = false
-  }
-}
+const { useDashboardSummary } = useDashboardQueries()
+const {
+  data: summaryData,
+  isLoading,
+  isFetching,
+  refetch: loadDashboard,
+} = useDashboardSummary()
 
-onMounted(async () => {
-  await loadDashboard()
-})
+const summary = computed(() => summaryData.value as DashboardSummary | null)
 </script>
 
 <template>
@@ -79,8 +70,8 @@ onMounted(async () => {
       </button>
     </div>
 
-    <!-- Slim top loading indicator during refresh -->
-    <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+    <!-- Slim top loading indicator during background refresh -->
+    <div v-if="isFetching" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
       <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
     </div>
 
