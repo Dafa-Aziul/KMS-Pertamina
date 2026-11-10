@@ -15,10 +15,52 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 
 const { fetchApi } = useApi()
 
-const auditLogs = ref<any[]>([])
-const isLoading = ref(true)
-const errorMessage = ref('')
 const actionFilter = ref<'ALL' | 'APPROVED' | 'REJECTED'>('ALL')
+
+// Per-filter cache for instant switching with zero flicker
+const auditCache = useState<{
+  ALL: any[] | null
+  APPROVED: any[] | null
+  REJECTED: any[] | null
+}>('cached_approval_audit_tabs', () => ({
+  ALL: null,
+  APPROVED: null,
+  REJECTED: null,
+}))
+
+// Current visible audit logs derived from the active action filter cache
+const auditLogs = computed(() => auditCache.value[actionFilter.value] || [])
+
+const isLoading = ref(auditCache.value[actionFilter.value] === null)
+const errorMessage = ref('')
+
+let activeAuditRequestId = 0
+
+const fetchAuditData = async (targetFilter: 'ALL' | 'APPROVED' | 'REJECTED', isPrimary = false) => {
+  const reqId = ++activeAuditRequestId
+  if (isPrimary && auditCache.value[targetFilter] === null) {
+    isLoading.value = true
+  }
+  try {
+    const url = targetFilter !== 'ALL'
+      ? `/approvals?limit=50&action=${targetFilter}`
+      : '/approvals?limit=50'
+    const res = await fetchApi<any>(url)
+    const items = Array.isArray(res.data) ? res.data : (res.data?.items || [])
+    auditCache.value[targetFilter] = items
+  } catch (err: any) {
+    if (isPrimary && reqId === activeAuditRequestId) {
+      errorMessage.value = err.message || 'Gagal memuat log audit kriptografi.'
+      if (auditCache.value[targetFilter] === null) {
+        auditCache.value[targetFilter] = []
+      }
+    }
+  } finally {
+    if (isPrimary && reqId === activeAuditRequestId) {
+      isLoading.value = false
+    }
+  }
+}
 
 // Verification State
 const isVerifying = ref<string | null>(null)
@@ -60,23 +102,22 @@ const approvalCode = computed(() => {
 })
 
 const loadLogs = async () => {
-  isLoading.value = true
   errorMessage.value = ''
-  try {
-    const url = actionFilter.value !== 'ALL'
-      ? `/approvals?limit=50&action=${actionFilter.value}`
-      : '/approvals?limit=50'
-    const res = await fetchApi<any>(url)
-    auditLogs.value = res.data || []
-  } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal memuat log audit kriptografi.'
-  } finally {
-    isLoading.value = false
+  // 1. Fetch active filter
+  await fetchAuditData(actionFilter.value, true)
+  // 2. Parallel background prefetch of other filters so tab switching is 100% instant!
+  const otherFilters: ('ALL' | 'APPROVED' | 'REJECTED')[] = (['ALL', 'APPROVED', 'REJECTED'] as const).filter(f => f !== actionFilter.value)
+  for (const f of otherFilters) {
+    fetchAuditData(f, false)
   }
 }
 
-watch(actionFilter, () => {
-  loadLogs()
+watch(actionFilter, (newFilter) => {
+  errorMessage.value = ''
+  if (auditCache.value[newFilter] === null) {
+    isLoading.value = true
+  }
+  fetchAuditData(newFilter, true)
 })
 
 const runVerification = async (versionId: string) => {
@@ -154,14 +195,14 @@ onMounted(loadLogs)
       <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
     </div>
 
-    <!-- Loading Skeleton (Initial Load Only) -->
-    <div v-if="isLoading && !auditLogs.length" class="space-y-3">
+    <!-- Loading Skeleton (Initial Load Only for uncached filter) -->
+    <div v-if="isLoading && auditCache[actionFilter] === null" class="space-y-3 min-h-[240px]">
       <div v-for="i in 5" :key="i" class="h-20 animate-pulse rounded-2xl bg-white border border-[#eaf1f6]"></div>
     </div>
 
     <!-- Empty State -->
     <div
-      v-else-if="!auditLogs.length"
+      v-else-if="auditCache[actionFilter] !== null && !auditLogs.length"
       class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
     >
       <EmptyState
@@ -173,7 +214,7 @@ onMounted(loadLogs)
 
     <!-- Audit Logs Table (Retains DOM smoothly during background filter / pagination) -->
     <div
-      v-else
+      v-else-if="auditLogs.length"
       class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition-opacity duration-150"
       :class="{ 'opacity-60 pointer-events-none': isLoading }"
     >

@@ -26,8 +26,24 @@ import { assetUrl } from '~/composables/useApi'
 const { fetchApi } = useApi()
 
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
-const pendingItems = useState<any[]>('cached_pending_approvals', () => [])
-const isLoading = ref(pendingItems.value.length === 0)
+
+// Per-tab cache for instant switching with zero flicker
+const pendingCache = useState<{
+  my_turn: any[] | null
+  all_in_review: any[] | null
+}>('cached_approval_inbox_tabs', () => ({
+  my_turn: null,
+  all_in_review: null,
+}))
+
+// Global sidebar badge counter reactive sync
+const globalPendingCount = useState<number>('global_pending_approvals_count', () => 0)
+
+// Current visible items derived from the active tab cache
+const pendingItems = computed(() => pendingCache.value[mode.value] || [])
+
+// Loading state tracks if active tab is fetching
+const isLoading = ref(pendingCache.value[mode.value] === null)
 const errorMessage = ref('')
 const successMessage = ref('')
 
@@ -45,22 +61,52 @@ const selectedDetail = ref<any>(null)
 const detailLogs = ref<any[]>([])
 const isLoadingDetailLogs = ref(false)
 
-const loadPending = async () => {
-  isLoading.value = true
-  errorMessage.value = ''
+// Request race-condition guard
+let activeRequestId = 0
+
+const fetchModeData = async (targetMode: 'my_turn' | 'all_in_review', isPrimary = false) => {
+  const reqId = ++activeRequestId
+  if (isPrimary && pendingCache.value[targetMode] === null) {
+    isLoading.value = true
+  }
   try {
-    const res = await fetchApi<any>(`/approvals/pending?mode=${mode.value}`)
-    pendingItems.value = res.data || []
+    const res = await fetchApi<any>(`/approvals/pending?mode=${targetMode}`)
+    const items = Array.isArray(res.data) ? res.data : (res.data?.items || [])
+    pendingCache.value[targetMode] = items
+
+    // Update global sidebar counter if fetching my_turn
+    if (targetMode === 'my_turn') {
+      globalPendingCount.value = items.length
+    }
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal memuat antrean persetujuan.'
-    pendingItems.value = []
+    if (isPrimary && reqId === activeRequestId) {
+      errorMessage.value = err.message || 'Gagal memuat antrean persetujuan.'
+      if (pendingCache.value[targetMode] === null) {
+        pendingCache.value[targetMode] = []
+      }
+    }
   } finally {
-    isLoading.value = false
+    if (isPrimary && reqId === activeRequestId) {
+      isLoading.value = false
+    }
   }
 }
 
-watch(mode, () => {
-  loadPending()
+const loadPending = async () => {
+  errorMessage.value = ''
+  // 1. Fetch active tab as primary
+  await fetchModeData(mode.value, true)
+  // 2. Parallel background prefetch of alternative tab for instant switching
+  const altMode = mode.value === 'my_turn' ? 'all_in_review' : 'my_turn'
+  fetchModeData(altMode, false)
+}
+
+watch(mode, (newMode) => {
+  errorMessage.value = ''
+  if (pendingCache.value[newMode] === null) {
+    isLoading.value = true
+  }
+  fetchModeData(newMode, true)
 })
 
 const openActionModal = (item: any, type: 'APPROVED' | 'REJECTED') => {
@@ -121,6 +167,15 @@ const submitAction = async () => {
     successMessage.value = res.message || `Versi berhasil ${actionType.value === 'APPROVED' ? 'disetujui' : 'ditolak'}.`
     showActionModal.value = false
     if (showDetailModal.value) showDetailModal.value = false
+    // Smart Invalidation: clear queue cache and audit logs cache
+    pendingCache.value.my_turn = null
+    pendingCache.value.all_in_review = null
+    const auditCache = useState<any>('cached_approval_audit_tabs')
+    if (auditCache.value) {
+      auditCache.value.ALL = null
+      auditCache.value.APPROVED = null
+      auditCache.value.REJECTED = null
+    }
     await loadPending()
   } catch (err: any) {
     modalError.value = err.message || 'Gagal memproses aksi persetujuan.'
@@ -227,14 +282,14 @@ onMounted(loadPending)
       <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
     </div>
 
-    <!-- Loading Skeleton (Initial Load Only) -->
-    <div v-if="isLoading && !pendingItems.length" class="space-y-4">
+    <!-- Loading Skeleton (Initial Load Only for uncached tab) -->
+    <div v-if="isLoading && pendingCache[mode] === null" class="space-y-4 min-h-[300px]">
       <div v-for="i in 3" :key="i" class="h-44 animate-pulse rounded-2xl bg-white border border-[#eaf1f6]"></div>
     </div>
 
     <!-- Empty Inbox -->
     <div
-      v-else-if="!pendingItems.length"
+      v-else-if="pendingCache[mode] !== null && !pendingItems.length"
       class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
     >
       <EmptyState
@@ -247,7 +302,7 @@ onMounted(loadPending)
     </div>
 
     <!-- Approval List Cards -->
-    <div v-else class="space-y-4 transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isLoading }">
+    <div v-else-if="pendingItems.length" class="space-y-4 transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isLoading }">
       <div
         v-for="item in pendingItems"
         :key="item.version_id"

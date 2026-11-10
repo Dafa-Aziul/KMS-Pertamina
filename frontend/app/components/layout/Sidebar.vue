@@ -15,7 +15,7 @@ const route = useRoute()
 const { user, isSuperAdmin, hasPermission } = useAuth()
 const { fetchApi } = useApi()
 
-const pendingApprovalsCount = ref(0)
+const pendingApprovalsCount = useState<number>('global_pending_approvals_count', () => 0)
 
 onMounted(async () => {
   try {
@@ -40,14 +40,14 @@ const isActive = (path: string) => {
     <NuxtLink to="/" class="brand">
       <div class="brand-logo overflow-hidden">
         <img
-          src="/images/kms-icon.png"
+          src="/images/LogoPertaminaBlue.png"
           alt="Logo KMS Pertamina"
           class="w-full h-full object-contain p-0.5"
         />
       </div>
       <div>
         <strong>KMS Pertamina</strong>
-        <small>Knowledge Management</small>
+        <small>Knowledge Management System</small>
       </div>
     </NuxtLink>
 
