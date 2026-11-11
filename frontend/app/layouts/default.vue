@@ -3,6 +3,7 @@ import { Menu, X } from 'lucide-vue-next'
 import Sidebar from '~/components/layout/Sidebar.vue'
 import Header from '~/components/layout/Header.vue'
 import OmniboxModal from '~/components/search/OmniboxModal.vue'
+import ChatWidget from '~/components/chat/ChatWidget.vue'
 
 const { user, isChecking } = useAuth()
 const { isCollapsed, isMobileOpen, toggleMobile, closeMobile } = useSidebar()
@@ -64,6 +65,9 @@ watch(isChecking, (val) => {
         <slot />
       </main>
     </div>
+
+    <!-- Floating AI Chatbot Assistant Widget (Tanya KMS) -->
+    <ChatWidget />
   </div>
 </template>
 

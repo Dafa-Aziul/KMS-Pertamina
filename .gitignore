@@ -21,6 +21,8 @@ out/
 !**/storage/public/.gitkeep
 **/storage/private/*
 !**/storage/private/.gitkeep
+**/storage/vectors/*
+!**/storage/vectors/.gitkeep
 
 # Logs
 logs/

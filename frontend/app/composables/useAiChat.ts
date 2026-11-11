@@ -1,0 +1,292 @@
+import type { ChatMessage, AiCitationDto, ChatStreamFrame } from '~/types/chat'
+import { getApiBaseUrl } from '~/composables/useApi'
+
+const STORAGE_KEY = 'kms_ai_chat_history_v1'
+const MAX_MESSAGES = 50
+const SLIDING_WINDOW = 4
+
+export function useAiChat() {
+  const router = useRouter()
+
+  const isOpen = useState<boolean>('kms_ai_chat_open', () => false)
+  const messages = useState<ChatMessage[]>('kms_ai_chat_messages', () => [])
+  const draftMessage = useState<string>('kms_ai_chat_draft', () => '')
+  const isGenerating = useState<boolean>('kms_ai_chat_generating', () => false)
+  const errorMessage = useState<string>('kms_ai_chat_error', () => '')
+
+  let activeAbortController: AbortController | null = null
+
+  const loadHistory = () => {
+    if (typeof window === 'undefined') return
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) {
+          messages.value = parsed.map((m: any) => ({
+            ...m,
+            isStreaming: false, // Ensure restored messages are never stuck in streaming state
+          }))
+        }
+      }
+    } catch {
+      // Ignore localStorage read errors
+    }
+  }
+
+  const persistMessages = () => {
+    if (typeof window === 'undefined') return
+    try {
+      if (messages.value.length > MAX_MESSAGES) {
+        messages.value = messages.value.slice(-MAX_MESSAGES)
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.value))
+    } catch {
+      // Ignore localStorage write quota errors
+    }
+  }
+
+  const clearChat = () => {
+    if (isGenerating.value) {
+      stopGenerating()
+    }
+    messages.value = []
+    errorMessage.value = ''
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY)
+      } catch {}
+    }
+  }
+
+  const stopGenerating = () => {
+    if (activeAbortController) {
+      activeAbortController.abort()
+      activeAbortController = null
+    }
+    isGenerating.value = false
+    const lastMsg = messages.value[messages.value.length - 1]
+    if (lastMsg && lastMsg.role === 'assistant') {
+      lastMsg.isStreaming = false
+    }
+    persistMessages()
+  }
+
+  const exportChatToMarkdown = () => {
+    if (messages.value.length === 0) return
+    const dateStr = new Date().toISOString().split('T')[0]
+    let md = `# KMS Knowledge Assistant — Catatan Tanya Jawab (${dateStr})\n\n`
+
+    for (const msg of messages.value) {
+      // Format header bersih tanpa emote (formal corporate standard)
+      const sender = msg.role === 'user' ? 'Pengguna' : 'Asisten KMS'
+      const time = msg.timestamp ? ` *(${msg.timestamp})*` : ''
+
+      // Bersihkan seluruh emote / piktografik dari isi percakapan
+      const cleanContent = msg.content
+        .replace(/\p{Extended_Pictographic}/gu, '')
+        .replace(/[\u{FE00}-\u{FE0F}\u{200D}]/gu, '')
+        .trim()
+
+      md += `### ${sender}${time}\n\n${cleanContent}\n\n`
+
+      if (msg.citations && msg.citations.length > 0) {
+        md += `**Sumber Rujukan:**\n`
+        msg.citations.forEach((c) => {
+          const cleanLabel = (c.label || '').replace(/\p{Extended_Pictographic}/gu, '').trim()
+          const cleanApp = (c.application_name || '').replace(/\p{Extended_Pictographic}/gu, '').trim()
+          md += `- [${c.index}] **${cleanLabel}** (${cleanApp} — Tab: ${c.section_tab})\n`
+        })
+        md += `\n`
+      }
+      md += `---\n\n`
+    }
+
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `KMS-Tanya-Jawab-${dateStr}.md`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleCitationClick = async (cite: AiCitationDto) => {
+    const query: Record<string, string> = {
+      version: cite.version_id,
+      tab: cite.section_tab || 'about',
+    }
+    if (cite.reference_type === 'DOCUMENT' && cite.document_id) {
+      query.tab = 'documents'
+      query.highlight_doc = cite.document_id
+    }
+
+    await router.push({
+      path: `/applications/${cite.application_id}`,
+      query,
+    })
+    // Widget chat tetap dibiarkan terbuka agar pengguna dapat membaca halaman sekaligus memverifikasi jawaban AI
+  }
+
+  const sendMessage = async (customText?: string) => {
+    const textToSend = (customText !== undefined ? customText : draftMessage.value).trim()
+    if (!textToSend || isGenerating.value) return
+
+    errorMessage.value = ''
+    draftMessage.value = '' // Clear input draft
+
+    const now = new Date()
+    const timeFormatted = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+
+    const userMsgId = crypto.randomUUID()
+    const aiMsgId = crypto.randomUUID()
+
+    // 1. Tambahkan pesan pengguna
+    messages.value.push({
+      id: userMsgId,
+      role: 'user',
+      content: textToSend,
+      timestamp: timeFormatted,
+    })
+
+    // 2. Tambahkan placeholder pesan AI untuk diisi streaming
+    messages.value.push({
+      id: aiMsgId,
+      role: 'assistant',
+      content: '',
+      citations: [],
+      isStreaming: true,
+      timestamp: timeFormatted,
+    })
+
+    isGenerating.value = true
+    persistMessages()
+
+    // Siapkan sliding window history (maksimal 4 pesan sebelumnya)
+    const historyPayload = messages.value
+      .slice(0, -2) // Kecualikan 2 pesan yang baru saja ditambahkan
+      .slice(-SLIDING_WINDOW)
+      .map((m) => ({ role: m.role, content: m.content }))
+
+    activeAbortController = new AbortController()
+
+    try {
+      const baseUrl = getApiBaseUrl()
+      const res = await fetch(`${baseUrl}/ai/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        credentials: 'include', // Kirim HttpOnly Cookie kms_token
+        signal: activeAbortController.signal,
+        body: JSON.stringify({
+          message: textToSend,
+          history: historyPayload,
+        }),
+      })
+
+      if (!res.ok) {
+        const errorJson = await res.json().catch(() => ({}))
+        if (res.status === 429) {
+          throw new Error('Batas pertanyaan AI tercapai (maksimal 15 pertanyaan per menit). Silakan tunggu sebentar.')
+        }
+        throw new Error(errorJson.message || `Gagal memproses pertanyaan (${res.status})`)
+      }
+
+      const reader = res.body?.getReader()
+      if (!reader) {
+        throw new Error('Peramban tidak mendukung pembacaan aliran streaming (ReadableStream).')
+      }
+
+      const decoder = new TextDecoder('utf-8')
+      let buffer = ''
+
+      const targetAiMsg = messages.value.find((m) => m.id === aiMsgId)!
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n\n')
+        buffer = lines.pop() || ''
+
+        for (const line of lines) {
+          const trimmedLine = line.trim()
+          if (!trimmedLine.startsWith('data:')) continue
+
+          const jsonStr = trimmedLine.replace(/^data:\s*/, '')
+          try {
+            const frame: ChatStreamFrame = JSON.parse(jsonStr)
+
+            if (frame.type === 'sources') {
+              targetAiMsg.citations = frame.citations || []
+            } else if (frame.type === 'chunk') {
+              targetAiMsg.content += frame.text || ''
+            } else if (frame.type === 'done') {
+              targetAiMsg.isStreaming = false
+            } else if (frame.type === 'error') {
+              errorMessage.value = frame.message || 'Terjadi kesalahan pada layanan AI.'
+              targetAiMsg.isStreaming = false
+            }
+          } catch {
+            // Ignore partial/malformed JSON chunks in buffer
+          }
+        }
+      }
+
+      targetAiMsg.isStreaming = false
+      persistMessages()
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        // Pengguna membatalkan pembuatan respons
+        return
+      }
+
+      errorMessage.value = err.message || 'Gagal menghubungi server KMS.'
+      const targetAiMsg = messages.value.find((m) => m.id === aiMsgId)
+      if (targetAiMsg) {
+        if (!targetAiMsg.content) {
+          targetAiMsg.content = 'Maaf, terjadi kendala saat menghubungkan ke Asisten AI KMS. Silakan coba kembali.'
+        }
+        targetAiMsg.isStreaming = false
+      }
+      persistMessages()
+    } finally {
+      isGenerating.value = false
+      activeAbortController = null
+    }
+  }
+
+  const openChat = () => {
+    isOpen.value = true
+  }
+
+  const closeChat = () => {
+    isOpen.value = false
+  }
+
+  const toggleChat = () => {
+    isOpen.value = !isOpen.value
+  }
+
+  return {
+    isOpen,
+    messages,
+    draftMessage,
+    isGenerating,
+    errorMessage,
+    loadHistory,
+    sendMessage,
+    stopGenerating,
+    clearChat,
+    exportChatToMarkdown,
+    handleCitationClick,
+    openChat,
+    closeChat,
+    toggleChat,
+  }
+}
