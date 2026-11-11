@@ -7,6 +7,8 @@ import {
   ChevronDown,
 } from 'lucide-vue-next'
 import HeaderSearch from '~/components/search/HeaderSearch.vue'
+import { resolveNotificationRoute } from '~/utils/notification-resolver'
+import type { NotificationItem } from '~/composables/useNotifications'
 
 const emit = defineEmits<{
   (e: 'open-search'): void
@@ -54,13 +56,15 @@ const toggleProfile = () => {
   isNotifOpen.value = false
 }
 
-const handleNotificationClick = async (notif: any) => {
+const handleNotificationClick = async (notif: NotificationItem) => {
   if (!notif.is_read) {
     await markAsRead(notif.id)
   }
-  if (notif.action_url) {
-    isNotifOpen.value = false
-    navigateTo(notif.action_url)
+  isNotifOpen.value = false
+
+  const target = resolveNotificationRoute(notif)
+  if (target) {
+    await navigateTo(target)
   }
 }
 

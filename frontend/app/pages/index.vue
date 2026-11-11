@@ -13,6 +13,7 @@ import {
 
 const { user } = useAuth()
 const { fetchApi } = useApi()
+import { assetUrl } from '~/composables/useApi'
 
 interface DashboardSummary {
   counts: {
@@ -36,26 +37,17 @@ interface DashboardSummary {
   }
 }
 
-const summary = ref<DashboardSummary | null>(null)
-const isLoading = ref(true)
+import { useDashboardQueries } from '~/composables/useDashboardQueries'
 
-const loadDashboard = async () => {
-  isLoading.value = true
-  try {
-    const res = await fetchApi<DashboardSummary>('/dashboard/summary')
-    if (res.success && res.data) {
-      summary.value = res.data
-    }
-  } catch (err) {
-    console.error('Gagal mengambil data summary dashboard:', err)
-  } finally {
-    isLoading.value = false
-  }
-}
+const { useDashboardSummary } = useDashboardQueries()
+const {
+  data: summaryData,
+  isLoading,
+  isFetching,
+  refetch: loadDashboard,
+} = useDashboardSummary()
 
-onMounted(async () => {
-  await loadDashboard()
-})
+const summary = computed(() => summaryData.value as DashboardSummary | null)
 </script>
 
 <template>
@@ -76,6 +68,11 @@ onMounted(async () => {
         <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': isLoading }" />
         <span>Segarkan Data</span>
       </button>
+    </div>
+
+    <!-- Slim top loading indicator during background refresh -->
+    <div v-if="isFetching" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
     </div>
 
     <!-- HERO BANNER FIGMA STYLE (Solid #0066B3, Zero Gradient) -->
@@ -108,7 +105,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.total_functions ?? 0 }}
           </p>
@@ -125,7 +122,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.total_projects ?? 0 }}
           </p>
@@ -142,7 +139,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.total_applications ?? 0 }}
           </p>
@@ -161,7 +158,7 @@ onMounted(async () => {
           </div>
         </div>
         <div class="mt-3">
-          <div v-if="isLoading" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
+          <div v-if="isLoading && !summary" class="h-8 w-16 bg-slate-100 animate-pulse rounded-lg mb-1"></div>
           <p v-else class="text-2xl font-black text-slate-800 tracking-tight">
             {{ summary?.counts?.my_pending_approvals_count ?? 0 }}
           </p>
@@ -178,7 +175,7 @@ onMounted(async () => {
       <div class="bg-white rounded-2xl p-6 border border-[#eaf1f6] shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
         <h3 class="font-bold text-slate-800 text-sm mb-4">Distribusi Status Aplikasi</h3>
         
-        <div v-if="isLoading" class="space-y-3">
+        <div v-if="isLoading && !summary" class="space-y-3">
           <div v-for="i in 4" :key="i" class="h-6 bg-slate-100 animate-pulse rounded"></div>
         </div>
 
@@ -229,7 +226,7 @@ onMounted(async () => {
       <div class="bg-white rounded-2xl p-6 border border-[#eaf1f6] shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
         <h3 class="font-bold text-slate-800 text-sm mb-4">Pipeline Status Versi</h3>
         
-        <div v-if="isLoading" class="space-y-3">
+        <div v-if="isLoading && !summary" class="space-y-3">
           <div v-for="i in 4" :key="i" class="h-6 bg-slate-100 animate-pulse rounded"></div>
         </div>
 
@@ -333,7 +330,7 @@ onMounted(async () => {
       </div>
 
       <!-- Shimmer Placeholder -->
-      <div v-if="isLoading" class="p-6 space-y-4">
+      <div v-if="isLoading && !summary" class="p-6 space-y-4">
         <div v-for="i in 3" :key="i" class="h-12 bg-slate-100 animate-pulse rounded-xl"></div>
       </div>
 
@@ -357,7 +354,16 @@ onMounted(async () => {
           class="p-4 px-6 flex items-center justify-between hover:bg-slate-50/80 transition"
         >
           <div class="flex items-center gap-3.5">
-            <div class="w-10 h-10 rounded-xl bg-blue-50 text-[#0066b3] font-bold text-xs flex items-center justify-center border border-blue-100">
+            <img
+              v-if="app.image_url"
+              :src="assetUrl(app.image_url)!"
+              :alt="app.application_name"
+              class="w-10 h-10 aspect-square rounded-xl object-cover border border-slate-100 shrink-0"
+            />
+            <div
+              v-else
+              class="w-10 h-10 aspect-square rounded-xl bg-blue-50 text-[#0066b3] font-bold text-xs flex items-center justify-center border border-blue-100 shrink-0"
+            >
               {{ app.application_name?.slice(0, 2).toUpperCase() }}
             </div>
             <div>

@@ -1,55 +1,67 @@
-import { API_BASE_URL } from './useApi'
-
-export interface NotificationItem {
-  id: string
-  title: string
-  message: string
-  type: string
-  is_read: boolean
-  action_url?: string
-  created_at: string
-}
+import { getApiBaseUrl } from './useApi'
+import {
+  useNotificationQueries,
+  type NotificationItem,
+  type NotificationsData,
+} from './useNotificationQueries'
 
 // Module-level singleton EventSource: ensures maximum ONE SSE connection across the whole frontend
 let globalEventSource: EventSource | null = null
 
 export function useNotifications() {
-  const notifications = useState<NotificationItem[]>('notifications_list', () => [])
-  const unreadCount = useState<number>('notifications_unread_count', () => 0)
   const isConnected = useState<boolean>('notifications_sse_connected', () => false)
 
-  const { fetchApi } = useApi()
+  const {
+    useNotificationsList,
+    useMarkAsReadMutation,
+    useMarkAllAsReadMutation,
+    useDeleteNotificationMutation,
+    prependNotificationToCache,
+    updateUnreadCountInCache,
+    invalidateNotifications,
+  } = useNotificationQueries()
+
+  // TanStack Query instance for notifications list
+  const listQuery = useNotificationsList({ limit: 15 })
+
+  // Mutations with optimistic updates
+  const markAsReadMutation = useMarkAsReadMutation()
+  const markAllAsReadMutation = useMarkAllAsReadMutation()
+  const deleteMutation = useDeleteNotificationMutation()
+
+  // Reactive computed properties (100% backwards-compatible with Header.vue)
+  const notifications = computed<NotificationItem[]>(() => listQuery.data.value?.items || [])
+  const unreadCount = computed<number>(() => listQuery.data.value?.unread_count ?? 0)
+  const isLoading = computed<boolean>(() => listQuery.isLoading.value)
+  const isError = computed<boolean>(() => listQuery.isError.value)
 
   const fetchNotifications = async () => {
-    try {
-      const res = await fetchApi<any>('/notifications?limit=10')
-      if (res.success && res.data) {
-        notifications.value = res.data.items || []
-        unreadCount.value = res.data.unread_count || 0
-      }
-    } catch (e) {
-      // ignore
-    }
+    return await listQuery.refetch()
   }
 
   const markAllAsRead = async () => {
     try {
-      await fetchApi('/notifications/read-all', { method: 'PATCH' })
-      unreadCount.value = 0
-      notifications.value.forEach((n) => (n.is_read = true))
+      await markAllAllMutationExecution()
     } catch (e) {
       // ignore
     }
   }
 
+  const markAllAllMutationExecution = async () => {
+    return await markAllAsReadMutation.mutateAsync()
+  }
+
   const markAsRead = async (id: string) => {
     try {
-      await fetchApi(`/notifications/${id}/read`, { method: 'PATCH' })
-      const item = notifications.value.find((n) => n.id === id)
-      if (item && !item.is_read) {
-        item.is_read = true
-        unreadCount.value = Math.max(0, unreadCount.value - 1)
-      }
+      return await markAsReadMutation.mutateAsync(id)
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  const deleteNotification = async (id: string) => {
+    try {
+      return await deleteMutation.mutateAsync(id)
     } catch (e) {
       // ignore
     }
@@ -78,12 +90,12 @@ export function useNotifications() {
       ) {
         return
       }
-      // If closed or errored, close and clean it up first
       closeSse()
     }
 
     try {
-      const source = new EventSource(`${API_BASE_URL}/notifications/stream`, {
+      const baseUrl = getApiBaseUrl()
+      const source = new EventSource(`${baseUrl}/notifications/stream`, {
         withCredentials: true,
       })
       globalEventSource = source
@@ -93,16 +105,15 @@ export function useNotifications() {
         try {
           const data = JSON.parse(e.data)
           if (typeof data.unread_count === 'number') {
-            unreadCount.value = data.unread_count
+            updateUnreadCountInCache(data.unread_count)
           }
         } catch {}
       })
 
       source.addEventListener('notification', (e: MessageEvent) => {
         try {
-          const item = JSON.parse(e.data)
-          notifications.value.unshift(item)
-          unreadCount.value += 1
+          const rawItem = JSON.parse(e.data)
+          prependNotificationToCache(rawItem)
         } catch {}
       })
 
@@ -110,14 +121,13 @@ export function useNotifications() {
         try {
           const data = JSON.parse(e.data)
           if (typeof data.unread_count === 'number') {
-            unreadCount.value = data.unread_count
+            updateUnreadCountInCache(data.unread_count)
           }
         } catch {}
       })
 
       source.onerror = () => {
         isConnected.value = false
-        // If connection is dead, close it so it doesn't hold open zombie sockets
         if (source.readyState === EventSource.CLOSED) {
           closeSse()
         }
@@ -131,19 +141,23 @@ export function useNotifications() {
   // Clear all cached state and socket on logout / user switch
   const resetNotificationsState = () => {
     closeSse()
-    notifications.value = []
-    unreadCount.value = 0
+    invalidateNotifications()
   }
 
   return {
     notifications,
     unreadCount,
+    isLoading,
+    isError,
     isConnected,
+    listQuery,
     fetchNotifications,
     markAllAsRead,
     markAsRead,
+    deleteNotification,
     initSse,
     closeSse,
     resetNotificationsState,
+    invalidateNotifications,
   }
 }

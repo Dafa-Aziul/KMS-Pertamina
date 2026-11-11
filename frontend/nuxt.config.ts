@@ -10,8 +10,11 @@ export default defineNuxtConfig({
     },
   },
   app: {
+    pageTransition: false,
+    layoutTransition: false,
     head: {
       link: [
+        { rel: 'icon', type: 'image/png', href: '/images/kms-icon.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         {

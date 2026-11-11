@@ -2,21 +2,20 @@
 import {
   LayoutDashboard,
   FolderKanban,
-  FileText,
   ClipboardCheck,
   ShieldCheck,
   KeyRound,
   Users,
-  ExternalLink,
-  ChevronRight,
-  GitBranch,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const { user, isSuperAdmin, hasPermission } = useAuth()
 const { fetchApi } = useApi()
+const { isCollapsed, isMobileOpen, toggleCollapse, closeMobile } = useSidebar()
 
-const pendingApprovalsCount = ref(0)
+const pendingApprovalsCount = useState<number>('global_pending_approvals_count', () => 0)
 
 onMounted(async () => {
   try {
@@ -36,64 +35,90 @@ const isActive = (path: string) => {
 </script>
 
 <template>
-  <aside class="sidebar">
-    <!-- Brand Logo -->
-    <NuxtLink to="/" class="brand">
-      <div class="brand-logo">
-        KMS
-      </div>
-      <div>
-        <strong>KMS Pertamina</strong>
-        <small>Knowledge Management</small>
-      </div>
-    </NuxtLink>
+  <aside
+    class="sidebar"
+    :class="{
+      'is-collapsed': isCollapsed,
+      'sidebar-open': isMobileOpen,
+    }"
+  >
+    <!-- Brand Header with Logo, Text & Collapse Toggle -->
+    <div class="sidebar-header">
+      <NuxtLink
+        to="/"
+        class="sidebar-brand"
+        :title="isCollapsed ? 'KMS Pertamina - Dashboard' : undefined"
+        @click="closeMobile"
+      >
+        <div class="brand-logo overflow-hidden shrink-0">
+          <img
+            src="/images/LogoPertaminaBlue.png"
+            alt="Logo KMS Pertamina"
+            class="w-full h-full object-contain p-0.5"
+          />
+        </div>
+        <div v-show="!isCollapsed" class="brand-text">
+          <strong>KMS Pertamina</strong>
+          <small>Knowledge Management System</small>
+        </div>
+      </NuxtLink>
+
+      <!-- Toggle Button (Panel Left Close when open, Panel Left Open when collapsed) -->
+      <button
+        type="button"
+        class="sidebar-toggle-btn"
+        :title="isCollapsed ? 'Perluas Sidebar' : 'Perkecil Sidebar'"
+        :aria-label="isCollapsed ? 'Perluas Sidebar' : 'Perkecil Sidebar'"
+        @click="toggleCollapse"
+      >
+        <PanelLeftOpen v-if="isCollapsed" class="w-4 h-4" />
+        <PanelLeftClose v-else class="w-4 h-4" />
+      </button>
+    </div>
 
     <!-- Navigation Menu -->
-    <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-5">
+    <nav class="flex-1 overflow-y-auto overflow-x-hidden space-y-4">
       <!-- Group 1: Workspace Utama -->
       <div class="nav-group">
-        <p class="nav-group-label">Menu Utama</p>
+        <p v-show="!isCollapsed" class="nav-group-label">Menu Utama</p>
         <div class="space-y-1">
           <NuxtLink
             to="/"
             class="nav-item"
             :class="{ active: isActive('/') }"
+            :title="isCollapsed ? 'Dashboard' : undefined"
+            @click="closeMobile"
           >
             <LayoutDashboard class="w-4 h-4 shrink-0" />
-            <span>Dashboard</span>
+            <span v-show="!isCollapsed" class="nav-item-text">Dashboard</span>
           </NuxtLink>
 
           <NuxtLink
             to="/projects"
             class="nav-item"
             :class="{ active: isActive('/projects') }"
+            :title="isCollapsed ? 'Projects & Apps' : undefined"
+            @click="closeMobile"
           >
             <FolderKanban class="w-4 h-4 shrink-0" />
-            <span>Projects & Apps</span>
-          </NuxtLink>
-
-          <NuxtLink
-            to="/mindmap"
-            class="nav-item"
-            :class="{ active: isActive('/mindmap') }"
-          >
-            <GitBranch class="w-4 h-4 shrink-0" />
-            <span>Virtual Mindmap</span>
+            <span v-show="!isCollapsed" class="nav-item-text">Projects & Apps</span>
           </NuxtLink>
         </div>
       </div>
 
       <!-- Group 2: Tata Kelola & Approval -->
       <div class="nav-group">
-        <p class="nav-group-label">Tata Kelola & Review</p>
+        <p v-show="!isCollapsed" class="nav-group-label">Tata Kelola & Review</p>
         <div class="space-y-1">
           <NuxtLink
             to="/approvals"
             class="nav-item"
             :class="{ active: isActive('/approvals') }"
+            :title="isCollapsed ? (`Approval Inbox${pendingApprovalsCount > 0 ? ' (' + pendingApprovalsCount + ')' : ''}`) : undefined"
+            @click="closeMobile"
           >
             <ClipboardCheck class="w-4 h-4 shrink-0" />
-            <span class="flex-1">Approval Inbox</span>
+            <span v-show="!isCollapsed" class="nav-item-text flex-1">Approval Inbox</span>
             <span v-if="pendingApprovalsCount > 0" class="nav-bubble">
               {{ pendingApprovalsCount }}
             </span>
@@ -103,25 +128,29 @@ const isActive = (path: string) => {
             to="/approvals/audit"
             class="nav-item"
             :class="{ active: isActive('/approvals/audit') }"
+            :title="isCollapsed ? 'Audit & Verifikasi' : undefined"
+            @click="closeMobile"
           >
             <ShieldCheck class="w-4 h-4 shrink-0" />
-            <span>Audit & Verifikasi</span>
+            <span v-show="!isCollapsed" class="nav-item-text">Audit & Verifikasi</span>
           </NuxtLink>
         </div>
       </div>
 
       <!-- Group 3: Administrasi Sistem (PBAC Protected) -->
       <div v-if="isSuperAdmin || hasPermission('manage_roles') || hasPermission('manage_users')" class="nav-group">
-        <p class="nav-group-label">Administrasi</p>
+        <p v-show="!isCollapsed" class="nav-group-label">Administrasi</p>
         <div class="space-y-1">
           <NuxtLink
             v-if="isSuperAdmin || hasPermission('manage_roles')"
             to="/admin/roles"
             class="nav-item"
             :class="{ active: isActive('/admin/roles') }"
+            :title="isCollapsed ? 'Role & PBAC' : undefined"
+            @click="closeMobile"
           >
             <KeyRound class="w-4 h-4 shrink-0" />
-            <span>Role & PBAC</span>
+            <span v-show="!isCollapsed" class="nav-item-text">Role & PBAC</span>
           </NuxtLink>
 
           <NuxtLink
@@ -129,24 +158,29 @@ const isActive = (path: string) => {
             to="/admin/users"
             class="nav-item"
             :class="{ active: isActive('/admin/users') }"
+            :title="isCollapsed ? 'Pengguna & Scoping' : undefined"
+            @click="closeMobile"
           >
             <Users class="w-4 h-4 shrink-0" />
-            <span>Pengguna & Scoping</span>
+            <span v-show="!isCollapsed" class="nav-item-text">Pengguna & Scoping</span>
           </NuxtLink>
         </div>
       </div>
     </nav>
 
     <!-- Sidebar Footer -->
-    <div class="sidebar-footer">
-      <div>
+    <div class="sidebar-footer" :class="{ 'is-collapsed': isCollapsed }">
+      <div v-show="!isCollapsed" class="footer-text">
         <p class="font-semibold text-white/90 text-[10px]">Pertamina KMS</p>
         <p class="text-[8px] text-white/50">v2.0.0-PROD Enterprise</p>
       </div>
-      <span class="px-2 py-0.5 rounded bg-white/10 text-[9px] font-mono text-white/80 self-center">
-        Live
+      <span
+        class="rounded bg-white/10 font-mono text-white/80 transition-all"
+        :class="isCollapsed ? 'px-1.5 py-1 text-[8px]' : 'px-2 py-0.5 text-[9px] self-center'"
+        :title="isCollapsed ? 'Pertamina KMS v2.0.0-PROD Enterprise (Live)' : undefined"
+      >
+        {{ isCollapsed ? 'v2.0' : 'Live' }}
       </span>
     </div>
   </aside>
 </template>
-

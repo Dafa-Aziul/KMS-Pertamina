@@ -29,13 +29,29 @@ import RoleForm from '~/components/roles/RoleForm.vue'
 const { fetchApi } = useApi()
 const route = useRoute()
 
-// Master Data State
-const rolesList = ref<any[]>([])
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryKeys } from '~/constants/queryKeys'
+
+const queryClient = useQueryClient()
 const permissionsCatalog = ref<any[]>([])
-const isLoading = ref(true)
 const isFormSaving = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+
+const {
+  data: rolesQueryData,
+  isLoading,
+  isFetching,
+  refetch: loadRoles,
+} = useQuery({
+  queryKey: queryKeys.admin.roles({}),
+  queryFn: async () => {
+    const res = await fetchApi<any[]>('/roles')
+    return res.data || []
+  },
+})
+
+const rolesList = computed(() => rolesQueryData.value || [])
 
 // View Modes: 'LIST' | 'CREATE' | 'EDIT'
 const viewMode = ref<'LIST' | 'CREATE' | 'EDIT'>('LIST')
@@ -402,13 +418,18 @@ onMounted(loadData)
 
       <!-- Main Table Container (PREMCO Reference Layout) -->
       <div class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
-        <!-- Loading State -->
-        <div v-if="isLoading" class="p-8 space-y-3">
+        <!-- Slim top loading indicator during filter / search -->
+        <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative">
+          <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+        </div>
+
+        <!-- Loading State (Initial Load Only) -->
+        <div v-if="isLoading && !rolesList.length" class="p-8 space-y-3">
           <div v-for="i in 5" :key="i" class="h-12 w-full animate-pulse rounded-xl bg-slate-100"></div>
         </div>
 
         <!-- Empty State -->
-        <div v-else-if="!filteredRoles.length" class="p-8">
+        <div v-else-if="!filteredRoles.length && !isLoading" class="p-8">
           <EmptyState
             :icon="KeyRound"
             title="Tidak ada role yang sesuai"
@@ -416,8 +437,8 @@ onMounted(loadData)
           />
         </div>
 
-        <!-- Table View -->
-        <div v-else class="overflow-x-auto">
+        <!-- Table View (Retains DOM smoothly during background filter / search) -->
+        <div v-else class="overflow-x-auto transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
           <table class="w-full text-left text-xs border-collapse">
             <thead>
               <tr class="border-b border-slate-200 bg-[#f8fafc] text-[10px] font-bold text-slate-600 uppercase tracking-wider">

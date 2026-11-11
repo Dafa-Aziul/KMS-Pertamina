@@ -75,10 +75,10 @@ const selectPersona = (userEmail: string, userPass: string) => {
         <!-- LEFT COLUMN: Headline & Login Card -->
         <div class="order-2 lg:order-1 lg:col-span-5 flex flex-col justify-center">
           <div class="mb-5">
-            <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
               Selamat datang di <span class="text-[#0066b3]">KMS</span>
             </h1>
-            <p class="text-sm font-medium text-slate-500 mt-1">
+            <p class="text-xs font-semibold text-slate-500">
               Knowledge Management System
             </p>
           </div>

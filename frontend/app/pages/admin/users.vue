@@ -18,12 +18,11 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 
 const { fetchApi } = useApi()
 
-const usersList = ref<any[]>([])
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
+import { queryKeys } from '~/constants/queryKeys'
+
 const rolesOptions = ref<any[]>([])
 const functionsOptions = ref<any[]>([])
-const meta = ref<any>(null)
-
-const isLoading = ref(true)
 const errorMessage = ref('')
 const successMessage = ref('')
 
@@ -32,6 +31,40 @@ const search = ref('')
 const selectedRole = ref('')
 const selectedFunction = ref('')
 const page = ref(1)
+
+const queryClient = useQueryClient()
+const {
+  data: usersQueryData,
+  isLoading,
+  isFetching,
+  refetch: loadUsers,
+} = useQuery({
+  queryKey: computed(() => queryKeys.admin.users({
+    page: page.value,
+    search: search.value,
+    roleId: selectedRole.value,
+    functionId: selectedFunction.value,
+  })),
+  queryFn: async () => {
+    const res = await fetchApi<any[]>('/users', {
+      query: {
+        page: page.value,
+        limit: 10,
+        search: search.value.trim() || undefined,
+        role_id: selectedRole.value || undefined,
+        function_id: selectedFunction.value || undefined,
+      },
+    })
+    return {
+      items: res.data || [],
+      meta: res.meta || null,
+    }
+  },
+  placeholderData: keepPreviousData,
+})
+
+const usersList = computed(() => usersQueryData.value?.items || [])
+const meta = computed(() => usersQueryData.value?.meta || null)
 
 // Create User Modal
 const showCreateModal = ref(false)
@@ -92,7 +125,7 @@ const handleUpdateUser = async () => {
     })
     successMessage.value = res.message || 'Data pengguna berhasil diperbarui.'
     showEditModal.value = false
-    await loadUsers()
+    queryClient.invalidateQueries({ queryKey: queryKeys.admin.users({}) }); await loadUsers()
   } catch (err: any) {
     errorMessage.value = err.message || 'Gagal memperbarui pengguna.'
   } finally {
@@ -100,28 +133,7 @@ const handleUpdateUser = async () => {
   }
 }
 
-const loadUsers = async () => {
-  isLoading.value = true
-  errorMessage.value = ''
-  try {
-    const res = await fetchApi<any[]>('/users', {
-      query: {
-        page: page.value,
-        limit: 10,
-        search: search.value.trim() || undefined,
-        role_id: selectedRole.value || undefined,
-        function_id: selectedFunction.value || undefined,
-      },
-    })
-    usersList.value = res.data || []
-    meta.value = res.meta || null
-  } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal memuat daftar pengguna.'
-    usersList.value = []
-  } finally {
-    isLoading.value = false
-  }
-}
+// Data loading handled by TanStack Query useAdminUsers
 
 const loadOptions = async () => {
   try {
@@ -273,7 +285,13 @@ onMounted(() => {
     </div>
 
     <!-- Loading Skeleton -->
-    <div v-if="isLoading" class="space-y-3">
+    <!-- Slim top loading indicator during filter / search -->
+    <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+      <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
+    </div>
+
+    <!-- Loading Skeleton (Initial Load Only) -->
+    <div v-if="isLoading && !usersList.length" class="space-y-3">
       <div v-for="i in 5" :key="i" class="h-16 animate-pulse rounded-2xl bg-white border border-[#eaf1f6]"></div>
     </div>
 
@@ -289,10 +307,11 @@ onMounted(() => {
       />
     </div>
 
-    <!-- Users Table -->
+    <!-- Users Table (Retains DOM smoothly during background filter / search) -->
     <div
       v-else
-      class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
+      class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition-opacity duration-150"
+      :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
