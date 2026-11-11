@@ -1,0 +1,282 @@
+import { prisma } from '@/config/database';
+import { VERSION_STATUS } from '@/constants/status';
+import { UserSession } from '@/middlewares/auth.middleware';
+import { AppError } from '@/utils/app-error';
+import { AiProvider } from '@/utils/ai-provider';
+import { VectorStore } from '@/utils/vector-store';
+import { AiQueryCache, AiCitationItem } from '@/utils/ai-cache';
+import { AiAuditLogger } from '@/utils/ai-audit-logger';
+import { AiIngestionQueue } from '@/utils/ai-queue';
+import { AiIngestionHelper } from '@/helpers/ai-ingestion.helper';
+import { AiRagHelper, KMS_SYSTEM_PROMPT } from '@/helpers/ai-rag.helper';
+import { AiChatInput } from '@/validations/ai.validation';
+
+export type SseFrameWriter = (payload: Record<string, unknown>) => void;
+
+export class AiService {
+  private static isBootstrapping = false;
+
+  /**
+   * Ensures LanceDB is hydrated with active PUBLISHED versions if the vector store is brand new.
+   */
+  private static async ensureVectorStoreBootstrapped(): Promise<void> {
+    const exists = await VectorStore.hasKnowledgeTable();
+    if (exists || this.isBootstrapping) return;
+
+    this.isBootstrapping = true;
+    try {
+      const publishedVersions = await prisma.application_versions.findMany({
+        where: { status: VERSION_STATUS.PUBLISHED, is_active: true },
+        select: { id: true }
+      });
+
+      for (const v of publishedVersions) {
+        await AiIngestionHelper.indexPublishedVersion(v.id);
+      }
+    } catch (err) {
+      console.warn('[AiService] Initial vector store bootstrap warning:', err);
+    } finally {
+      this.isBootstrapping = false;
+    }
+  }
+
+  /**
+   * Executes the full RAG pipeline and writes SSE frames (`sources`, `chunk`, `done`, `error`).
+   */
+  static async streamChatResponse(
+    user: UserSession,
+    input: AiChatInput,
+    writeFrame: SseFrameWriter,
+    abortSignal?: AbortSignal
+  ): Promise<void> {
+    const startTime = Date.now();
+    const userMessage = input.message.trim();
+    const history = input.history || [];
+
+    try {
+      // 1. Resolve RBAC-scoped application IDs
+      const allowedAppIds = await AiRagHelper.resolveAllowedApplicationIds(user);
+
+      if (Array.isArray(allowedAppIds) && allowedAppIds.length === 0) {
+        const noAccessMsg =
+          'Maaf, akun Anda saat ini belum ditugaskan ke aplikasi atau proyek mana pun di dalam KMS, sehingga saya belum dapat mengakses dokumentasi untuk Anda.';
+        writeFrame({ type: 'sources', citations: [] });
+        writeFrame({ type: 'chunk', text: noAccessMsg });
+        writeFrame({ type: 'done', used_indices: [] });
+
+        AiAuditLogger.log({
+          user_id: user.userId,
+          query: userMessage,
+          status: 'NO_ACCESS',
+          top_score: 0,
+          citations_count: 0,
+          cached: false,
+          latency_ms: Date.now() - startTime
+        });
+        return;
+      }
+
+      // 2. Ensure vector store is bootstrapped on first run
+      await this.ensureVectorStoreBootstrapped();
+
+      // 3. Rewrite short follow-up queries using last conversation turn
+      const enrichedQuery = AiRagHelper.rewriteFollowUpQuery(userMessage, history);
+
+      // 4. Check RBAC-scoped LRU cache
+      const cacheKey = AiQueryCache.buildKey(enrichedQuery, allowedAppIds);
+      const cachedHit = AiQueryCache.get(cacheKey);
+
+      if (cachedHit) {
+        writeFrame({ type: 'sources', citations: cachedHit.citations });
+        writeFrame({ type: 'chunk', text: cachedHit.answer });
+        const usedIndices = AiRagHelper.extractUsedCitationIndices(
+          cachedHit.answer,
+          cachedHit.citations
+        );
+        writeFrame({ type: 'done', used_indices: usedIndices, cached: true });
+
+        AiAuditLogger.log({
+          user_id: user.userId,
+          query: userMessage,
+          status: 'ANSWERED',
+          top_score: cachedHit.topScore,
+          citations_count: cachedHit.citations.length,
+          cached: true,
+          latency_ms: Date.now() - startTime
+        });
+        return;
+      }
+
+      // 5. Generate query embedding & search LanceDB with RBAC filter
+      const queryVector = await AiProvider.embedQuery(enrichedQuery);
+      const rawCandidates = await VectorStore.searchSimilar(
+        queryVector,
+        allowedAppIds,
+        5
+      );
+
+      const topScore = rawCandidates.length > 0 ? rawCandidates[0].score : 0;
+      const threshold = AiRagHelper.getSimilarityThreshold();
+      const relevantChunks = rawCandidates.filter((c) => c.score >= threshold);
+
+      // 6. Layer 1 Guardrail: Similarity Score Gate
+      if (relevantChunks.length === 0) {
+        const fallbackMsg =
+          'Maaf, saya tidak menemukan informasi yang relevan pada dokumentasi aplikasi berstatus PUBLISHED yang Anda miliki aksesnya. Pastikan pertanyaan Anda berkaitan dengan aplikasi, arsitektur, fitur, atau dokumen resmi di KMS.';
+        writeFrame({ type: 'sources', citations: [] });
+        writeFrame({ type: 'chunk', text: fallbackMsg });
+        writeFrame({ type: 'done', used_indices: [] });
+
+        AiAuditLogger.log({
+          user_id: user.userId,
+          query: userMessage,
+          status: topScore >= 0.3 ? 'KNOWLEDGE_GAP' : 'BLOCKED_OOT',
+          top_score: topScore,
+          citations_count: 0,
+          cached: false,
+          latency_ms: Date.now() - startTime
+        });
+        return;
+      }
+
+      // 7. Deduplicate sources & assign [1], [2] indices
+      const {
+        citations,
+        formattedContext,
+        fallbackSummary,
+        appIdsInvolved
+      } = AiRagHelper.deduplicateAndIndexSources(relevantChunks);
+
+      // Emit citations immediately so Frontend can render source pills right away
+      writeFrame({ type: 'sources', citations });
+
+      // 8. Layer 2 & 3 Guardrails: Build XML-sandboxed prompt & stream LLM response
+      const sandboxedPrompt = AiRagHelper.buildSandboxedPrompt(
+        formattedContext,
+        history,
+        userMessage
+      );
+
+      let accumulatedAnswer = '';
+      const tokenStream = AiProvider.streamChat(
+        KMS_SYSTEM_PROMPT,
+        sandboxedPrompt,
+        fallbackSummary,
+        abortSignal
+      );
+
+      for await (const textChunk of tokenStream) {
+        if (abortSignal?.aborted) {
+          break;
+        }
+        accumulatedAnswer += textChunk;
+        writeFrame({ type: 'chunk', text: textChunk });
+      }
+
+      if (!abortSignal?.aborted && accumulatedAnswer.trim().length > 0) {
+        const usedIndices = AiRagHelper.extractUsedCitationIndices(
+          accumulatedAnswer,
+          citations
+        );
+        const filteredCitations: AiCitationItem[] = citations.filter((c) =>
+          usedIndices.includes(c.index)
+        );
+
+        AiQueryCache.set(cacheKey, {
+          answer: accumulatedAnswer,
+          citations: filteredCitations.length > 0 ? filteredCitations : citations,
+          topScore,
+          appIdsInvolved
+        });
+
+        writeFrame({
+          type: 'done',
+          used_indices: usedIndices,
+          cached: false
+        });
+
+        AiAuditLogger.log({
+          user_id: user.userId,
+          query: userMessage,
+          status: 'ANSWERED',
+          top_score: topScore,
+          citations_count: citations.length,
+          cached: false,
+          latency_ms: Date.now() - startTime
+        });
+      }
+    } catch (err: any) {
+      console.error('[AiService] Error during chat streaming:', err);
+      writeFrame({
+        type: 'error',
+        message:
+          'Layanan AI sedang sibuk atau mengalami gangguan koneksi. Silakan coba beberapa saat lagi.'
+      });
+
+      AiAuditLogger.log({
+        user_id: user.userId,
+        query: userMessage,
+        status: 'ERROR',
+        top_score: 0,
+        citations_count: 0,
+        cached: false,
+        latency_ms: Date.now() - startTime,
+        error_message: err?.message || 'Unknown error'
+      });
+    }
+  }
+
+  /**
+   * Enqueues all active PUBLISHED versions across the system for vector indexing.
+   */
+  static async reindexAllPublished() {
+    const queueResult = await AiIngestionQueue.enqueuePublishedVersions();
+    return {
+      ...queueResult,
+      queue_status: AiIngestionQueue.getStatus()
+    };
+  }
+
+  /**
+   * Enqueues a specific application's active PUBLISHED version for vector indexing.
+   */
+  static async reindexApplication(appId: string) {
+    const app = await prisma.applications.findUnique({
+      where: { id: appId },
+      select: { id: true, application_name: true }
+    });
+
+    if (!app) {
+      throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
+    }
+
+    const activePublished = await prisma.application_versions.findFirst({
+      where: {
+        application_id: appId,
+        status: VERSION_STATUS.PUBLISHED,
+        is_active: true
+      },
+      select: { id: true, version_number: true }
+    });
+
+    if (!activePublished) {
+      throw AppError.unprocessable(
+        'NO_PUBLISHED_VERSION',
+        `Aplikasi '${app.application_name}' belum memiliki versi berstatus PUBLISHED yang aktif untuk di-index ke AI.`
+      );
+    }
+
+    const enqueued = AiIngestionQueue.enqueueVersion(activePublished.id);
+
+    return {
+      application_id: app.id,
+      application_name: app.application_name,
+      version_id: activePublished.id,
+      version_number: activePublished.version_number,
+      enqueued,
+      queue_status: AiIngestionQueue.getStatus()
+    };
+  }
+}
+
+export default AiService;

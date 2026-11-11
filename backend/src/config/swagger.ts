@@ -97,7 +97,8 @@ export const swaggerSpec = {
     { name: '7. 10 Documentation Sections', description: 'Bulk Read & Granular POST/PUT/DELETE untuk 10 Seksi Dokumentasi + Streaming SHA-256 Document Upload' },
     { name: '8. Multi-Tier Approvals', description: 'Kotak Masuk Antrean Review, Sequential Approval (PIC -> TL -> MGR -> VP), & Verifikasi Kriptografi' },
     { name: '9. Users & Assignments', description: 'Manajemen Pengguna, Dropdown Kandidat (/users/options), & Sinkronisasi Penugasan' },
-    { name: '10. Dynamic Roles & PBAC', description: 'Manajemen Role Dinamis & In-Memory 0ms Permission Matrix' }
+    { name: '10. Dynamic Roles & PBAC', description: 'Manajemen Role Dinamis & In-Memory 0ms Permission Matrix' },
+    { name: '11. AI Knowledge Assistant (RAG)', description: 'Hybrid RAG Chatbot (10 Section + PDF/DOCX), Strict RBAC Vector Filtering, & SSE Streaming' }
   ],
   components: {
     securitySchemes: {
@@ -2568,6 +2569,102 @@ export const swaggerSpec = {
             'Hak akses peran berhasil diperbarui secara dinamis dan disinkronkan ke memori (PermissionCache).',
             refSchema('RoleItemDto')
           ),
+          401: commonErrorResponses[401],
+          403: commonErrorResponses[403],
+          404: commonErrorResponses[404],
+          422: commonErrorResponses[422]
+        }
+      }
+    },
+    '/ai/chat': {
+      post: {
+        tags: ['11. AI Knowledge Assistant (RAG)'],
+        summary: 'Kirim pertanyaan ke AI Knowledge Assistant (SSE Streaming + Numbered Citations [1], [2])',
+        description:
+          'Mengeksekusi pencarian vektor Hybrid RAG di LanceDB yang difilter ketat sesuai cakupan akses aplikasi pengguna (`ResourceScopeHelper`), lalu mengalirkan jawaban via Server-Sent Events (`text/event-stream`).',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['message'],
+                properties: {
+                  message: {
+                    type: 'string',
+                    minLength: 2,
+                    maxLength: 500,
+                    example: 'Siapa PIC aplikasi ini dan teknologi database apa yang digunakan?'
+                  },
+                  history: {
+                    type: 'array',
+                    maxItems: 6,
+                    items: {
+                      type: 'object',
+                      required: ['role', 'content'],
+                      properties: {
+                        role: { type: 'string', enum: ['user', 'assistant'], example: 'user' },
+                        content: { type: 'string', example: 'Jelaskan aplikasi KMS Core API' }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          200: {
+            description: 'Aliran event SSE (`sources`, `chunk`, `done`, `error`).',
+            content: {
+              'text/event-stream': {
+                schema: {
+                  type: 'string',
+                  example:
+                    'data: {"type":"sources","citations":[{"index":1,"reference_type":"SECTION","application_name":"KMS Core API","section_tab":"tech_stacks","label":"KMS Core API v1.0.0 — 7. Tech Stacks"}]}\n\ndata: {"type":"chunk","text":"Berdasarkan dokumentasi [1]..."}\n\ndata: {"type":"done","used_indices":[1]}\n\n'
+                }
+              }
+            }
+          },
+          401: commonErrorResponses[401],
+          422: commonErrorResponses[422]
+        }
+      }
+    },
+    '/ai/reindex': {
+      post: {
+        tags: ['11. AI Knowledge Assistant (RAG)'],
+        summary: '[Izin: APPLICATION_UPDATE] Jadwalkan sinkronisasi ulang seluruh versi aplikasi PUBLISHED ke LanceDB',
+        responses: {
+          200: okResponse('Sinkronisasi AI berhasil dijadwalkan.', {
+            type: 'object',
+            properties: {
+              enqueued_count: { type: 'integer', example: 3 },
+              version_ids: { type: 'array', items: { type: 'string', format: 'uuid' } },
+              queue_length: { type: 'integer', example: 3 }
+            }
+          }),
+          401: commonErrorResponses[401],
+          403: commonErrorResponses[403]
+        }
+      }
+    },
+    '/ai/reindex/{appId}': {
+      post: {
+        tags: ['11. AI Knowledge Assistant (RAG)'],
+        summary: '[Izin: APPLICATION_UPDATE / Contextual PIC] Jadwalkan sinkronisasi ulang versi PUBLISHED aktif untuk 1 aplikasi',
+        parameters: [{ name: 'appId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          200: okResponse('Sinkronisasi pengetahuan AI untuk aplikasi berhasil dijadwalkan.', {
+            type: 'object',
+            properties: {
+              application_id: { type: 'string', format: 'uuid' },
+              application_name: { type: 'string', example: 'KMS Core API' },
+              version_id: { type: 'string', format: 'uuid' },
+              version_number: { type: 'string', example: '1.0.0' },
+              enqueued: { type: 'boolean', example: true }
+            }
+          }),
           401: commonErrorResponses[401],
           403: commonErrorResponses[403],
           404: commonErrorResponses[404],
