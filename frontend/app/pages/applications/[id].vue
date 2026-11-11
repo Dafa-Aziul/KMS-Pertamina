@@ -651,10 +651,10 @@ const selectedMemberDetail = ref<any>(null)
 
 // Computed: Permission to manage members
 const canManageMembers = computed(() => {
-  return (
-    app.value?.user_access?.can_manage_members ??
-    (isSuperAdmin.value || hasPermission('APPLICATION_ASSIGN_USER') || app.value?.pic?.id === user.value?.id)
-  )
+  if (isSuperAdmin.value) return true
+  if (hasPermission('APPLICATION_ASSIGN_USER')) return true
+  if (app.value?.pic?.id && user.value?.id && app.value.pic.id === user.value.id) return true
+  return Boolean(app.value?.user_access?.can_manage_members)
 })
 
 // Filtered members in Application Detail tab
@@ -1190,21 +1190,34 @@ onMounted(loadApp)
                 :key="member.user_id"
                 class="rounded-xl border border-slate-200/70 bg-white p-3 shadow-2xs hover:border-blue-300 transition flex flex-col justify-between gap-2"
               >
-                <div class="flex items-start gap-2.5">
-                  <div
-                    class="w-8 h-8 rounded-lg grid place-items-center font-bold text-[11px] shrink-0"
-                    :class="member.user_id === app.pic?.id ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-[#0066b3] border border-blue-100'"
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div
+                      class="w-8 h-8 rounded-lg grid place-items-center font-bold text-[11px] shrink-0"
+                      :class="member.user_id === app.pic?.id ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-[#0066b3] border border-blue-100'"
+                    >
+                      {{ initials(member.name) }}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <p class="font-bold text-xs text-slate-800 truncate" :title="member.name">
+                        {{ member.name }}
+                      </p>
+                      <p class="text-[11px] text-slate-500 truncate" :title="member.job_title">
+                        {{ member.job_title || '–' }}
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Quick Remove Button (Non-PIC only) -->
+                  <button
+                    v-if="canManageMembers && member.user_id !== app.pic?.id"
+                    type="button"
+                    @click.stop="openRemoveMemberModal(member)"
+                    class="p-1 rounded-md text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
+                    title="Keluarkan personel dari aplikasi"
                   >
-                    {{ initials(member.name) }}
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p class="font-bold text-xs text-slate-800 truncate" :title="member.name">
-                      {{ member.name }}
-                    </p>
-                    <p class="text-[11px] text-slate-500 truncate" :title="member.job_title">
-                      {{ member.job_title || '–' }}
-                    </p>
-                  </div>
+                    <Trash2 class="w-3.5 h-3.5" />
+                  </button>
                 </div>
 
                 <div class="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100 text-[10px]">
@@ -2138,15 +2151,22 @@ onMounted(loadApp)
 
                         <!-- Hapus dari Aplikasi Button -->
                         <button
-                          v-if="canManageMembers"
+                          v-if="canManageMembers && member.user_id !== app.pic?.id"
                           type="button"
-                          :disabled="member.user_id === app.pic?.id"
                           @click="openRemoveMemberModal(member)"
-                          class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 disabled:cursor-not-allowed"
-                          :title="member.user_id === app.pic?.id ? 'PIC Utama tidak dapat dihapus. Alihkan PIC terlebih dahulu.' : 'Keluarkan dari aplikasi'"
+                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition cursor-pointer"
+                          title="Keluarkan personel dari aplikasi"
                         >
-                          <Trash2 class="w-4 h-4" />
+                          <Trash2 class="w-3.5 h-3.5" />
+                          <span>Hapus</span>
                         </button>
+                        <span
+                          v-else-if="member.user_id === app.pic?.id"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium text-slate-400 bg-slate-100 border border-slate-200"
+                          title="PIC Utama tidak dapat dihapus. Alihkan PIC terlebih dahulu."
+                        >
+                          Terkunci (PIC)
+                        </span>
                       </div>
                     </td>
                   </tr>
@@ -2428,7 +2448,17 @@ onMounted(loadApp)
             </div>
           </div>
 
-          <div class="flex justify-end pt-4 mt-4 border-t border-slate-100">
+          <div class="flex items-center justify-between pt-4 mt-4 border-t border-slate-100">
+            <button
+              v-if="canManageMembers && selectedMemberDetail.user_id !== app.pic?.id"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition cursor-pointer"
+              @click="showMemberDetailModal = false; openRemoveMemberModal(selectedMemberDetail)"
+            >
+              <Trash2 class="w-3.5 h-3.5" />
+              <span>Keluarkan dari Aplikasi</span>
+            </button>
+            <div v-else></div>
             <button
               type="button"
               class="button button-secondary text-xs"
