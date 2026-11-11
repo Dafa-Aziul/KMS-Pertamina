@@ -1,89 +1,67 @@
 import { getApiBaseUrl } from './useApi'
-
-export interface NotificationItem {
-  id: string
-  user_id?: string
-  title: string
-  message: string
-  type: string
-  reference_type?: 'PROJECT' | 'APPLICATION' | 'VERSION' | string | null
-  reference_id?: string | null
-  project_id?: string | null
-  application_id?: string | null
-  version_id?: string | null
-  is_read: boolean
-  read_at?: string | null
-  actor?: {
-    id: string
-    name: string
-    job_title?: string | null
-  } | null
-  created_at: string
-}
+import {
+  useNotificationQueries,
+  type NotificationItem,
+  type NotificationsData,
+} from './useNotificationQueries'
 
 // Module-level singleton EventSource: ensures maximum ONE SSE connection across the whole frontend
 let globalEventSource: EventSource | null = null
 
 export function useNotifications() {
-  const notifications = useState<NotificationItem[]>('notifications_list', () => [])
-  const unreadCount = useState<number>('notifications_unread_count', () => 0)
   const isConnected = useState<boolean>('notifications_sse_connected', () => false)
 
-  const { fetchApi } = useApi()
+  const {
+    useNotificationsList,
+    useMarkAsReadMutation,
+    useMarkAllAsReadMutation,
+    useDeleteNotificationMutation,
+    prependNotificationToCache,
+    updateUnreadCountInCache,
+    invalidateNotifications,
+  } = useNotificationQueries()
 
-  const mapNotificationDto = (item: any): NotificationItem => ({
-    id: item.id,
-    user_id: item.user_id,
-    title: item.title,
-    message: item.message,
-    type: item.type,
-    reference_type: item.reference_type ?? null,
-    reference_id: item.reference_id ?? null,
-    project_id: item.project_id ?? null,
-    application_id: item.application_id ?? null,
-    version_id: item.version_id ?? null,
-    is_read: Boolean(item.is_read),
-    read_at: item.read_at ?? null,
-    actor: item.actor
-      ? {
-          id: item.actor.id,
-          name: item.actor.name,
-          job_title: item.actor.job_title ?? null,
-        }
-      : null,
-    created_at: item.created_at,
-  })
+  // TanStack Query instance for notifications list
+  const listQuery = useNotificationsList({ limit: 15 })
+
+  // Mutations with optimistic updates
+  const markAsReadMutation = useMarkAsReadMutation()
+  const markAllAsReadMutation = useMarkAllAsReadMutation()
+  const deleteMutation = useDeleteNotificationMutation()
+
+  // Reactive computed properties (100% backwards-compatible with Header.vue)
+  const notifications = computed<NotificationItem[]>(() => listQuery.data.value?.items || [])
+  const unreadCount = computed<number>(() => listQuery.data.value?.unread_count ?? 0)
+  const isLoading = computed<boolean>(() => listQuery.isLoading.value)
+  const isError = computed<boolean>(() => listQuery.isError.value)
 
   const fetchNotifications = async () => {
-    try {
-      const res = await fetchApi<any>('/notifications?limit=15')
-      if (res.success && res.data) {
-        notifications.value = (res.data.items || []).map(mapNotificationDto)
-        unreadCount.value = typeof res.data.unread_count === 'number' ? res.data.unread_count : 0
-      }
-    } catch (e) {
-      // ignore
-    }
+    return await listQuery.refetch()
   }
 
   const markAllAsRead = async () => {
     try {
-      await fetchApi('/notifications/read-all', { method: 'PATCH' })
-      unreadCount.value = 0
-      notifications.value.forEach((n) => (n.is_read = true))
+      await markAllAllMutationExecution()
     } catch (e) {
       // ignore
     }
   }
 
+  const markAllAllMutationExecution = async () => {
+    return await markAllAsReadMutation.mutateAsync()
+  }
+
   const markAsRead = async (id: string) => {
     try {
-      await fetchApi(`/notifications/${id}/read`, { method: 'PATCH' })
-      const item = notifications.value.find((n) => n.id === id)
-      if (item && !item.is_read) {
-        item.is_read = true
-        unreadCount.value = Math.max(0, unreadCount.value - 1)
-      }
+      return await markAsReadMutation.mutateAsync(id)
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  const deleteNotification = async (id: string) => {
+    try {
+      return await deleteMutation.mutateAsync(id)
     } catch (e) {
       // ignore
     }
@@ -112,7 +90,6 @@ export function useNotifications() {
       ) {
         return
       }
-      // If closed or errored, close and clean it up first
       closeSse()
     }
 
@@ -128,7 +105,7 @@ export function useNotifications() {
         try {
           const data = JSON.parse(e.data)
           if (typeof data.unread_count === 'number') {
-            unreadCount.value = data.unread_count
+            updateUnreadCountInCache(data.unread_count)
           }
         } catch {}
       })
@@ -136,9 +113,7 @@ export function useNotifications() {
       source.addEventListener('notification', (e: MessageEvent) => {
         try {
           const rawItem = JSON.parse(e.data)
-          const item = mapNotificationDto(rawItem)
-          notifications.value.unshift(item)
-          unreadCount.value += 1
+          prependNotificationToCache(rawItem)
         } catch {}
       })
 
@@ -146,14 +121,13 @@ export function useNotifications() {
         try {
           const data = JSON.parse(e.data)
           if (typeof data.unread_count === 'number') {
-            unreadCount.value = data.unread_count
+            updateUnreadCountInCache(data.unread_count)
           }
         } catch {}
       })
 
       source.onerror = () => {
         isConnected.value = false
-        // If connection is dead, close it so it doesn't hold open zombie sockets
         if (source.readyState === EventSource.CLOSED) {
           closeSse()
         }
@@ -167,19 +141,23 @@ export function useNotifications() {
   // Clear all cached state and socket on logout / user switch
   const resetNotificationsState = () => {
     closeSse()
-    notifications.value = []
-    unreadCount.value = 0
+    invalidateNotifications()
   }
 
   return {
     notifications,
     unreadCount,
+    isLoading,
+    isError,
     isConnected,
+    listQuery,
     fetchNotifications,
     markAllAsRead,
     markAsRead,
+    deleteNotification,
     initSse,
     closeSse,
     resetNotificationsState,
+    invalidateNotifications,
   }
 }

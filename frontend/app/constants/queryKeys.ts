@@ -29,7 +29,7 @@ export const queryKeys = {
   },
   notifications: {
     all: ['notifications'] as const,
-    list: (page?: number) => ['notifications', 'list', page || 1] as const,
+    list: (filters?: Record<string, any> | number) => ['notifications', 'list', filters ?? 1] as const,
   },
 } as const
 
