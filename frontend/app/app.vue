@@ -7,7 +7,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#f4f7fb] text-[#172b4d] antialiased">
+  <div class="min-h-screen bg-[#f4f7fb] text-[#172b4d] font-sans antialiased">
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
@@ -19,7 +19,14 @@ html, body {
   margin: 0;
   padding: 0;
   background-color: #f4f7fb;
-  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: #172b4d;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Enforce Geist Mono for all code, kbd, pre, and technical monospaced text */
+code, kbd, samp, pre, .font-mono {
+  font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
 }
 </style>

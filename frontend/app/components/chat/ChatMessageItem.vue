@@ -158,7 +158,7 @@ const renderedHtml = computed(() => {
   line-height: 1.5;
 }
 .chat-markdown code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   background-color: #F1F5F9;
   color: #172B45;
   padding: 0.1rem 0.3rem;
