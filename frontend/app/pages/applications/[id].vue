@@ -19,6 +19,8 @@ import {
   Pencil,
   Trash2,
   Plus,
+  Upload,
+  AlertTriangle,
   X,
   Loader2,
   UserPlus,
@@ -192,6 +194,81 @@ const infoForm = reactive({ status: 'ACTIVE', first_developed: '', total_users: 
 const linkForm = reactive({ title: '', url: '', type: 'REPOSITORY' })
 const techStackForm = reactive({ category: 'FRONTEND', stack_name: '', version: '', description: '' })
 const archLayerForm = reactive({ layer_order: 1, layer_name: '', description: '', technologies: '' })
+const roleForm = reactive({ role_name: '', access_level: '', description: '' })
+const featureForm = reactive({ feature_name: '', description: '', build_date: '', role_ids: [] as string[] })
+const historyForm = reactive({ title: '', description: '', history_date: '' })
+const teamForm = reactive({ name: '', role: '', contact: '' })
+const documentForm = reactive({
+  document_name: '',
+  category: 'FSD',
+  version_number: '1.0.0',
+  summary: '',
+  file: null as File | null,
+})
+
+const handleDocumentFileChange = (e: Event) => {
+  const target = e.target as HTMLInputElement
+  if (target.files && target.files[0]) {
+    documentForm.file = target.files[0]
+    if (!documentForm.document_name) {
+      documentForm.document_name = target.files[0].name.replace(/\.[^/.]+$/, '')
+    }
+  }
+}
+
+const sectionButtonLabel = computed(() => {
+  switch (activeTab.value) {
+    case 'about':
+      return 'Sunting Ringkasan'
+    case 'information':
+      return 'Sunting Informasi'
+    case 'links':
+      return 'Tambah Tautan'
+    case 'roles':
+      return 'Tambah Peran (Role)'
+    case 'features':
+      return 'Tambah Fitur'
+    case 'architecture':
+      return 'Tambah Layer Arsitektur'
+    case 'tech_stacks':
+      return 'Tambah Stack Teknologi'
+    case 'history':
+      return 'Tambah Riwayat'
+    case 'team':
+      return 'Tambah Anggota Tim'
+    case 'documents':
+      return 'Unggah Dokumen'
+    default:
+      return 'Tambah Item'
+  }
+})
+
+const sectionModalTitle = computed(() => {
+  switch (activeTab.value) {
+    case 'about':
+      return 'Sunting Ringkasan (About)'
+    case 'information':
+      return 'Sunting Informasi Umum'
+    case 'links':
+      return 'Tambah Tautan Referensi'
+    case 'roles':
+      return 'Tambah Peran Aplikasi (Role)'
+    case 'features':
+      return 'Tambah Fitur Aplikasi'
+    case 'architecture':
+      return 'Tambah Layer Arsitektur'
+    case 'tech_stacks':
+      return 'Tambah Stack Teknologi'
+    case 'history':
+      return 'Tambah Riwayat Pengembangan'
+    case 'team':
+      return 'Tambah Anggota Tim Pengembang'
+    case 'documents':
+      return 'Unggah Dokumen Teknis'
+    default:
+      return `Sunting Seksi: ${tabs.value.find((t) => t.id === activeTab.value)?.label || ''}`
+  }
+})
 
 // -------------------------------------------------------------------
 // LOAD DATA
@@ -491,6 +568,29 @@ const openSectionEditor = () => {
     archLayerForm.layer_name = ''
     archLayerForm.description = ''
     archLayerForm.technologies = ''
+  } else if (activeTab.value === 'roles') {
+    roleForm.role_name = ''
+    roleForm.access_level = ''
+    roleForm.description = ''
+  } else if (activeTab.value === 'features') {
+    featureForm.feature_name = ''
+    featureForm.description = ''
+    featureForm.build_date = ''
+    featureForm.role_ids = []
+  } else if (activeTab.value === 'history') {
+    historyForm.title = ''
+    historyForm.description = ''
+    historyForm.history_date = new Date().toISOString().split('T')[0]
+  } else if (activeTab.value === 'team') {
+    teamForm.name = ''
+    teamForm.role = ''
+    teamForm.contact = ''
+  } else if (activeTab.value === 'documents') {
+    documentForm.document_name = ''
+    documentForm.category = 'FSD'
+    documentForm.version_number = '1.0.0'
+    documentForm.summary = ''
+    documentForm.file = null
   }
 
   isEditSectionOpen.value = true
@@ -564,6 +664,65 @@ const handleSaveSection = async () => {
         },
       })
       successMessage.value = 'Lapisan arsitektur sistem berhasil ditambahkan.'
+    } else if (activeTab.value === 'roles') {
+      await fetchApi<any>(`${basePath}/roles`, {
+        method: 'POST',
+        body: {
+          role_name: roleForm.role_name.trim(),
+          access_level: roleForm.access_level.trim() || undefined,
+          description: roleForm.description.trim() || undefined,
+        },
+      })
+      successMessage.value = 'Peran aplikasi baru berhasil ditambahkan.'
+    } else if (activeTab.value === 'features') {
+      await fetchApi<any>(`${basePath}/features`, {
+        method: 'POST',
+        body: {
+          feature_name: featureForm.feature_name.trim(),
+          description: featureForm.description.trim(),
+          build_date: featureForm.build_date || undefined,
+          role_ids: featureForm.role_ids.length ? featureForm.role_ids : undefined,
+        },
+      })
+      successMessage.value = 'Fitur aplikasi baru berhasil ditambahkan.'
+    } else if (activeTab.value === 'history') {
+      await fetchApi<any>(`${basePath}/history`, {
+        method: 'POST',
+        body: {
+          title: historyForm.title.trim(),
+          description: historyForm.description.trim(),
+          history_date: historyForm.history_date,
+        },
+      })
+      successMessage.value = 'Riwayat rilis aplikasi berhasil ditambahkan.'
+    } else if (activeTab.value === 'team') {
+      await fetchApi<any>(`${basePath}/team`, {
+        method: 'POST',
+        body: {
+          name: teamForm.name.trim(),
+          role: teamForm.role.trim(),
+          contact: teamForm.contact.trim() || undefined,
+        },
+      })
+      successMessage.value = 'Anggota tim pengembang berhasil ditambahkan.'
+    } else if (activeTab.value === 'documents') {
+      if (!documentForm.file) {
+        throw new Error('Berkas dokumen wajib dipilih.')
+      }
+      const formData = new FormData()
+      formData.append('file', documentForm.file)
+      formData.append('document_name', documentForm.document_name.trim())
+      formData.append('category', documentForm.category)
+      formData.append('version_number', documentForm.version_number.trim() || '1.0.0')
+      if (documentForm.summary.trim()) {
+        formData.append('summary', documentForm.summary.trim())
+      }
+
+      await fetchApi<any>(`${basePath}/documents`, {
+        method: 'POST',
+        body: formData,
+      })
+      successMessage.value = 'Dokumen teknis berhasil diunggah dengan verifikasi SHA-256.'
     }
 
     isEditSectionOpen.value = false
@@ -576,6 +735,72 @@ const handleSaveSection = async () => {
     }
   } finally {
     isSubmittingSection.value = false
+  }
+}
+
+// -------------------------------------------------------------------
+// SECTION ITEM DELETE (Links & Architecture)
+// -------------------------------------------------------------------
+const showDeleteSectionItemModal = ref(false)
+const itemToDelete = ref<{
+  type: 'link' | 'architecture'
+  id: string
+  name: string
+  description?: string
+} | null>(null)
+const isDeletingSectionItem = ref(false)
+const deleteSectionItemError = ref('')
+
+const openDeleteLinkModal = (link: any) => {
+  itemToDelete.value = {
+    type: 'link',
+    id: link.id,
+    name: link.label,
+    description: link.url,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteArchModal = (layer: any) => {
+  itemToDelete.value = {
+    type: 'architecture',
+    id: layer.id,
+    name: `Layer ${layer.layer_order}: ${layer.layer_name}`,
+    description: layer.description || layer.layer_type,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const handleConfirmDeleteSectionItem = async () => {
+  if (!itemToDelete.value || !selectedVersionId.value) return
+  isDeletingSectionItem.value = true
+  deleteSectionItemError.value = ''
+
+  const vId = selectedVersionId.value
+  const basePath = `/applications/${appId.value}/versions/${vId}`
+
+  try {
+    if (itemToDelete.value.type === 'link') {
+      await fetchApi<any>(`${basePath}/links/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Tautan "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'architecture') {
+      await fetchApi<any>(`${basePath}/architecture/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Layer arsitektur "${itemToDelete.value.name}" berhasil dihapus.`
+    }
+
+    showDeleteSectionItemModal.value = false
+    itemToDelete.value = null
+    await loadSections()
+  } catch (err: any) {
+    deleteSectionItemError.value = err.message || 'Gagal menghapus item dokumentasi.'
+  } finally {
+    isDeletingSectionItem.value = false
   }
 }
 
@@ -1292,12 +1517,14 @@ onMounted(loadApp)
             <span>Segarkan Mindmap</span>
           </button>
           <button
-            v-else-if="isVersionEditable && ['about', 'information', 'links', 'tech_stacks', 'architecture'].includes(activeTab)"
+            v-else-if="isVersionEditable && activeTab !== 'mindmap'"
             @click="openSectionEditor"
-            class="button button-primary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer"
+            class="button button-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5 cursor-pointer shadow-xs"
           >
-            <Pencil class="w-3.5 h-3.5" />
-            <span>{{ ['links', 'tech_stacks', 'architecture'].includes(activeTab) ? 'Tambah Item Baru' : 'Sunting Konten' }}</span>
+            <Pencil v-if="['about', 'information'].includes(activeTab)" class="w-3.5 h-3.5" />
+            <Upload v-else-if="activeTab === 'documents'" class="w-3.5 h-3.5" />
+            <Plus v-else class="w-3.5 h-3.5" />
+            <span>{{ sectionButtonLabel }}</span>
           </button>
         </div>
 
@@ -1336,10 +1563,10 @@ onMounted(loadApp)
             <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
               <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" /></div>
               <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" /></div>
-              <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" /></div>
+              <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @delete="openDeleteLinkModal" /></div>
               <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" /></div>
               <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" /></div>
-              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" /></div>
+              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @delete="openDeleteArchModal" /></div>
               <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" /></div>
               <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" /></div>
               <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" /></div>
@@ -1490,7 +1717,7 @@ onMounted(loadApp)
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-900">
-                Sunting Seksi: {{ tabs.find(t => t.id === activeTab)?.label }}
+                {{ sectionModalTitle }}
               </h3>
               <p class="text-xs text-slate-500 mt-0.5">Simpan perubahan langsung ke dalam draf versi ini.</p>
             </div>
@@ -1709,11 +1936,220 @@ onMounted(loadApp)
               </div>
             </template>
 
+            <!-- SECTION 4: ROLES FORM -->
+            <template v-else-if="activeTab === 'roles'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Peran (Role) *</label>
+                <input
+                  v-model="roleForm.role_name"
+                  type="text"
+                  required
+                  placeholder="Contoh: Admin Divisi, Operator Lapangan, Auditor"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Level Akses</label>
+                <input
+                  v-model="roleForm.access_level"
+                  type="text"
+                  placeholder="Contoh: Full Access, Read-Only, Approval Tier 1"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Hak Akses Peran</label>
+                <textarea
+                  v-model="roleForm.description"
+                  rows="3"
+                  placeholder="Jelaskan cakupan wewenang peran ini dalam aplikasi..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+            </template>
+
+            <!-- SECTION 5: FEATURES FORM -->
+            <template v-else-if="activeTab === 'features'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Fitur *</label>
+                <input
+                  v-model="featureForm.feature_name"
+                  type="text"
+                  required
+                  placeholder="Contoh: Autentikasi SSO & 2FA, Dashboard Real-Time"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Fitur *</label>
+                <textarea
+                  v-model="featureForm.description"
+                  required
+                  rows="3"
+                  placeholder="Jelaskan fungsi fitur dan alur bisnis singkat..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Implementasi / Rilis</label>
+                <input
+                  v-model="featureForm.build_date"
+                  type="date"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div v-if="sectionsData?.roles?.length">
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Peran yang Memiliki Akses (Opsional)</label>
+                <div class="space-y-1.5 max-h-32 overflow-y-auto p-2.5 rounded-xl border border-slate-200 bg-slate-50/50">
+                  <label
+                    v-for="r in sectionsData.roles"
+                    :key="r.id"
+                    class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:text-slate-900"
+                  >
+                    <input
+                      type="checkbox"
+                      :value="r.id"
+                      v-model="featureForm.role_ids"
+                      class="rounded border-slate-300 text-[#0066b3] focus:ring-[#0066b3]"
+                    />
+                    <span>{{ r.role_name }}</span>
+                    <span v-if="r.access_level" class="text-[10px] text-slate-400">({{ r.access_level }})</span>
+                  </label>
+                </div>
+              </div>
+            </template>
+
+            <!-- SECTION 8: HISTORY FORM -->
+            <template v-else-if="activeTab === 'history'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Judul Riwayat / Milestone *</label>
+                <input
+                  v-model="historyForm.title"
+                  type="text"
+                  required
+                  placeholder="Contoh: Rilis Versi 1.2.0 - Peningkatan Modul Notifikasi"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Riwayat *</label>
+                <input
+                  v-model="historyForm.history_date"
+                  type="date"
+                  required
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Perubahan *</label>
+                <textarea
+                  v-model="historyForm.description"
+                  required
+                  rows="3"
+                  placeholder="Rincian catatan rilis, bug fix, atau fitur baru yang disertakan..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+            </template>
+
+            <!-- SECTION 9: TEAM FORM -->
+            <template v-else-if="activeTab === 'team'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Pengembang *</label>
+                <input
+                  v-model="teamForm.name"
+                  type="text"
+                  required
+                  placeholder="Contoh: Ahmad Rizki, S.Kom"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Peran / Jabatan Tim *</label>
+                <input
+                  v-model="teamForm.role"
+                  type="text"
+                  required
+                  placeholder="Contoh: Lead Architect, Backend Engineer, UI/UX Designer"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Kontak / Email</label>
+                <input
+                  v-model="teamForm.contact"
+                  type="text"
+                  placeholder="Contoh: ahmad.rizki@pertamina.com atau +628123456789"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+            </template>
+
+            <!-- SECTION 10: DOCUMENTS FORM -->
+            <template v-else-if="activeTab === 'documents'">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Berkas Dokumen (PDF, DOC, XLS, ZIP) *</label>
+                <input
+                  type="file"
+                  required
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.zip"
+                  @change="handleDocumentFileChange"
+                  class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
+                />
+                <p class="text-[10px] text-slate-400 mt-1">Ukuran maksimal berkas 50MB. Sidik jari kriptografi SHA-256 akan otomatis dihitung secara streaming.</p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Dokumen *</label>
+                <input
+                  v-model="documentForm.document_name"
+                  type="text"
+                  required
+                  placeholder="Contoh: Dokumen FSD Sistem KMS"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Dokumen *</label>
+                  <select
+                    v-model="documentForm.category"
+                    class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                  >
+                    <option value="FSD">FSD (Functional Spec)</option>
+                    <option value="BRD">BRD (Business Req)</option>
+                    <option value="ARCHITECTURE">Arsitektur Sistem</option>
+                    <option value="UAT">UAT (User Acceptance)</option>
+                    <option value="SOP">SOP / Tata Kelola</option>
+                    <option value="USER_MANUAL">User Manual / Guide</option>
+                    <option value="OTHER">Lainnya</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Versi Dokumen</label>
+                  <input
+                    v-model="documentForm.version_number"
+                    type="text"
+                    placeholder="1.0.0"
+                    class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Ringkasan Dokumen (Opsional)</label>
+                <textarea
+                  v-model="documentForm.summary"
+                  rows="2"
+                  placeholder="Jelaskan ringkasan isi dokumen teknis ini..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                ></textarea>
+              </div>
+            </template>
+
             <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
               <button type="button" @click="isEditSectionOpen = false" class="button button-secondary text-xs">Batal</button>
               <button type="submit" :disabled="isSubmittingSection" class="button button-primary text-xs flex items-center gap-2">
                 <Loader2 v-if="isSubmittingSection" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingSection ? 'Menyimpan...' : 'Simpan Konten' }}</span>
+                <span>{{ isSubmittingSection ? 'Menyimpan...' : (activeTab === 'documents' ? 'Unggah Dokumen' : (['about', 'information'].includes(activeTab) ? 'Simpan Perubahan' : 'Tambahkan Item')) }}</span>
               </button>
             </div>
           </form>
@@ -2465,6 +2901,66 @@ onMounted(loadApp)
               @click="showMemberDetailModal = false"
             >
               Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: HAPUS ITEM DOKUMENTASI (LINKS / ARCHITECTURE) -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="showDeleteSectionItemModal && itemToDelete"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="showDeleteSectionItemModal = false"
+      >
+        <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 grid place-items-center shrink-0">
+              <AlertTriangle class="w-5 h-5" />
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-800">
+                Hapus {{ itemToDelete.type === 'link' ? 'Tautan' : 'Layer Arsitektur' }}?
+              </h3>
+              <p class="text-xs text-slate-500">Item ini akan dihapus dari versi draft aktif.</p>
+            </div>
+          </div>
+
+          <div v-if="deleteSectionItemError" class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+            {{ deleteSectionItemError }}
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1 mb-5">
+            <div class="flex justify-between items-start gap-2">
+              <span class="text-slate-500 font-medium shrink-0">Item:</span>
+              <strong class="text-slate-800 text-right truncate">{{ itemToDelete.name }}</strong>
+            </div>
+            <div v-if="itemToDelete.description" class="flex justify-between items-start gap-2">
+              <span class="text-slate-500 font-medium shrink-0">Keterangan:</span>
+              <span class="text-slate-600 text-right truncate">{{ itemToDelete.description }}</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              class="button button-secondary text-xs"
+              :disabled="isDeletingSectionItem"
+              @click="showDeleteSectionItemModal = false"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              class="button button-danger text-xs flex items-center gap-1.5"
+              :disabled="isDeletingSectionItem"
+              @click="handleConfirmDeleteSectionItem"
+            >
+              <Trash2 class="h-3.5 w-3.5" :class="{ 'animate-spin': isDeletingSectionItem }" />
+              <span>{{ isDeletingSectionItem ? 'Menghapus...' : 'Ya, Hapus Item' }}</span>
             </button>
           </div>
         </div>
