@@ -1,0 +1,181 @@
+# 🤖 KMS AI Knowledge Assistant — Architecture & Integration Manual (`docs/AI_CHATBOT_ARCHITECTURE.md`)
+
+**Target Systems:** Enterprise Knowledge Management System (KMS) Backend & Frontend  
+**Technology Stack:** Google Gemini API (`@google/genai`), LanceDB Embedded Vector Store (`@lancedb/lancedb`), Node.js Express, TypeScript, Vue 3 / Nuxt 4  
+**Version:** 2.0.0-PROD  
+
+---
+
+## 1. Overview Sistem & Latar Belakang
+
+Fitur **KMS AI Knowledge Assistant** adalah asisten cerdas berbasis **Hybrid RAG (Retrieval-Augmented Generation)** yang dirancang untuk menjawab pertanyaan teknis maupun bisnis seputar dokumentasi sistem aplikasi di lingkungan enterprise Pertamina.
+
+Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang ketat:
+1. **Hybrid Knowledge Source:** Menjawab data terstruktur dari tabel MySQL (10 Seksi Dokumentasi) **sekaligus** mengekstrak teks mendalam dari berkas lampiran fisik (`.pdf`, `.docx`, `.txt`, `.md`).
+2. **Strict Zero-Trust RBAC:** Pengguna **hanya** dapat memperoleh jawaban dari aplikasi yang menjadi hak akses resminya di KMS (mengikuti hierarki `ResourceScopeHelper`).
+3. **Immutability Principle (Hanya Versi `PUBLISHED`):** Pengetahuan AI hanya bersumber dari versi yang sah dan telah disetujui pimpinan (*published*). Draf atau versi yang sedang ditinjau tidak pernah di-index.
+4. **Interactive Deep-Linked Citations (`[1]`, `[2]`):** Setiap klaim jawaban menyertakan kartu sumber rujukan yang dapat diklik untuk berpindah langsung ke tab seksi atau dokumen terkait di frontend.
+5. **Real-Time Token Streaming (SSE):** Aliran kata demi kata menggunakan Server-Sent Events tanpa membebani browser dengan polling atau overhead WebSocket.
+
+---
+
+## 2. Diagram Arsitektur 7 Layer (Dual-Pipeline RAG)
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 1: CLIENT & PRESENTATION LAYER (Vue 3 / Nuxt 4 SPA)                    │
+│ • Floating Chat Widget (Pertamina Blue #0066B3, Corporate UI)                │
+│ • ReadableStream SSE Parser (fetch API + credentials: 'include')             │
+│ • LocalStorage Manager (Sliding Window 4 msgs, FIFO auto-pruning maks 50)    │
+│ • Frontend-Driven Citation Router Resolver                                   │
+└──────────────────────────────────────┬───────────────────────────────────────┘
+                                       │ HTTP POST /api/v1/ai/chat
+                                       ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 2: API GATEWAY & GUARDS LAYER (Express Middleware)                     │
+│ • authGuard (Validasi HttpOnly JWT Cookie kms_token + 0ms Inactive Check)    │
+│ • aiChatLimiter (Rate Limiter: Maks 15 request / menit per user)             │
+│ • Input Validator Zod (message 2..500 karakter, history maks 6 item)         │
+└──────────────────────────────────────┬───────────────────────────────────────┘
+                                       │
+                                       ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 3: ACCESS CONTROL & SCOPING LAYER (Zero-Trust Authorization)           │
+│ • ResourceScopeHelper: Resolusi daftar application_id milik req.user         │
+│ • Injeksi klausa: WHERE app_id IN ('id1', 'id2', ...) pada query vector      │
+└──────────────────┬───────────────────────────────────────┬───────────────────┘
+                   │ (Read Path: Query Real-time)          │ (Write Path: Event)
+                   ▼                                       ▼
+┌────────────────────────────────────────┐ ┌───────────────────────────────────┐
+│ LAYER 4A: RETRIEVAL & RAG ORCHESTRATOR │ │ LAYER 4B: INGESTION & ETL WORKER  │
+│ • Contextual Query Rewriter            │ │ • Trigger saat Versi PUBLISHED    │
+│ • RBAC-Scoped LRU Cache (TTL 15 menit) │ │ • In-Memory Sequential FIFO Queue │
+│ • Cosine Similarity Search (Top-K = 5) │ │ • Serializer 10 Seksi Database    │
+│ • Similarity Gate (Score >= 0.55)      │ │ • Document Parser (unpdf/mammoth) │
+│ • Deduplikasi Sumber & Indexing [1],[2]│ │ • Text Chunker (600 chars, 80 ovl)│
+│ • 3-Layer Prompt Guardrails            │ │ • Delete-Then-Insert per app_id   │
+└──────────────────┬─────────────────────┘ └───────────────┬───────────────────┘
+                   │                                       │
+                   └───────────────────┬───────────────────┘
+                                       ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 5: AI PROVIDER ABSTRACTION LAYER (`AiProvider`)                        │
+│ • Adapter Unified: embedBatch(), embedQuery(), streamChat()                  │
+│ • Cloud API: Google Gemini (gemini-embedding-001 & gemini-2.5-flash)         │
+│ • Fallback Otomatis: Local N-Gram Hashing Vectorizer jika API Key kosong     │
+│ • Parameter deterministik: temperature = 0.1 (Anti-Halusinasi)               │
+└──────────────────────────────────────┬───────────────────────────────────────┘
+                                       │
+                                       ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 6: STORAGE & PERSISTENCE LAYER                                         │
+│ • Relasional Utama: MySQL 8.0+ via Prisma ORM (24 Tabel KMS)                 │
+│ • Vector Store: LanceDB Embedded (./storage/vectors/ - Zero Docker)          │
+│ • File Storage: Local Disk (./storage/documents/applications/{app_id}/)      │
+│ • Observability: Append-only JSONL Log (./storage/logs/ai-audit.jsonl)       │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Skema Penyimpanan Vektor LanceDB (`kms_knowledge_chunks`)
+
+Vektor disimpan di direktori lokal `./storage/vectors` menggunakan Apache Arrow & LanceDB:
+
+| Nama Kolom | Tipe Data | Deskripsi & Fungsi Teknis |
+|---|---|---|
+| `id` | `VARCHAR(36)` | UUID unik per potongan teks (*chunk*). |
+| `vector` | `FLOAT32[768]` | Array 768 dimensi hasil embedding model Gemini / Local Fallback. |
+| `text` | `TEXT` | Potongan teks (maks 600 karakter) dengan *Contextual Header*. |
+| `project_id` | `VARCHAR(36)` | UUID Proyek induk untuk navigasi frontend. |
+| `app_id` | `VARCHAR(36)` | UUID Aplikasi. Dipakai untuk **filter RBAC** dan **purge vector lama**. |
+| `app_name` | `VARCHAR(150)` | Nama aplikasi untuk tampilan kartu sitasi. |
+| `version_id` | `VARCHAR(36)` | UUID versi `PUBLISHED` aktif. |
+| `version_number` | `VARCHAR(30)` | Label versi (contoh: `"1.0.0"`). |
+| `source_type` | `'SECTION' \| 'DOCUMENT'` | Membedakan data tabel seksi vs berkas lampiran. |
+| `section_tab` | `VARCHAR(50)` | Kunci tab: `'about' \| 'information' \| 'links' \| 'roles' \| 'features' \| 'architecture' \| 'tech_stacks' \| 'history' \| 'team' \| 'documents'`. |
+| `document_id` | `VARCHAR(36)` | UUID berkas dokumen jika berasal dari Section 10 (kosong `''` jika seksi tabel). |
+| `source_label` | `VARCHAR(200)` | Label manusiawi untuk tombol sitasi (misal: `"Portal HC — 7. Tech Stacks"`). |
+
+---
+
+## 4. Pipeline Ingestion & Sinkronisasi Vektor (Write Path)
+
+```mermaid
+flowchart TD
+    Approve[Approver Tier Akhir Menyetujui Versi] --> SwitchPub[Prisma TX: Update Versi jadi PUBLISHED & is_active = true]
+    SwitchPub --> TriggerQ[AiIngestionQueue.enqueueVersion: Masuk Antrean RAM]
+    
+    TriggerQ --> Worker[Sequential Worker: Ambil 1 App per waktu]
+    Worker --> Purge[VectorStore.deleteAppChunks: Hapus Vektor Lama Aplikasi]
+    Worker --> ExtractDB[Ekstrak Metadata & Seksi 1-9 dari MySQL]
+    Worker --> ExtractFiles[Baca Berkas PDF/DOCX di Section 10 via unpdf/mammoth]
+    Worker --> Chunk[Potong Teks: 600 Chars + 80 Overlap + Context Header]
+    Worker --> BatchEmbed[Panggil Batch Embedding API: 50 chunks/batch]
+    Worker --> SaveLance[Simpan ke LanceDB: replaceAppChunks]
+    Worker --> ClearCache[AiQueryCache.invalidateByAppId: Reset Cache Aplikasi]
+    Worker --> Cooldown[Jeda 500ms ──► Lanjut Aplikasi Berikutnya]
+```
+
+---
+
+## 5. Pertahanan 3 Lapis Prompt AI (3-Layer Guardrails)
+
+Untuk mencegah kebocoran data, halusinasi, dan perintah di luar konteks (*jailbreak* / *coding request*):
+
+1. **Lapis 1: Cosine Similarity Gate (`>= 0.55`)**
+   - Jika pertanyaan user memiliki skor kemiripan tertinggi `< 0.55` dengan seluruh dokumen KMS yang diizinkan, backend **langsung mengembalikan pesan penolakan sopan tanpa memanggil API LLM**. Menghemat 100% token generasi.
+2. **Lapis 2: Closed-Book & Out-of-Scope Guardrails**
+   - AI hanya diperbolehkan menjawab berdasarkan blok `<kms_context>`.
+   - Jika user mencampur pertanyaan KMS dengan permintaan membuat script/kodingan baru, tugas luar/kuliah, esai, resep, atau obrolan non-KMS lainnya, AI menjawab bagian KMS-nya saja dan menolak secara tegas namun sopan seluruh topik di luar konteks KMS.
+   - Larangan mutlak (*Strict Negative Constraint*): Asisten dilarang bertindak sebagai general assistant, pembuat cerita/esai, atau *coding assistant* untuk kode baru di luar dokumentasi resmi.
+3. **Lapis 3: XML Sandboxing & Sandwich Defense**
+   - Input user dibungkus dalam tag `<user_query>` dan diikuti pengingat sistem di baris terbawah.
+   - Parameter model disetel ke `temperature: 0.1` agar jawaban deterministik dan faktual.
+
+---
+
+## 6. Protokol Komunikasi Streaming SSE (`POST /api/v1/ai/chat`)
+
+Backend mengalirkan data menggunakan header `Content-Type: text/event-stream; charset=utf-8`:
+
+```
+Client ────────────────── POST /api/v1/ai/chat ─────────────────► Express Backend
+       ◄─────────────── event: sources (Citations) ────────────── (Top-K Chunks deduplicated)
+       ◄─────────────── event: chunk (Text token) ─────────────── (Token kata 1)
+       ◄─────────────── event: chunk (Text token) ─────────────── (Token kata 2...)
+       ◄─────────────── event: done { used_indices } ──────────── (Stream selesai)
+```
+
+Frontend cukup membaca stream menggunakan `response.body.getReader()` dan `TextDecoder('utf-8')`.
+
+---
+
+## 7. Konfigurasi Environment (`.env`)
+
+Tambahkan variabel berikut pada file `backend/.env`:
+
+```env
+# AI & Vector Store Configuration
+GEMINI_API_KEY="AIzaSy..."                        # Google AI Studio API Key
+AI_PROVIDER="gemini"                              # 'gemini' atau 'local'
+AI_EMBEDDING_MODEL="gemini-embedding-001"         # Model Embedding 768 dimensi
+AI_CHAT_MODEL="gemini-2.5-flash"                  # Model Chat LLM
+VECTOR_STORAGE_PATH="./storage/vectors"           # Lokasi penyimpanan database LanceDB
+AI_AUDIT_LOG_PATH="./storage/logs/ai-audit.jsonl" # Berkas log audit query & knowledge gap
+```
+
+---
+
+## 8. Pemantauan & Deteksi Kesenjangan Pengetahuan (Observability)
+
+Setiap interaksi dicatat secara *non-blocking* ke berkas `./storage/logs/ai-audit.jsonl`:
+
+```json
+{"ts":"2026-11-11T12:00:00Z","user_id":"u-101","query":"Bagaimana cara deploy Portal HC?","status":"ANSWERED","top_score":0.8412,"citations_count":2,"cached":false,"latency_ms":1120}
+{"ts":"2026-11-11T12:05:00Z","user_id":"u-202","query":"Berapa port Redis aplikasi Payroll?","status":"KNOWLEDGE_GAP","top_score":0.4120,"citations_count":0,"cached":false,"latency_ms":180}
+```
+
+- Status `KNOWLEDGE_GAP` menandakan staf mencari informasi yang belum tertulis di dokumentasi KMS (bahan evaluasi tim PIC).
+- Status `BLOCKED_OOT` menandakan pertanyaan di luar topik KMS yang berhasil dicegat.
+- Status `NO_ACCESS` menandakan akun belum memiliki hak akses ke aplikasi terkait.

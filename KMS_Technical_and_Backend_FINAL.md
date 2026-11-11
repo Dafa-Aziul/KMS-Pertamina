@@ -25,6 +25,8 @@ All backend code, configurations, and queries in this repository **MUST strictly
 | **Password Hashing** | `bcryptjs` (Pure JS) | `argon2` / `bcrypt` (C++ native) | Prevents node-gyp / MSBuild build failures on Windows |
 | **Cryptography** | Node.js native `crypto` module | External crypto libraries | Deterministic SHA-256 & HMAC-SHA256 signatures |
 | **File Storage** | Local Disk Storage (Entity-First: `./storage/public` & `./storage/private`) | AWS S3, GCS, Cloudinary | Local enterprise compliance, no external cloud dependencies |
+| **Vector Store** | LanceDB Embedded (`@lancedb/lancedb` at `./storage/vectors`) | Qdrant Docker, pgvector, Chroma | In-process, ultra-fast (Rust/Arrow), zero Docker/external setup |
+| **AI LLM & Embeddings** | Google Gemini API (`@google/genai`: `gemini-embedding-001` & `gemini-2.5-flash`) | LangChain bloat, hardcoded proprietary SDKs | Clean adapter abstraction, deterministic temperature 0.1, SSE streaming |
 | **API Documentation** | Swagger UI (`swagger-ui-express`, `yamljs`) | Manual HTML docs, Postman collections | Standardized OpenAPI specification mounted at `/api-docs` |
 
 ---
@@ -2004,6 +2006,14 @@ Mounted at base URL `/api/v1`:
 | `PUT` | `/roles/:roleId/permissions` | `authGuard`, `requirePermission('ROLE_UPDATE_PERMISSIONS')` | None | Dynamically mutate role permissions (triggers `PermissionCache.refresh()`) |
 | `DELETE` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_DELETE')` | None | Delete custom enterprise role |
 
+### 10.7. AI Knowledge Assistant (`/api/v1/ai`)
+
+| Method | Route | Guards | Rate Limit | Description |
+|---|---|---|---|---|
+| `POST` | `/ai/chat` | `authGuard` | 15 req/min | Stream AI response with numbered citations `[1]`, `[2]` via SSE (`text/event-stream`). Strict RBAC vector filtering |
+| `POST` | `/ai/reindex` | `authGuard`, `requirePermission('APPLICATION_UPDATE')` | Standard | Enqueue all active `PUBLISHED` versions across the system for background vector indexing |
+| `POST` | `/ai/reindex/:appId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_UPDATE')` | Standard | Enqueue active `PUBLISHED` version of a specific application for vector indexing |
+
 ---
 
 ## 11. Developer CLI Runbook & Scripts
@@ -2032,3 +2042,29 @@ npm run build
 # 7. Start production server
 npm run start
 ```
+
+---
+
+## 12. Hybrid RAG AI Assistant Architecture & Ingestion Pipeline
+
+### 12.1. Dual-Pipeline Overview
+1. **Ingestion Pipeline (Write Path):** Triggered asynchronously on version transition to `PUBLISHED` in `ApprovalService` (or via manual re-index). Serializes 10 documentation sections from MySQL and parses attached files (`.pdf` via `unpdf`, `.docx` via `mammoth`), chunks text with overlap, batches embeddings via Google Gemini (`gemini-embedding-001`), and executes an atomic *Delete-Then-Insert* in LanceDB.
+2. **Retrieval & Generation Pipeline (Read Path):** Resolves authorized `app_id`s for `req.user` via `ResourceScopeHelper`. Searches LanceDB with `.where("app_id IN (...)")` and cosine similarity threshold (`>= 0.55`). Feeds top chunks into a 3-layer guardrailed prompt and streams the response kata per kata via Server-Sent Events (SSE).
+
+### 12.2. Vector Storage Table Schema (`kms_knowledge_chunks`)
+Located at `./storage/vectors` via `@lancedb/lancedb`:
+- `id`: `VARCHAR(36)` (Chunk UUID)
+- `vector`: `FLOAT32[768]` (Embedding vector)
+- `text`: `TEXT` (Chunk text with Contextual Header)
+- `project_id`, `app_id`, `app_name`, `version_id`, `version_number`: Entity metadata
+- `source_type`: `'SECTION' | 'DOCUMENT'`
+- `section_tab`: Tab discriminator (`'about' | 'information' | 'links' | 'roles' | 'features' | 'architecture' | 'tech_stacks' | 'history' | 'team' | 'documents'`)
+- `document_id`: Document UUID if attachment (empty if section)
+- `source_label`: Display label for citation cards
+
+### 12.3. Safety Guardrails & Resilience
+- **Similarity Score Gate:** Queries with maximum similarity `< 0.55` are refused politely without invoking the LLM (zero token wastage).
+- **Mixed-Intent Separation:** System prompt answers KMS questions from context and rejects external coding requests.
+- **Sequential Ingestion Queue:** In-memory FIFO worker with deduplication and 500 ms cooldown prevents memory spikes and API rate limiting.
+- **RBAC-Scoped Cache:** In-memory LRU cache (TTL 15 min) keyed by `SHA256(query + allowedAppIds)`.
+- **JSONL Observability:** Logs all queries, scores, and detects `KNOWLEDGE_GAP` to `./storage/logs/ai-audit.jsonl`.

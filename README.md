@@ -90,6 +90,12 @@ APPLICATION VERSION (Snapshot container: DRAFT -> IN_REVIEW -> PUBLISHED)
 6. **Omnibox Global Search Engine**
    - Pencarian cepat terpadu secara konkuren melintasi Applications, Projects, Features, dan Documents.
 
+7. **Hybrid RAG AI Knowledge Assistant (LanceDB + Gemini API + SSE Streaming)**
+   - Tanya-jawab cerdas berbasis 10 seksi dokumentasi database dan berkas lampiran fisik (PDF/DOCX).
+   - Keamanan ketat berbasis peran (*Strict Zero-Trust RBAC*): Menjamin 0% kebocoran data antar divisi/aplikasi dengan menyaring vektor via `ResourceScopeHelper`.
+   - Aliran teks *real-time* via Server-Sent Events (SSE) dengan kartu sitasi bernomor `[1]`, `[2]` yang dapat diklik langsung (*deep-linked*) menuju tab aplikasi terkait.
+   - Pertahanan 3 lapis (*3-Layer Guardrails*): Cosine similarity gate (`>= 0.55`), penolakan permintaan koding/OOT, dan mitigasi pembajakan prompt (*XML Sandboxing*).
+
 ---
 
 ## 🛠 Tech Stack & Arsitektur
@@ -99,6 +105,7 @@ APPLICATION VERSION (Snapshot container: DRAFT -> IN_REVIEW -> PUBLISHED)
 - **Language**: [TypeScript](https://www.typescriptlang.org/) (Strict Mode) dengan path aliases `@/*`
 - **Framework**: [Express.js](https://expressjs.com/) (v4.21)
 - **Database & ORM**: MySQL 8.0+ & [Prisma ORM](https://www.prisma.io/) (v5.20)
+- **AI & Vector Engine**: [Google Gemini API](https://ai.google.dev/) (`@google/genai`), [LanceDB Embedded](https://lancedb.com/) (`@lancedb/lancedb` in-process, zero Docker), `unpdf`, `mammoth`
 - **Keamanan**: `bcryptjs` (hashing password), `jsonwebtoken` (HttpOnly JWT Cookie), `helmet`, `cors`, `express-rate-limit`
 - **Upload & Hashing**: `multer` dengan verifikasi *streaming SHA-256 checksum*
 - **Dokumentasi API**: Swagger UI Express (`swagger-ui-express` & `yamljs`)
@@ -133,9 +140,10 @@ KMS-Pertamina/
 │   └── README.md             # Panduan setup & integrasi frontend untuk rekan developer
 │
 ├── docs/                     # Pusat Dokumentasi Bersama
-│   └── frontend/             # 30 berkas panduan lengkap integrasi API & UI
-│       ├── endpoints/        # Spesifikasi 14 controller REST API
-│       ├── flows/            # 11 alur sequence integrasi (Auth, PBAC, Approval, dll.)
+│   ├── AI_CHATBOT_ARCHITECTURE.md # Master arsitektur 7-layer RAG & panduan AI Assistant
+│   └── frontend/             # 32 berkas panduan lengkap integrasi API & UI
+│       ├── endpoints/        # Spesifikasi 15 controller REST & SSE API (termasuk ai.md)
+│       ├── flows/            # 12 alur sequence integrasi (termasuk 12-ai-chatbot-assistant.md)
 │       ├── 00-api-client.md  # Setup Axios/Fetch (credentials: 'include')
 │       └── KNOWN-ISSUES.md   # Catatan resolusi bug & pembaruan sistem
 │

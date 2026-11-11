@@ -12,7 +12,13 @@ const envSchema = z.object({
   APP_CRYPTO_SECRET: z.string().min(16, 'APP_CRYPTO_SECRET must be at least 16 characters long'),
   CLIENT_URL: z.string().default('http://localhost:3000'),
   UPLOAD_DIR: z.string().default('./storage'),
-  MAX_FILE_SIZE_MB: z.coerce.number().default(25)
+  MAX_FILE_SIZE_MB: z.coerce.number().default(25),
+  GEMINI_API_KEY: z.string().optional().default(''),
+  AI_PROVIDER: z.enum(['gemini', 'local']).default('gemini'),
+  AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
+  AI_CHAT_MODEL: z.string().default('gemini-2.5-flash'),
+  VECTOR_STORAGE_PATH: z.string().default('./storage/vectors'),
+  AI_AUDIT_LOG_PATH: z.string().default('./storage/logs/ai-audit.jsonl')
 });
 
 const parsed = envSchema.safeParse(process.env);

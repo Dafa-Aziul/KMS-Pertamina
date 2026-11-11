@@ -11,6 +11,7 @@ import approvalRouter from '@/routes/approval.routes';
 import searchRouter from '@/routes/search.routes';
 import userRouter from '@/routes/user.routes';
 import roleRouter from '@/routes/role.routes';
+import aiRouter from '@/routes/ai.routes';
 
 export const apiRouter = Router();
 
@@ -41,6 +42,11 @@ apiRouter.get('/', (req: Request, res: Response) => {
       },
       search: {
         omnibox_global: 'GET /search?q=keyword&limit=5'
+      },
+      ai_assistant: {
+        chat_stream: 'POST /ai/chat',
+        reindex_all: 'POST /ai/reindex',
+        reindex_application: 'POST /ai/reindex/:appId'
       },
       functions: {
         list: 'GET /functions',
@@ -144,5 +150,6 @@ apiRouter.use('/applications', applicationRouter);
 apiRouter.use('/approvals', approvalRouter);
 apiRouter.use('/users', userRouter);
 apiRouter.use('/roles', roleRouter);
+apiRouter.use('/ai', aiRouter);
 
 export default apiRouter;

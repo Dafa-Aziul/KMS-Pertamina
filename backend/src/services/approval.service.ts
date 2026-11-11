@@ -12,6 +12,7 @@ import { calculateFileHash } from '@/utils/file-hash';
 import { ApprovalMapper } from '@/mappers';
 import { ApprovalHelper } from '@/helpers/approval.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
+import { AiIngestionQueue } from '@/utils/ai-queue';
 import { ApprovalActionInput } from '@/validations/approval.validation';
 
 export class ApprovalService {
@@ -351,6 +352,7 @@ export class ApprovalService {
         txResult.executed_tier,
         user
       );
+      AiIngestionQueue.enqueueVersion(versionId);
     } else if (txResult.next_pending_tier) {
       await NotificationHelper.notifyNextTierApprovers(
         versionId,

@@ -14,6 +14,7 @@
 - **Password Hashing:** `bcryptjs` (Pure JS, no C++ compilation error on Windows)
 - **Cryptography:** Node.js `crypto` (Canonical JSON SHA-256 `content_hash` + HMAC-SHA256 `signature_hash`)
 - **Storage:** Local Disk Storage (`./storage/documents/applications/{app_id}/`)
+- **AI & Vector Store:** Google Gemini API (`@google/genai`) + LanceDB Embedded (`./storage/vectors/` - Zero Docker)
 
 ## 3. Crucial Enums & Statuses
 - **VersionStatus:** `DRAFT` | `IN_REVIEW` | `PUBLISHED` | `REJECTED`
@@ -22,7 +23,7 @@
 - **ApplicationType:** `WEB_APPLICATION` | `MOBILE_APPLICATION` | `BACKEND_SERVICE` | `INTEGRATION_SYSTEM`
 - **DevStatus:** `DEVELOPMENT` | `PRODUCTION` | `MAINTENANCE` | `DEPRECATED`
 
-## 4. The 8 Golden Rules
+## 4. The 9 Golden Rules
 1. **Strict Immutability & Single Pipeline:** `PUBLISHED` versions are **PERMANENTLY LOCKED**. Updates MUST use `addVersion` (SemVer manual input, deep-clone to `DRAFT`). Single Pipeline: Max 1 active non-published version (`DRAFT`/`IN_REVIEW`) per app. `POST /applications` supports direct logo upload, auto-creates Version `1.0.0` DRAFT & auto-syncs `pic_id` to `user_applications` in atomic transaction.
 2. **Approval Sequence:** Sequential: PIC $\rightarrow$ Team Leader $\rightarrow$ Manager $\rightarrow$ VP. Stops at `approval_tier_target`. Final tier approval auto-switches `is_active = true` and locks old version.
 3. **Database Transactions:** `addVersion` and `publishVersion` MUST use `prisma.$transaction`.
@@ -31,6 +32,7 @@
 6. **Virtual Mindmap:** Dynamic query from 4 tables (`application_roles`, `features`, `tech_stack`, `documents`). No physical mindmap table!
 7. **Clean Controller & Anti-Spaghetti (DRY):** Controllers only parse HTTP & call Services. Zero business logic or Prisma queries in controllers. Flat DTOs, centralized DTO formatters, guard clauses / early returns, max 60 lines per method. See `07-clean-code-and-dry.md` and skill `kms-clean-code`.
 8. **Pagination & Search:** Listing endpoints MUST parse `?page=1&limit=10&search=...` (max limit 100). Database queries MUST execute `Promise.all([findMany, count])`. Global search at `GET /api/v1/search?q=...`.
+9. **Hybrid RAG & Strict AI Scoping:** AI Assistant (`POST /ai/chat`) queries 10 sections + extracted PDF/DOCX from LanceDB with strict RBAC scoping (`WHERE app_id IN (...)`), returning real-time SSE streams with citations [1], [2]. Only PUBLISHED versions are indexed. Re-index at `POST /ai/reindex`.
 
 ## 5. API Response Envelopes & Pagination (`src/utils/api-response.ts`, `src/utils/pagination.ts`)
 ```json

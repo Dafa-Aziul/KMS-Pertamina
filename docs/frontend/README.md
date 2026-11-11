@@ -38,6 +38,7 @@ Setiap dokumen flow dilengkapi **Sequence Diagram Mermaid**, urutan pemanggilan 
 | **09** | **[Flow 09 · Upload Media Publik & Dokumen Privat (SHA-256)](./flows/09-upload-dokumen.md)** | Beda storage public vs private, batas ukuran file (10MB vs 25MB), streaming SHA-256, dan download berkas |
 | **10** | **[Flow 10 · Integrasi Real-Time Notifikasi (DB + SSE)](./flows/10-notifikasi-sse.md)** | Koneksi `EventSource` dengan `withCredentials: true`, 12 tipe trigger notifikasi, Reference UUIDs routing, sinkronisasi unread badge |
 | **11** | **[Flow 11 · Omnibox Search, Virtual Mindmap, & Dashboard](./flows/11-search-mindmap-dashboard.md)** | Shortcut `Cmd+K` concurrent search, visualisasi 4 cabang Mindmap *on-the-fly*, dan metrik dashboard |
+| **12** | **[Flow 12 · AI Knowledge Assistant (Hybrid RAG + SSE Stream)](./flows/12-ai-chatbot-assistant.md)** | Chatbot cerdas 10 seksi & PDF/DOCX, streaming kata per kata via SSE, kartu sitasi [1], [2], dan sliding window LocalStorage |
 
 ---
 
@@ -59,6 +60,7 @@ Daftar lengkap seluruh endpoint backend beserta aturan validasi Zod, contoh requ
 - **[Global Omnibox Search (`endpoints/search.md`)](./endpoints/search.md)**: `GET /search?q=...&limit=5`.
 - **[Executive Dashboard (`endpoints/dashboard.md`)](./endpoints/dashboard.md)**: `GET /dashboard/summary` (atau `GET /dashboard`).
 - **[Virtual Mindmap (`endpoints/mindmap.md`)](./endpoints/mindmap.md)**: `GET /applications/:id/mindmap` & `GET .../versions/:id/mindmap`.
+- **[AI Knowledge Assistant (`endpoints/ai.md`)](./endpoints/ai.md)**: `POST /ai/chat` *(SSE Stream & Citations)*, `POST /ai/reindex`, `POST /ai/reindex/:appId`.
 
 ---
 
