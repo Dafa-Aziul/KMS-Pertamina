@@ -38,6 +38,7 @@ KMS dirancang sebagai **Single Source of Truth** dokumentasi aplikasi perusahaan
 - **Multi-Tier Approval Workflow:** Validasi berjenjang mulai dari Lead Developer (PIC) hingga Vice President (VP), dengan target tingkat persetujuan dinamis sesuai kritikalitas sistem.
 - **Cryptographic Audit Trail:** Setiap persetujuan mengkalkulasi sidik jari digital (SHA-256 *content hash*) dari seluruh isi dokumen dan menandatanganinya dengan HMAC-SHA256 berstempel waktu serta metadata penandatangan (IP Address & User-Agent).
 - **Virtual Mindmap Dinamis:** Visualisasi hubungan 4 cabang sistem (Users, Features, Tech Stack, Documents) yang digenerasi secara dinamis (*on-the-fly*) tanpa redundansi penyimpanan data.
+- **AI Knowledge Assistant (Hybrid RAG):** Asisten AI korporat yang menjawab pertanyaan seputar 10 seksi dokumentasi dan lampiran berkas PDF/DOCX secara streaming real-time via SSE dengan sitasi interaktif dan isolasi hak akses ketat (*Zero Data Leakage*).
 
 ---
 
@@ -444,6 +445,40 @@ flowchart LR
 
 ---
 
+### 4.7. Workflow 7: AI Knowledge Assistant (Hybrid RAG, Strict RBAC, & Interactive Citations)
+Untuk mempercepat temu-balik informasi lintas sistem tanpa harus membuka dan membaca puluhan halaman dokumen satu per satu, KMS mengintegrasikan asisten kecerdasan buatan (*AI Knowledge Assistant*):
+
+```mermaid
+flowchart TD
+    User[Pengguna / Developer] --> Ask[Ketik Pertanyaan di Floating Chatbot]
+    Ask --> AuthCheck[Backend: Validasi HttpOnly Cookie & Rate Limiter 15 req/m]
+    AuthCheck --> RBACFilter[ResourceScopeHelper: Saring ID Aplikasi yang Berhak Diakses]
+    
+    RBACFilter --> CacheCheck{Apakah Ada di LRU Cache < 15 mnt?}
+    CacheCheck -->|Ya (Cache Hit)| StreamCached[Kirim Jawaban Langsung: < 5 ms]
+    CacheCheck -->|Tidak| VectorQuery[Pencarian Kemiripan di LanceDB: WHERE app_id IN ...]
+    
+    VectorQuery --> ScoreCheck{Top Similarity Score >= 0.55?}
+    ScoreCheck -->|Tidak| Refuse[Tolak Sopan: Pengetahuan Tidak Ditemukan / OOT]
+    ScoreCheck -->|Ya| Deduplicate[Deduplikasi Sumber & Beri Indeks [1], [2]]
+    
+    Deduplicate --> LLM[Kirim ke Model Gemini dengan 3-Layer Guardrails]
+    LLM --> SSE[Stream Jawaban Kata per Kata via Server-Sent Events]
+    SSE --> Citations[Tampilkan Kartu Sitasi: Klik untuk Buka Tab Halaman Asli]
+```
+
+1. **Hybrid Knowledge Retrieval:**
+   - Menghubungkan data terstruktur dari database (Seksi 1–9: About, Info, Links, Roles, Features & Flows, Architecture, Tech Stack, History, Teams) dengan data tidak terstruktur dari lampiran berkas dokumen (Seksi 10: `.pdf`, `.docx`, `.txt`, `.md`).
+2. **Prinsip Immutability & Event-Driven Sync:**
+   - Hanya versi yang berstatus `PUBLISHED` (`is_active = true`) yang di-index ke Vector Store.
+   - Setiap kali versi baru selesai disetujui hingga tier target (`auto_published`), sistem secara otomatis menjalankan *background worker* (`AiIngestionQueue`) untuk membarui pengetahuan aplikasi terkait.
+3. **Isolasi Hak Akses Tanpa Kebocoran (*Zero Data Leakage*):**
+   - Pertanyaan disaring secara ketat: Developer aplikasi A tidak akan pernah mendapatkan bocoran informasi atau dokumen dari aplikasi B yang bukan hak aksesnya.
+4. **Sitasi Interaktif (*Deep-Linked Citations*):**
+   - Setiap pernyataan didukung sitasi bernomor `[1]`, `[2]`. Mengklik kartu rujukan langsung mengarahkan pengguna ke tab aplikasi atau dokumen terkait di frontend tanpa menutup jendela percakapan.
+
+---
+
 ## 5. Matriks Matang: Status, Hak Akses, & Penguncian Data
 
 | Status Versi | Hak PIC / Kontributor | Hak Approver (TL, Mgr, VP) | Hak Viewer Publik | Modifikasi Konten (10 Seksi) | Aksi Sistem yang Diizinkan |
@@ -464,4 +499,5 @@ flowchart LR
 5. **AC-05 (Cryptographic Proof):** Setiap persetujuan tersimpan dengan `approval_code`, `content_hash` SHA-256 valid, dan `signature_hash` HMAC yang dapat diverifikasi ulang keasliannya kapan saja melalui fitur verifikasi on-demand.
 6. **AC-06 (No Mindmap Table):** Basis data tidak memiliki tabel fisik `application_mindmaps`; mindmap dihasilkan secara murni dari agregasi dinamis 4 cabang data.
 7. **AC-07 (Standardized Pagination & Search):** Seluruh endpoint listing data wajib mendukung query pagination (`page`, `limit` batas aman maks 100, `sortBy`, `sortOrder`), menyertakan amplop `meta` (`total_items`, `total_pages`, `has_next`, `has_prev`), dan endpoint `GET /api/v1/search` merespons hasil lintas entitas secara instan.
+8. **AC-08 (AI Knowledge Assistant & Zero Data Leakage):** Pemanggilan `POST /api/v1/ai/chat` wajib membatasi pencarian vektor LanceDB hanya pada aplikasi yang diizinkan untuk pengguna penanya (`WHERE app_id IN (...)`). Jawaban dialirkan via SSE (`text/event-stream`) beserta metadata referensi `[1]`, `[2]`, dan menolak secara sopan pertanyaan di luar konteks atau permintaan pembuatan kode program baru.
 
