@@ -43,10 +43,10 @@ const renderedHtml = computed(() => {
     <!-- USER MESSAGE BUBBLE -->
     <div
       v-if="message.role === 'user'"
-      class="max-w-[85%] bg-[#0066B3] text-white rounded-xl px-3.5 py-2.5 leading-relaxed break-words"
+      class="max-w-[82%] bg-[#0066B3] text-white rounded-xl px-3 py-2 text-[12.5px] leading-relaxed break-words"
     >
       <div class="whitespace-pre-wrap">{{ message.content }}</div>
-      <div v-if="message.timestamp" class="mt-1 text-[10px] text-blue-100/75 text-right font-mono">
+      <div v-if="message.timestamp" class="mt-1 text-[9.5px] text-blue-100/75 text-right font-mono">
         {{ message.timestamp }}
       </div>
     </div>
@@ -54,7 +54,7 @@ const renderedHtml = computed(() => {
     <!-- AI ASSISTANT RESPONSE (Clean, unboxed enterprise layout) -->
     <div
       v-else
-      class="w-full text-[#172B45] leading-relaxed break-words py-1"
+      class="w-full text-[#172B45] text-[12.5px] leading-relaxed break-words py-0.5"
     >
       <!-- Assistant Identity -->
       <div class="flex items-center gap-1.5 mb-2 text-[#718096]">
