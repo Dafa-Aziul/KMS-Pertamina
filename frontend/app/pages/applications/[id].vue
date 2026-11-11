@@ -321,6 +321,23 @@ const loadApp = async () => {
   }
 }
 
+// Watch query tab for deep-linked citation routing (e.g. from AI Assistant or Notifications)
+watch(
+  () => route.query.tab,
+  (newTab) => {
+    if (newTab && typeof newTab === 'string') {
+      if (newTab === 'members') {
+        isManageMembersOpen.value = true
+      } else {
+        const validTab = tabs.value.find((t) => t.id === newTab)
+        if (validTab) {
+          activeTab.value = validTab.id
+        }
+      }
+    }
+  }
+)
+
 // -------------------------------------------------------------------
 // APPROVAL LOGS & ACTIONS IN APPLICATION DETAIL
 // -------------------------------------------------------------------
