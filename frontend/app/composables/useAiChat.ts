@@ -78,13 +78,24 @@ export function useAiChat() {
     let md = `# KMS Knowledge Assistant — Catatan Tanya Jawab (${dateStr})\n\n`
 
     for (const msg of messages.value) {
-      const sender = msg.role === 'user' ? '👤 Pengguna' : '🤖 Asisten KMS'
+      // Format header bersih tanpa emote (formal corporate standard)
+      const sender = msg.role === 'user' ? 'Pengguna' : 'Asisten KMS'
       const time = msg.timestamp ? ` *(${msg.timestamp})*` : ''
-      md += `### ${sender}${time}\n\n${msg.content}\n\n`
+
+      // Bersihkan seluruh emote / piktografik dari isi percakapan
+      const cleanContent = msg.content
+        .replace(/\p{Extended_Pictographic}/gu, '')
+        .replace(/[\u{FE00}-\u{FE0F}\u{200D}]/gu, '')
+        .trim()
+
+      md += `### ${sender}${time}\n\n${cleanContent}\n\n`
+
       if (msg.citations && msg.citations.length > 0) {
         md += `**Sumber Rujukan:**\n`
         msg.citations.forEach((c) => {
-          md += `- [${c.index}] **${c.label}** (${c.application_name} — Tab: ${c.section_tab})\n`
+          const cleanLabel = (c.label || '').replace(/\p{Extended_Pictographic}/gu, '').trim()
+          const cleanApp = (c.application_name || '').replace(/\p{Extended_Pictographic}/gu, '').trim()
+          md += `- [${c.index}] **${cleanLabel}** (${cleanApp} — Tab: ${c.section_tab})\n`
         })
         md += `\n`
       }
