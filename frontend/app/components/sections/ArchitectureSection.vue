@@ -23,18 +23,20 @@ const emit = defineEmits<{
     <div
       v-for="layer in architecture"
       :key="layer.id"
-      class="group rounded-xl border border-blue-100 bg-white p-4 transition hover:border-blue-300 shadow-2xs"
+      class="group rounded-2xl border border-slate-200/80 bg-white p-5 transition hover:border-blue-300 shadow-2xs"
     >
       <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <span class="grid h-7 w-7 place-items-center rounded-lg bg-[#0066b3] text-xs font-bold text-white shrink-0">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <span class="grid h-8 w-8 place-items-center rounded-xl bg-[#0066b3] text-sm font-bold text-white shrink-0 shadow-2xs">
             {{ layer.layer_order }}
           </span>
           <div class="min-w-0">
-            <h4 class="text-sm font-bold text-slate-800 truncate">{{ layer.layer_name }}</h4>
-            <span class="rounded bg-blue-100/70 px-2 py-0.5 text-[10px] font-semibold text-[#0066b3]">
-              {{ layer.layer_type }}
-            </span>
+            <h4 class="text-sm font-bold text-slate-900 truncate">{{ layer.layer_name }}</h4>
+            <div class="mt-1">
+              <span class="inline-flex rounded-[30px] border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#0066b3]">
+                {{ layer.layer_type }}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -43,14 +45,14 @@ const emit = defineEmits<{
           v-if="editable"
           type="button"
           @click="emit('delete', layer)"
-          class="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
+          class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0 shadow-2xs"
           title="Hapus layer arsitektur ini"
         >
           <Trash2 class="w-4 h-4" />
         </button>
       </div>
 
-      <p v-if="layer.description" class="mt-3 text-xs leading-relaxed text-slate-600">
+      <p v-if="layer.description" class="mt-3 text-sm leading-relaxed text-slate-600">
         {{ layer.description }}
       </p>
     </div>

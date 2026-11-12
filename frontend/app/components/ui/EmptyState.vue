@@ -10,11 +10,11 @@ defineProps<{
 
 <template>
   <div class="flex flex-col items-center justify-center px-6 py-14 text-center">
-    <div class="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-blue-50 text-[#0066b3]">
-      <component :is="icon" class="h-5 w-5" />
+    <div class="mb-3.5 grid h-14 w-14 place-items-center rounded-2xl bg-blue-50 border border-blue-100 text-[#0066b3] shadow-2xs">
+      <component :is="icon" class="h-6 w-6" />
     </div>
-    <p class="text-sm font-semibold text-slate-800">{{ title }}</p>
-    <p v-if="description" class="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">{{ description }}</p>
+    <p class="text-base font-bold text-slate-900">{{ title }}</p>
+    <p v-if="description" class="mt-1.5 max-w-md text-sm leading-relaxed text-slate-500">{{ description }}</p>
     <div v-if="$slots.default" class="mt-4">
       <slot />
     </div>

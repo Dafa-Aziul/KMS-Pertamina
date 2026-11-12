@@ -1098,62 +1098,66 @@ onMounted(loadApp)
         <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
       </div>
 
-      <!-- APPLICATION HERO HEADER -->
-      <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-[#eaf1f6] bg-white p-6 shadow-[0_6px_22px_rgba(23,70,111,0.07)] lg:flex-row lg:items-center">
+      <!-- APPLICATION HERO HEADER (PREMCO Character) -->
+      <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs lg:flex-row lg:items-center">
         <!-- Logo Icon -->
         <img
           v-if="app.image_url"
           :src="assetUrl(app.image_url)!"
           :alt="app.application_name"
-          class="h-16 w-16 shrink-0 rounded-2xl object-cover border border-slate-100"
+          class="h-16 w-16 shrink-0 rounded-2xl object-cover border border-slate-200/80 shadow-2xs"
         />
-        <div v-else class="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-blue-50 text-lg font-black text-[#0066b3]">
+        <div v-else class="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-blue-50 text-xl font-black text-[#0066b3] border border-blue-100 shadow-2xs">
           {{ initials(app.application_name) }}
         </div>
 
         <!-- Info Main -->
         <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2 mb-1">
+          <div class="flex flex-wrap items-center gap-2 mb-1.5">
             <span class="kicker mb-0">{{ app.division || 'IT Digital' }}</span>
             <span class="text-slate-300">•</span>
-            <span class="text-xs font-semibold text-slate-500">{{ app.project_name }}</span>
+            <span class="text-sm font-semibold text-slate-500">{{ app.project_name }}</span>
             <span class="text-slate-300">•</span>
             <StatusBadge :status="app.development_status" />
           </div>
 
           <div class="flex items-center gap-3">
-            <h1 class="text-2xl font-bold tracking-tight text-slate-800">{{ app.application_name }}</h1>
+            <h1 class="text-[1.75rem] font-bold text-slate-900 leading-tight max-[1200px]:text-2xl max-[640px]:text-xl">
+              {{ app.application_name }}
+            </h1>
             <!-- Edit & Delete App Actions -->
             <div class="flex items-center gap-1.5">
               <button
                 v-if="canEditApp"
                 @click="openEditAppModal"
-                class="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-[#0066b3] hover:bg-slate-50 transition"
+                class="h-9 w-9 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-[#0066b3] hover:bg-slate-50 transition shadow-2xs grid place-items-center"
                 title="Edit Metadata Aplikasi"
               >
-                <Pencil class="w-3.5 h-3.5" />
+                <Pencil class="w-4 h-4" />
               </button>
               <button
                 v-if="canDeleteApp"
                 @click="isDeleteAppModalOpen = true"
-                class="p-1.5 rounded-lg border border-red-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                class="h-9 w-9 rounded-xl border border-red-200 bg-white text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shadow-2xs grid place-items-center"
                 title="Hapus Aplikasi"
               >
-                <Trash2 class="w-3.5 h-3.5" />
+                <Trash2 class="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <p class="mt-1 text-xs text-slate-500 leading-relaxed">{{ app.description || 'Belum ada deskripsi aplikasi.' }}</p>
+          <p class="mt-1 text-[0.95rem] text-slate-500 max-[640px]:text-sm leading-normal">
+            {{ app.description || 'Belum ada deskripsi aplikasi.' }}
+          </p>
 
-          <div class="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-500">
+          <div class="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-600">
             <span><strong>PIC:</strong> {{ app.pic?.name || 'Belum ditentukan' }}</span>
             <span><strong>Target Tier:</strong> {{ APPROVAL_TIER_LABELS[app.approval_tier_target] || app.approval_tier_target }}</span>
             <span><strong>Tipe:</strong> {{ APPLICATION_TYPE_LABELS[app.application_type] || app.application_type }}</span>
             <button
               type="button"
               @click="openManageMembersModal"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/80 hover:bg-blue-100 text-[#0066b3] font-semibold transition cursor-pointer"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-[30px] bg-blue-50/80 hover:bg-blue-100 text-[#0066b3] font-semibold text-xs border border-blue-200/60 transition cursor-pointer shadow-2xs"
               title="Buka Pengelolaan Anggota Aplikasi"
             >
               <Users class="w-3.5 h-3.5" />
@@ -1162,16 +1166,16 @@ onMounted(loadApp)
           </div>
         </div>
 
-        <!-- Version Controller Box -->
-        <div class="flex flex-col gap-2 rounded-2xl border border-blue-100 bg-blue-50/40 p-4 shrink-0 sm:min-w-[260px]">
+        <!-- Version Controller Box (PREMCO 2-Tier Style) -->
+        <div class="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 shrink-0 sm:min-w-[280px] shadow-2xs">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pilih Versi</span>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Pilih Versi</span>
             <StatusBadge v-if="currentVersion" :status="currentVersion.status" />
           </div>
 
           <select
             v-model="selectedVersionId"
-            class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-semibold text-slate-800 shadow-xs outline-none focus:border-[#0066b3]"
+            class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm font-semibold text-slate-800 shadow-2xs outline-none focus:border-[#0066b3]"
           >
             <option
               v-for="v in app.all_versions"
@@ -1187,7 +1191,7 @@ onMounted(loadApp)
             v-if="canSubmit"
             :disabled="isSubmitting"
             @click="isSubmitModalOpen = true"
-            class="button button-primary w-full text-xs shadow-sm cursor-pointer"
+            class="button button-primary w-full h-10 text-xs font-semibold shadow-2xs cursor-pointer"
           >
             <Send class="h-3.5 w-3.5" :class="{ 'animate-pulse': isSubmitting }" />
             <span>{{ isSubmitting ? 'Mengajukan...' : 'Submit for Review' }}</span>
@@ -1197,7 +1201,7 @@ onMounted(loadApp)
           <button
             v-if="canCreateNewVersion"
             @click="showCloneModal = true"
-            class="button button-secondary w-full text-xs"
+            class="button button-secondary w-full h-10 text-xs font-semibold shadow-2xs"
           >
             <PlusCircle class="h-3.5 w-3.5 text-[#0066b3]" />
             <span>Add New Version</span>
@@ -1205,10 +1209,10 @@ onMounted(loadApp)
         </div>
       </div>
 
-      <!-- VERSION STATUS NOTICE -->
+      <!-- VERSION STATUS NOTICE (PREMCO Character) -->
       <div
         v-if="currentVersion"
-        class="mb-6 flex items-center justify-between rounded-xl p-4 border text-xs"
+        class="mb-6 flex items-center justify-between rounded-2xl p-4.5 border text-sm font-medium shadow-2xs"
         :class="{
           'bg-slate-50 border-slate-200 text-slate-700': currentVersion.status === 'DRAFT',
           'bg-amber-50 border-amber-200 text-amber-800': currentVersion.status === 'IN_REVIEW',
@@ -1216,18 +1220,18 @@ onMounted(loadApp)
           'bg-red-50 border-red-200 text-red-800': currentVersion.status === 'REJECTED',
         }"
       >
-        <div class="flex items-center gap-3">
-          <div class="p-2 rounded-xl bg-white shadow-xs border border-slate-200/60 shrink-0">
-            <ShieldCheck v-if="currentVersion.status === 'PUBLISHED'" class="h-4 w-4 text-emerald-600" />
-            <Clock v-else-if="currentVersion.status === 'IN_REVIEW'" class="h-4 w-4 text-amber-600" />
-            <AlertCircle v-else-if="currentVersion.status === 'REJECTED'" class="h-4 w-4 text-red-600" />
-            <FileEdit v-else class="h-4 w-4 text-[#0066b3]" />
+        <div class="flex items-center gap-3.5">
+          <div class="p-2.5 rounded-xl bg-white shadow-2xs border border-slate-200/60 shrink-0">
+            <ShieldCheck v-if="currentVersion.status === 'PUBLISHED'" class="h-5 w-5 text-emerald-600" />
+            <Clock v-else-if="currentVersion.status === 'IN_REVIEW'" class="h-5 w-5 text-amber-600" />
+            <AlertCircle v-else-if="currentVersion.status === 'REJECTED'" class="h-5 w-5 text-red-600" />
+            <FileEdit v-else class="h-5 w-5 text-[#0066b3]" />
           </div>
           <div>
-            <p class="font-bold">
+            <p class="font-bold text-slate-900 text-sm">
               Versi {{ currentVersion.version_number }} — {{ currentVersion.status }}
             </p>
-            <p class="mt-0.5 opacity-90 text-[11px]">
+            <p class="mt-0.5 opacity-90 text-xs">
               <template v-if="currentVersion.status === 'PUBLISHED'">
                 Versi resmi aktif terpublikasi dan berstatus permanen (Immutable).
               </template>
@@ -1244,7 +1248,7 @@ onMounted(loadApp)
           </div>
         </div>
 
-        <span class="font-mono text-[11px] opacity-75">
+        <span class="font-mono text-xs opacity-75">
           Dibuat {{ formatDate(currentVersion.created_at) }}
         </span>
       </div>
@@ -1252,30 +1256,30 @@ onMounted(loadApp)
       <!-- REJECTION FEEDBACK ALERT BANNER (If rejected, show reason and reviewer) -->
       <div
         v-if="currentVersion.status === 'REJECTED'"
-        class="mb-6 rounded-2xl border border-red-200 bg-red-50/80 p-5 shadow-xs animate-in fade-in"
+        class="mb-6 rounded-2xl border border-red-200 bg-red-50/80 p-5 shadow-2xs animate-in fade-in"
       >
         <div class="flex items-start gap-3">
           <XCircle class="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
           <div class="flex-1 min-w-0">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-xs font-bold text-red-800">
+              <h3 class="text-sm font-bold text-red-800">
                 Pengajuan Versi v{{ currentVersion.version_number }} Ditolak pada Tahap {{ APPROVAL_TIER_LABELS[latestRejectionLog?.tier_level] || latestRejectionLog?.tier_level || 'Review' }}
               </h3>
-              <span v-if="latestRejectionLog?.action_at" class="text-[10px] text-red-500 font-mono">
+              <span v-if="latestRejectionLog?.action_at" class="text-xs text-red-500 font-mono">
                 {{ formatDate(latestRejectionLog.action_at, true) }}
               </span>
             </div>
 
-            <div class="mt-2 p-3 rounded-xl bg-white/90 border border-red-100 text-xs text-red-950 font-medium">
-              <span class="block text-[10px] text-red-500 uppercase font-bold tracking-wider mb-0.5">Catatan Revisi dari Peninjau:</span>
+            <div class="mt-2 p-3.5 rounded-xl bg-white/90 border border-red-100 text-xs text-red-950 font-medium">
+              <span class="block text-xs text-red-500 uppercase font-bold tracking-wider mb-0.5">Catatan Revisi dari Peninjau:</span>
               <p class="leading-relaxed whitespace-pre-line">{{ latestRejectionLog?.comments || 'Catatan revisi tidak disertakan.' }}</p>
             </div>
 
-            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
               <span v-if="latestRejectionLog?.approver">
                 Ditinjau oleh: <strong>{{ latestRejectionLog.approver.name }}</strong> ({{ latestRejectionLog.approver.job_title || 'Reviewer' }})
               </span>
-              <span class="text-[10px] text-red-600 font-semibold">
+              <span class="text-xs text-red-600 font-semibold">
                 Silakan sunting seksi dokumentasi di bawah, lalu klik <strong>Submit for Review</strong>.
               </span>
             </div>
@@ -1286,18 +1290,18 @@ onMounted(loadApp)
       <!-- ACTIONABLE IN-PLACE APPROVAL BANNER (For authorized approver on current tier) -->
       <div
         v-if="currentVersion.status === 'IN_REVIEW' && pendingApprovalItem"
-        class="mb-6 rounded-2xl border border-blue-200 bg-blue-50/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in"
+        class="mb-6 rounded-2xl border border-blue-200 bg-blue-50/80 p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in"
       >
         <div class="flex items-center gap-3.5">
-          <div class="grid h-11 w-11 place-items-center rounded-xl bg-[#0066b3] text-white shrink-0 shadow-sm">
-            <ClipboardCheck class="w-5 h-5" />
+          <div class="grid h-12 w-12 place-items-center rounded-xl bg-[#0066b3] text-white shrink-0 shadow-2xs">
+            <ClipboardCheck class="w-6 h-6" />
           </div>
           <div>
             <div class="flex items-center gap-2 mb-0.5">
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-[#0066b3]">
+              <span class="rounded-[30px] border border-blue-200 bg-blue-100 px-3 py-0.5 text-xs font-bold text-[#0066b3]">
                 Giliran Persetujuan Anda
               </span>
-              <span class="text-xs font-bold text-slate-800">
+              <span class="text-sm font-bold text-slate-800">
                 Tahap: {{ APPROVAL_TIER_LABELS[pendingApprovalItem.approval_progress?.current_pending_tier] }}
               </span>
             </div>
@@ -1310,35 +1314,35 @@ onMounted(loadApp)
         <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto">
           <button
             @click="openApproveAction"
-            class="button button-primary flex-1 sm:flex-none text-xs bg-emerald-600 hover:bg-emerald-700 shadow-emerald-700/20"
+            class="button button-primary flex-1 sm:flex-none h-10 px-4 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 shadow-2xs"
           >
-            <CheckCircle2 class="w-3.5 h-3.5" />
+            <CheckCircle2 class="w-4 h-4" />
             <span>Setujui (Approve)</span>
           </button>
           <button
             @click="openRejectAction"
-            class="button button-danger flex-1 sm:flex-none text-xs"
+            class="button button-danger flex-1 sm:flex-none h-10 px-4 rounded-xl text-xs font-semibold shadow-2xs"
           >
-            <XCircle class="w-3.5 h-3.5" />
+            <XCircle class="w-4 h-4" />
             <span>Tolak (Reject)</span>
           </button>
         </div>
       </div>
 
       <!-- ============================================================= -->
-      <!-- SECTION: ANGGOTA APLIKASI (SEPARATE FROM TABS) -->
+      <!-- SECTION: ANGGOTA APLIKASI (PREMCO Character) -->
       <!-- ============================================================= -->
-      <div class="mb-6 rounded-2xl border border-[#eaf1f6] bg-white p-5 sm:p-6 shadow-[0_6px_22px_rgba(23,70,111,0.06)]">
+      <div class="mb-6 rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs">
         <!-- Header -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div class="flex items-start sm:items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#0066b3] shrink-0 shadow-2xs">
+            <div class="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#0066b3] shrink-0 shadow-2xs">
               <Users class="w-5 h-5" />
             </div>
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="text-sm sm:text-base font-bold text-slate-900">Anggota Aplikasi</h3>
-                <span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-[#0066b3] border border-blue-100">
+                <h3 class="text-base font-bold text-slate-900">Anggota Aplikasi</h3>
+                <span class="rounded-[30px] bg-blue-50 px-3 py-1 text-xs font-semibold text-[#0066b3] border border-blue-100">
                   {{ app.members?.length ?? app.members_count ?? 0 }} Personel
                 </span>
               </div>
@@ -1354,7 +1358,7 @@ onMounted(loadApp)
               v-if="canManageMembers"
               type="button"
               @click="openAddAppMemberModal"
-              class="button button-secondary text-xs py-2 px-3 flex items-center gap-1.5 cursor-pointer shadow-xs"
+              class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <UserPlus class="w-3.5 h-3.5 text-[#0066b3]" />
               <span>Tambah</span>
@@ -1362,7 +1366,7 @@ onMounted(loadApp)
             <button
               type="button"
               @click="openManageMembersModal"
-              class="button button-primary text-xs py-2 px-3.5 flex items-center gap-1.5 cursor-pointer shadow-xs"
+              class="button button-primary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <Users class="w-3.5 h-3.5" />
               <span>Kelola Anggota</span>
@@ -1382,7 +1386,7 @@ onMounted(loadApp)
               v-if="canManageMembers"
               type="button"
               @click="openAddAppMemberModal"
-              class="button button-primary text-xs py-1.5 px-3 mt-1 cursor-pointer flex items-center gap-1.5"
+              class="button button-primary text-xs h-9 px-3.5 rounded-xl mt-1 cursor-pointer flex items-center gap-1.5 shadow-2xs"
             >
               <UserPlus class="w-3.5 h-3.5" />
               <span>Tambah Anggota Sekarang</span>
@@ -1431,21 +1435,21 @@ onMounted(loadApp)
               <div
                 v-for="member in previewMembers"
                 :key="member.user_id"
-                class="rounded-xl border border-slate-200/70 bg-white p-3 shadow-2xs hover:border-blue-300 transition flex flex-col justify-between gap-2"
+                class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs hover:border-blue-300 transition flex flex-col justify-between gap-2.5"
               >
                 <div class="flex items-start justify-between gap-2">
                   <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     <div
-                      class="w-8 h-8 rounded-lg grid place-items-center font-bold text-[11px] shrink-0"
+                      class="w-9 h-9 rounded-xl grid place-items-center font-bold text-xs shrink-0"
                       :class="member.user_id === app.pic?.id ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-[#0066b3] border border-blue-100'"
                     >
                       {{ initials(member.name) }}
                     </div>
                     <div class="min-w-0 flex-1">
-                      <p class="font-bold text-xs text-slate-800 truncate" :title="member.name">
+                      <p class="font-bold text-sm text-slate-900 truncate" :title="member.name">
                         {{ member.name }}
                       </p>
-                      <p class="text-[11px] text-slate-500 truncate" :title="member.job_title">
+                      <p class="text-xs text-slate-500 truncate" :title="member.job_title">
                         {{ member.job_title || '–' }}
                       </p>
                     </div>
@@ -1456,29 +1460,29 @@ onMounted(loadApp)
                     v-if="canManageMembers && member.user_id !== app.pic?.id"
                     type="button"
                     @click.stop="openRemoveMemberModal(member)"
-                    class="p-1 rounded-md text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
+                    class="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
                     title="Keluarkan personel dari aplikasi"
                   >
-                    <Trash2 class="w-3.5 h-3.5" />
+                    <Trash2 class="w-4 h-4" />
                   </button>
                 </div>
 
-                <div class="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100 text-[10px]">
+                <div class="flex items-center justify-between gap-1 pt-2 border-t border-slate-100 text-xs">
                   <!-- Role KMS Badge -->
-                  <span class="truncate rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-600">
+                  <span class="truncate rounded-[30px] border border-slate-200/80 bg-slate-50 px-2 py-0.5 font-semibold text-slate-600 text-[11px]">
                     {{ member.role_name || member.role_code }}
                   </span>
 
                   <!-- Status Tim Badge -->
                   <span
                     v-if="member.user_id === app.pic?.id"
-                    class="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700 border border-emerald-200 shrink-0"
+                    class="inline-flex items-center gap-1 rounded-[30px] bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-700 border border-emerald-200 shrink-0 text-xs"
                   >
-                    <Crown class="w-2.5 h-2.5" /> PIC
+                    <Crown class="w-3 h-3" /> PIC
                   </span>
                   <span
                     v-else
-                    class="rounded-full bg-blue-50 px-2 py-0.5 font-medium text-[#0066b3] border border-blue-100 shrink-0"
+                    class="rounded-[30px] bg-blue-50 px-2.5 py-0.5 font-semibold text-[#0066b3] border border-blue-100 shrink-0 text-xs"
                   >
                     Anggota
                   </span>
@@ -1489,17 +1493,17 @@ onMounted(loadApp)
         </div>
       </div>
 
-      <!-- 10 DOCUMENTATION SECTIONS TABS -->
-      <div class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
+      <!-- 10 DOCUMENTATION SECTIONS TABS (PREMCO Character) -->
+      <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
         <!-- Horizontal Tabs Nav -->
-        <div class="flex border-b border-[#eaf1f6] bg-slate-50/60 overflow-x-auto scrollbar-none px-2 pt-2">
+        <div class="flex border-b border-slate-200/80 bg-slate-50/60 overflow-x-auto scrollbar-none px-2 pt-2">
           <button
             v-for="t in tabs"
             :key="t.id"
             @click="activeTab = t.id"
-            class="px-4 py-3 text-xs font-semibold whitespace-nowrap transition border-b-2"
+            class="px-4 py-3 text-sm font-semibold whitespace-nowrap transition border-b-2"
             :class="activeTab === t.id
-              ? 'border-[#0066b3] text-[#0066b3] bg-white rounded-t-xl font-bold shadow-xs'
+              ? 'border-[#0066b3] text-[#0066b3] bg-white rounded-t-xl font-bold shadow-2xs'
               : 'border-transparent text-slate-500 hover:text-slate-800'"
           >
             {{ t.label }}
@@ -1507,21 +1511,21 @@ onMounted(loadApp)
         </div>
 
         <!-- Section Action Toolbar (Edit Section Content / Add Member) -->
-        <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-[#eaf1f6]">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-slate-700">
+        <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-slate-200/80">
+          <div class="flex items-center gap-2.5">
+            <span class="text-sm font-bold text-slate-800">
               {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}` }}
             </span>
             <template v-if="activeTab !== 'mindmap'">
-              <span v-if="isVersionEditable" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span v-if="isVersionEditable" class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Mode Sunting Aktif
               </span>
-              <span v-else class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500">
+              <span v-else class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">
                 Terkunci (Read-Only)
               </span>
             </template>
-            <span v-else class="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
-              <Sparkles class="w-3 h-3 text-purple-600" /> Agregasi Real-Time (4 Cabang)
+            <span v-else class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
+              <Sparkles class="w-3.5 h-3.5 text-purple-600" /> Agregasi Real-Time (4 Cabang)
             </span>
           </div>
 
@@ -1529,7 +1533,7 @@ onMounted(loadApp)
           <button
             v-if="activeTab === 'mindmap'"
             @click="mindmapSectionRef?.loadMindmap()"
-            class="button button-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer shadow-xs"
+            class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
           >
             <RefreshCw class="w-3.5 h-3.5" />
             <span>Segarkan Mindmap</span>
@@ -1537,7 +1541,7 @@ onMounted(loadApp)
           <button
             v-else-if="isVersionEditable && activeTab !== 'mindmap'"
             @click="openSectionEditor"
-            class="button button-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5 cursor-pointer shadow-xs"
+            class="button button-primary text-xs h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
           >
             <Pencil v-if="['about', 'information'].includes(activeTab)" class="w-3.5 h-3.5" />
             <Upload v-else-if="activeTab === 'documents'" class="w-3.5 h-3.5" />
@@ -2510,37 +2514,38 @@ onMounted(loadApp)
               </template>
             </EmptyState>
 
-            <!-- Table of Members -->
-            <div v-else class="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs">
+            <!-- Table of Members (PREMCO Zebra Striped Table) -->
+            <div v-else class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
               <table class="w-full text-left border-collapse">
                 <thead>
-                  <tr class="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <th class="py-3 px-4">Personel</th>
-                    <th class="py-3 px-4">Jabatan</th>
-                    <th class="py-3 px-4">Peran KMS</th>
-                    <th class="py-3 px-4">Status Tim</th>
-                    <th class="py-3 px-4">Ditugaskan Pada</th>
-                    <th class="py-3 px-4 text-right">Aksi</th>
+                  <tr class="border-b border-slate-200 bg-white text-sm font-semibold text-slate-900 whitespace-nowrap">
+                    <th class="py-3.5 px-4">Personel</th>
+                    <th class="py-3.5 px-4">Jabatan</th>
+                    <th class="py-3.5 px-4">Peran KMS</th>
+                    <th class="py-3.5 px-4">Status Tim</th>
+                    <th class="py-3.5 px-4">Ditugaskan Pada</th>
+                    <th class="py-3.5 px-4 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
+                <tbody class="text-sm text-slate-800">
                   <tr
-                    v-for="member in filteredMembers"
+                    v-for="(member, index) in filteredMembers"
                     :key="member.user_id"
-                    class="hover:bg-slate-50/60 transition group"
+                    class="transition"
+                    :class="index % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
                   >
                     <!-- Personil Info -->
                     <td class="py-3.5 px-4">
                       <div class="flex items-center gap-3">
                         <div
-                          class="w-9 h-9 rounded-xl grid place-items-center font-bold text-xs shrink-0"
+                          class="w-9 h-9 rounded-xl grid place-items-center font-bold text-xs shrink-0 shadow-2xs"
                           :class="member.user_id === app.pic?.id ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-[#0066b3] border border-blue-100'"
                         >
                           {{ initials(member.name) }}
                         </div>
                         <div class="min-w-0">
                           <p class="font-bold text-slate-900 truncate">{{ member.name }}</p>
-                          <p class="text-[11px] text-slate-500 truncate">{{ member.email }}</p>
+                          <p class="text-xs text-slate-500 truncate">{{ member.email }}</p>
                         </div>
                       </div>
                     </td>
@@ -2552,7 +2557,7 @@ onMounted(loadApp)
 
                     <!-- Role KMS -->
                     <td class="py-3.5 px-4">
-                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                      <span class="inline-flex items-center gap-1 px-3 py-0.5 rounded-[30px] text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs">
                         {{ member.role_name || member.role_code }}
                       </span>
                     </td>
@@ -2561,21 +2566,21 @@ onMounted(loadApp)
                     <td class="py-3.5 px-4">
                       <span
                         v-if="member.user_id === app.pic?.id"
-                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-[30px] text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs"
                       >
-                        <Crown class="w-3 h-3 text-emerald-600" />
+                        <Crown class="w-3.5 h-3.5 text-emerald-600" />
                         PIC Utama
                       </span>
                       <span
                         v-else
-                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-[#0066b3] border border-blue-100"
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-[30px] text-xs font-semibold bg-blue-50 text-[#0066b3] border border-blue-100 shadow-2xs"
                       >
                         Anggota Tim
                       </span>
                     </td>
 
                     <!-- Tanggal Ditugaskan -->
-                    <td class="py-3.5 px-4 text-slate-500 text-[11px]">
+                    <td class="py-3.5 px-4 text-slate-500 text-xs">
                       {{ formatDate(member.assigned_at, true) }}
                     </td>
 
@@ -2586,7 +2591,7 @@ onMounted(loadApp)
                         <button
                           type="button"
                           @click="openMemberDetailModal(member)"
-                          class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                          class="h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shadow-2xs grid place-items-center"
                           title="Lihat Detail Personel"
                         >
                           <Eye class="w-4 h-4" />
@@ -2597,7 +2602,7 @@ onMounted(loadApp)
                           v-if="canEditApp && member.user_id !== app.pic?.id"
                           type="button"
                           @click="handleMakePic(member)"
-                          class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                          class="h-8 w-8 rounded-lg border border-emerald-200 bg-white text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer shadow-2xs grid place-items-center"
                           title="Tetapkan sebagai PIC Utama"
                         >
                           <Crown class="w-4 h-4" />
@@ -2608,7 +2613,7 @@ onMounted(loadApp)
                           v-if="canManageMembers && member.user_id !== app.pic?.id"
                           type="button"
                           @click="openRemoveMemberModal(member)"
-                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition cursor-pointer"
+                          class="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition cursor-pointer shadow-2xs"
                           title="Keluarkan personel dari aplikasi"
                         >
                           <Trash2 class="w-3.5 h-3.5" />
@@ -2616,7 +2621,7 @@ onMounted(loadApp)
                         </button>
                         <span
                           v-else-if="member.user_id === app.pic?.id"
-                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium text-slate-400 bg-slate-100 border border-slate-200"
+                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-[30px] text-xs font-medium text-slate-400 bg-slate-100 border border-slate-200"
                           title="PIC Utama tidak dapat dihapus. Alihkan PIC terlebih dahulu."
                         >
                           Terkunci (PIC)

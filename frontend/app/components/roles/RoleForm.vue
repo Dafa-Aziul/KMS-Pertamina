@@ -325,7 +325,7 @@ const handleSubmit = () => {
     <form @submit.prevent="handleSubmit" class="rounded-2xl border border-[#eaf1f6] bg-white p-6 md:p-8 shadow-[0_6px_22px_rgba(23,70,111,0.07)] space-y-6">
       <!-- 1. Kode Role (Code *) -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1.5">
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5">
           Kode Role <span class="text-red-500">*</span>
         </label>
         <div class="relative">
@@ -335,18 +335,18 @@ const handleSubmit = () => {
             type="text"
             required
             :placeholder="generatedRoleCode || 'Contoh: ROLE_INTERNAL_AUDITOR'"
-            class="w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 py-2.5 text-xs font-mono font-medium text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10"
+            class="w-full h-10 rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 text-sm font-mono font-medium text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10"
           />
           <input
             v-else
             :value="roleCode"
             disabled
             type="text"
-            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-mono font-bold text-slate-500 cursor-not-allowed select-none"
+            class="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-mono font-bold text-slate-500 cursor-not-allowed select-none"
           />
-          <Lock v-if="mode === 'EDIT'" class="absolute right-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+          <Lock v-if="mode === 'EDIT'" class="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
         </div>
-        <p class="text-[11px] text-slate-400 mt-1">
+        <p class="text-xs text-slate-400 mt-1">
           <span v-if="mode === 'EDIT'">Kode tidak dapat diubah setelah role dibuat untuk menjaga integritas jejak audit sistem.</span>
           <span v-else>Akan disimpan sebagai: <strong class="font-mono text-[#0066b3]">{{ generatedRoleCode || 'ROLE_...' }}</strong></span>
         </p>
@@ -354,7 +354,7 @@ const handleSubmit = () => {
 
       <!-- 2. Nama Role (Name *) -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1.5">
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5">
           Nama Role <span class="text-red-500">*</span>
         </label>
         <input
@@ -362,31 +362,31 @@ const handleSubmit = () => {
           type="text"
           required
           placeholder="Contoh: Internal Auditor Specialist"
-          class="w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-medium"
+          class="w-full h-10 rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-medium"
         />
       </div>
 
       <!-- 3. Deskripsi (Description) -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1.5">
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5">
           Deskripsi
         </label>
         <textarea
           v-model="roleDescription"
           rows="3"
           placeholder="Jelaskan peran tugas dan kewenangan role ini dalam sistem KMS..."
-          class="w-full rounded-xl border border-slate-200 bg-[#f8fafc] p-3 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10"
+          class="w-full rounded-xl border border-slate-200 bg-[#f8fafc] p-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-medium"
         ></textarea>
       </div>
 
       <!-- 4. Role Level / Scope (PREMCO Reference) -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1.5">
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5">
           Role Level / Scope Akses <span class="text-red-500">*</span>
         </label>
         <select
           v-model="scopeLevel"
-          class="w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-[#0066b3] focus:bg-white"
+          class="w-full h-10 rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 text-sm font-semibold text-slate-700 outline-none transition focus:border-[#0066b3] focus:bg-white"
         >
           <option v-for="scope in SCOPE_OPTIONS" :key="scope.value" :value="scope.value">
             {{ scope.label }}
@@ -394,10 +394,10 @@ const handleSubmit = () => {
         </select>
 
         <!-- Explanatory Scope Callout (Like PREMCO blue notice box) -->
-        <div class="mt-2.5 rounded-xl border border-blue-100 bg-[#f0f7ff] p-3 text-xs text-slate-700 flex items-start gap-2.5">
-          <Info class="h-4 w-4 text-[#0066b3] shrink-0 mt-0.5" />
-          <div class="text-[11.5px] leading-relaxed">
-            <p class="font-semibold text-[#004B87]">{{ currentScopeInfo.desc }}</p>
+        <div class="mt-2.5 rounded-2xl border border-blue-100 bg-[#f0f7ff] p-4 text-sm text-slate-700 flex items-start gap-3">
+          <Info class="h-4.5 w-4.5 text-[#0066b3] shrink-0 mt-0.5" />
+          <div class="text-xs leading-relaxed">
+            <p class="font-bold text-[#004B87]">{{ currentScopeInfo.desc }}</p>
             <p class="text-slate-500 mt-0.5">{{ currentScopeInfo.example }}</p>
           </div>
         </div>
@@ -415,9 +415,9 @@ const handleSubmit = () => {
             class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#00A859]"
           ></div>
         </label>
-        <div class="text-xs">
+        <div class="text-sm">
           <span class="font-bold text-slate-800">{{ isActive ? 'Active' : 'Nonaktif' }}</span>
-          <span class="text-slate-400 text-[11px] ml-1.5 font-normal">
+          <span class="text-slate-400 text-xs ml-1.5 font-normal">
             {{ isActive ? '(Peran aktif dapat ditugaskan ke akun pengguna)' : '(Peran ditangguhkan sementara)' }}
           </span>
         </div>
@@ -429,11 +429,11 @@ const handleSubmit = () => {
       <div>
         <div class="mb-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
               <span>Select Actions & Hak Akses</span>
               <span class="text-red-500">*</span>
             </h3>
-            <span class="text-xs font-mono font-bold text-[#0066b3]">
+            <span class="text-sm font-mono font-bold text-[#0066b3]">
               {{ selectedPermIds.length }} / {{ totalCatalogPerms }} Izin Terpilih
             </span>
           </div>
@@ -565,7 +565,7 @@ const handleSubmit = () => {
         <button
           type="button"
           @click="handleCancel"
-          class="button button-secondary text-xs px-5 py-2.5"
+          class="button button-secondary text-xs h-10 px-5 rounded-xl shadow-2xs"
         >
           Batal
         </button>
@@ -573,9 +573,9 @@ const handleSubmit = () => {
         <button
           type="submit"
           :disabled="isSaving"
-          class="button button-primary text-xs px-6 py-2.5 shadow-sm"
+          class="button button-primary text-xs h-10 px-6 rounded-xl shadow-2xs"
         >
-          <Save class="h-3.5 w-3.5" :class="{ 'animate-spin': isSaving }" />
+          <Save class="h-4 w-4" :class="{ 'animate-spin': isSaving }" />
           <span>{{ isSaving ? 'Menyimpan...' : (mode === 'CREATE' ? 'Simpan Role Baru' : 'Simpan Perubahan') }}</span>
         </button>
       </div>

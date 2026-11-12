@@ -26,22 +26,22 @@ const groupedTech = computed(() => {
     <div
       v-for="(items, category) in groupedTech"
       :key="category"
-      class="rounded-xl border border-[#eaf1f6] bg-slate-50/50 p-4"
+      class="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 shadow-2xs"
     >
-      <h4 class="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0066b3]">
-        <Tag class="h-3.5 w-3.5" /> {{ category }}
+      <h4 class="mb-3.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0066b3]">
+        <Tag class="h-4 w-4" /> {{ category }}
       </h4>
-      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div
           v-for="tech in items"
           :key="tech.id"
-          class="flex items-center justify-between rounded-lg border border-slate-200/80 bg-white p-3 shadow-xs"
+          class="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs hover:border-blue-300 transition"
         >
           <div class="min-w-0 pr-2">
-            <p class="truncate text-xs font-bold text-slate-800">{{ tech.technology_name }}</p>
-            <p v-if="tech.value" class="truncate font-mono text-[10px] text-slate-400">{{ tech.value }}</p>
+            <p class="truncate text-sm font-bold text-slate-900">{{ tech.technology_name }}</p>
+            <p v-if="tech.value" class="truncate font-mono text-xs text-slate-500 mt-0.5">{{ tech.value }}</p>
           </div>
-          <span class="rounded bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-600">
+          <span class="rounded-[30px] border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
             Aktif
           </span>
         </div>

@@ -24,10 +24,10 @@ const fields = computed(() => {
     title="Information belum diisi"
     description="Status, tanggal pengembangan, jumlah pengguna, dan pengembang belum didokumentasikan."
   />
-  <dl v-else class="grid grid-cols-1 gap-3 p-6 sm:grid-cols-2 lg:grid-cols-3">
-    <div v-for="field in fields" :key="field.label" class="rounded-xl border border-blue-100 bg-blue-50/30 p-4">
-      <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ field.label }}</dt>
-      <dd class="mt-1.5 text-sm font-semibold text-slate-800">{{ field.value }}</dd>
+  <dl v-else class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-3">
+    <div v-for="field in fields" :key="field.label" class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs hover:border-blue-300 transition">
+      <dt class="text-xs font-semibold uppercase tracking-wider text-slate-500">{{ field.label }}</dt>
+      <dd class="mt-2 text-base font-bold text-slate-900">{{ field.value }}</dd>
     </div>
   </dl>
 </template>
