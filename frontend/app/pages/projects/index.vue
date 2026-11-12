@@ -448,29 +448,15 @@ onMounted(() => {
       </NuxtLink>
     </div>
 
-    <!-- Pagination -->
-    <div
-      v-if="meta && meta.total_pages > 1"
-      class="mt-6 flex items-center justify-between text-xs text-slate-500"
-    >
-      <span>Halaman {{ meta.page }} dari {{ meta.total_pages }} · {{ meta.total_items }} proyek</span>
-      <div class="flex gap-2">
-        <button
-          :disabled="!meta.has_prev"
-          class="button button-secondary"
-          @click="goToPage(page - 1)"
-        >
-          <ChevronLeft class="h-3.5 w-3.5" /> Sebelumnya
-        </button>
-        <button
-          :disabled="!meta.has_next"
-          class="button button-secondary"
-          @click="goToPage(page + 1)"
-        >
-          Berikutnya <ChevronRight class="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
+    <!-- Pagination (PREMCO Smart Jump-to-Page Style) -->
+    <AppPagination
+      v-if="meta"
+      :current-page="meta.page"
+      :total-pages="meta.total_pages"
+      :total-items="meta.total_items"
+      :disabled="isLoading"
+      @change-page="goToPage"
+    />
 
     <!-- Modal Tambah Proyek Baru -->
     <Teleport to="body">

@@ -91,43 +91,47 @@ const runVerification = async (versionId: string) => {
 
 <template>
   <div class="page pb-12">
-    <!-- Page Heading -->
+    <!-- Page Heading (PREMCO Typography Scale) -->
     <div class="page-heading">
       <div>
         <span class="kicker">KEAMANAN & INTEGRITAS</span>
-        <h1 class="page-title">Audit & Verifikasi Kriptografi</h1>
-        <p>Jejak audit permanen tidak dapat diubah (immutable) yang ditandatangani dengan algoritma HMAC-SHA256.</p>
+        <h1 class="page-title text-[1.75rem] font-bold text-slate-900 leading-tight max-[1200px]:text-2xl max-[640px]:text-xl">
+          Audit & Verifikasi Kriptografi
+        </h1>
+        <p class="text-[0.95rem] text-slate-500 max-[640px]:text-sm mt-1 leading-normal">
+          Jejak audit permanen tidak dapat diubah (immutable) yang ditandatangani dengan algoritma HMAC-SHA256.
+        </p>
       </div>
 
       <button
         @click="loadLogs"
         :disabled="isLoading"
-        class="button button-secondary shadow-xs"
+        class="button button-secondary shadow-2xs hover:shadow-xs transition"
       >
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': isLoading }" />
+        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isLoading }" />
         <span>Refresh</span>
       </button>
     </div>
 
-    <!-- Filter Action Buttons -->
-    <div class="mb-5 flex gap-2 border-b border-[#eaf1f6] pb-3">
+    <!-- Filter Action Buttons (Uniform h-9) -->
+    <div class="mb-5 flex flex-wrap gap-2 border-b border-slate-100 pb-3.5">
       <button
         @click="actionFilter = 'ALL'"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition"
+        class="h-9 px-4 rounded-xl text-xs font-semibold transition cursor-pointer"
         :class="actionFilter === 'ALL' ? 'bg-[#0066b3] text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
       >
         Semua Aksi
       </button>
       <button
         @click="actionFilter = 'APPROVED'"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition"
+        class="h-9 px-4 rounded-xl text-xs font-semibold transition cursor-pointer"
         :class="actionFilter === 'APPROVED' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
       >
         Disetujui (APPROVED)
       </button>
       <button
         @click="actionFilter = 'REJECTED'"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition"
+        class="h-9 px-4 rounded-xl text-xs font-semibold transition cursor-pointer"
         :class="actionFilter === 'REJECTED' ? 'bg-red-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
       >
         Ditolak (REJECTED)
@@ -165,16 +169,16 @@ const runVerification = async (versionId: string) => {
       />
     </div>
 
-    <!-- Audit Logs Table (TanStack Query Smooth Transition) -->
+    <!-- Audit Logs Table (Zebra-Striped & PREMCO Scale) -->
     <div
       v-else
-      class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition-opacity duration-150"
+      class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs transition-opacity duration-150"
       :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
+        <table class="w-full text-left text-sm text-slate-800">
           <thead>
-            <tr class="border-b border-[#eaf1f6] bg-slate-50/60 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+            <tr class="border-b border-slate-200 bg-white text-sm font-semibold text-slate-900 whitespace-nowrap">
               <th class="px-5 py-3.5">Kode Approval</th>
               <th class="px-5 py-3.5">Aplikasi & Versi</th>
               <th class="px-5 py-3.5">Tingkat (Tier)</th>
@@ -185,33 +189,35 @@ const runVerification = async (versionId: string) => {
               <th class="px-5 py-3.5 text-right">Verifikasi</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-[#eaf1f6]">
+          <tbody class="divide-y divide-slate-100">
             <tr
-              v-for="log in auditLogs"
+              v-for="(log, idx) in auditLogs"
               :key="log.id"
-              class="hover:bg-slate-50/70 transition"
+              class="transition"
+              :class="idx % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
             >
-              <td class="px-5 py-3.5 font-mono text-[11px] font-bold text-[#0066b3]">
+              <td class="px-5 py-3.5 font-mono text-sm font-bold text-[#0066b3]">
                 {{ log.approval_code }}
               </td>
 
               <td class="px-5 py-3.5">
-                <p class="font-bold text-slate-800">{{ log.application_name }}</p>
-                <p class="font-mono text-[10px] text-slate-400">v{{ log.version_number }}</p>
+                <p class="font-bold text-slate-900 text-sm leading-snug">{{ log.application_name }}</p>
+                <p class="font-mono text-xs text-slate-500 mt-0.5">v{{ log.version_number }}</p>
               </td>
 
               <td class="px-5 py-3.5">
-                <span class="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                <span class="inline-flex items-center rounded-[30px] bg-slate-100 border border-slate-200/80 px-3 py-1 font-mono text-xs font-semibold text-slate-700">
                   {{ APPROVAL_TIER_LABELS[log.tier_level] || log.tier_level }}
                 </span>
               </td>
 
               <td class="px-5 py-3.5">
                 <span
-                  class="rounded-md px-2 py-0.5 font-bold text-[10px]"
-                  :class="log.action === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'"
+                  class="inline-flex items-center gap-1 rounded-[30px] border px-3 py-1 font-bold text-xs"
+                  :class="log.action === 'APPROVED' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'"
                 >
-                  {{ log.action }}
+                  <span class="h-1.5 w-1.5 rounded-full" :class="log.action === 'APPROVED' ? 'bg-emerald-600' : 'bg-red-500'"></span>
+                  <span>{{ log.action }}</span>
                 </span>
               </td>
 
@@ -223,25 +229,25 @@ const runVerification = async (versionId: string) => {
               </td>
 
               <td class="px-5 py-3.5">
-                <p class="font-bold text-slate-800">{{ log.approver?.name }}</p>
-                <p class="text-[10px] text-slate-400">{{ log.approver?.job_title }}</p>
+                <p class="font-bold text-slate-900 text-sm leading-snug">{{ log.approver?.name }}</p>
+                <p class="text-xs text-slate-500 mt-0.5">{{ log.approver?.job_title }}</p>
               </td>
 
-              <td class="px-5 py-3.5 font-mono text-[10px] text-slate-500 max-w-xs truncate" :title="log.signature_hash">
+              <td class="px-5 py-3.5 font-mono text-xs text-slate-500 max-w-xs truncate" :title="log.signature_hash">
                 <div class="flex items-center gap-1.5">
-                  <ShieldCheck class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <ShieldCheck class="h-4 w-4 text-emerald-600 shrink-0" />
                   <span class="truncate">{{ log.signature_hash ? log.signature_hash.slice(0, 16) + '...' : '-' }}</span>
                 </div>
               </td>
 
-              <td class="px-5 py-3.5 text-right">
+              <td class="px-5 py-3.5 text-right whitespace-nowrap">
                 <button
                   @click="runVerification(log.application_version_id || log.version_id)"
                   :disabled="isVerifying === (log.application_version_id || log.version_id)"
-                  class="button button-secondary text-[11px] py-1 px-2.5 h-auto"
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs cursor-pointer"
                 >
                   <RefreshCw
-                    class="h-3 w-3"
+                    class="h-3.5 w-3.5"
                     :class="{ 'animate-spin': isVerifying === (log.application_version_id || log.version_id) }"
                   />
                   <span>Verifikasi</span>

@@ -301,28 +301,32 @@ onMounted(loadData)
 
     <!-- MODE 3: ROLE LIST TABLE (PREMCO Reference Table) -->
     <div v-else class="space-y-4">
-      <!-- Header Halaman -->
+      <!-- Header Halaman (PREMCO Typography Scale) -->
       <div class="page-heading">
         <div>
           <span class="kicker">ADMINISTRASI KEAMANAN</span>
-          <h1 class="page-title">Role & Matriks Dynamic PBAC</h1>
-          <p>Kelola peran pengguna, hak akses, dan permission secara dinamis dalam sistem KMS Pertamina.</p>
+          <h1 class="page-title text-[1.75rem] font-bold text-slate-900 leading-tight max-[1200px]:text-2xl max-[640px]:text-xl">
+            Role & Matriks Dynamic PBAC
+          </h1>
+          <p class="text-[0.95rem] text-slate-500 max-[640px]:text-sm mt-1 leading-normal">
+            Kelola peran pengguna, hak akses, dan permission secara dinamis dalam sistem KMS Pertamina.
+          </p>
         </div>
 
         <div class="flex items-center gap-2.5">
           <button
             @click="loadData"
             :disabled="isLoading"
-            class="button button-secondary shadow-xs text-xs"
+            class="button button-secondary shadow-2xs hover:shadow-xs transition"
             title="Segarkan Data"
           >
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': isLoading }" />
+            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isLoading }" />
             <span>Refresh</span>
           </button>
 
           <button
             @click="openCreate"
-            class="button button-primary shadow-xs text-xs"
+            class="button button-primary shadow-2xs text-xs"
           >
             <Plus class="h-4 w-4" />
             <span>Buat Role Baru</span>
@@ -439,9 +443,9 @@ onMounted(loadData)
 
         <!-- Table View (Retains DOM smoothly during background filter / search) -->
         <div v-else class="overflow-x-auto transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
-          <table class="w-full text-left text-xs border-collapse">
+          <table class="w-full text-left text-sm text-slate-800 border-collapse">
             <thead>
-              <tr class="border-b border-slate-200 bg-[#f8fafc] text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+              <tr class="border-b border-slate-200 bg-white text-sm font-semibold text-slate-900 whitespace-nowrap">
                 <th class="py-3.5 px-4 text-center w-12">No.</th>
                 <th class="py-3.5 px-4 text-center w-28">Aksi</th>
                 <th class="py-3.5 px-4 min-w-[160px]">Kode Role</th>
@@ -456,7 +460,8 @@ onMounted(loadData)
               <tr
                 v-for="(role, index) in paginatedRoles"
                 :key="role.id"
-                class="transition-colors hover:bg-blue-50/40"
+                class="transition"
+                :class="index % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
               >
                 <!-- 1. No. -->
                 <td class="py-3.5 px-4 text-center font-mono text-slate-500 font-semibold">
@@ -552,8 +557,8 @@ onMounted(loadData)
                 <!-- 8. Status -->
                 <td class="py-3.5 px-4 text-center">
                   <span
-                    class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider"
-                    :class="role.is_system ? 'bg-blue-50 text-[#004B87] border border-blue-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'"
+                    class="inline-flex items-center gap-1.5 rounded-[30px] px-3 py-1 text-xs font-semibold uppercase tracking-wider border shadow-2xs"
+                    :class="role.is_system ? 'bg-blue-50 text-[#004B87] border-blue-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
                   >
                     <span class="h-1.5 w-1.5 rounded-full" :class="role.is_system ? 'bg-[#004B87]' : 'bg-emerald-600'"></span>
                     <span>{{ role.is_system ? 'SISTEM' : 'KUSTOM' }}</span>
