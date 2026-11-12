@@ -4,6 +4,7 @@ import Sidebar from '~/components/layout/Sidebar.vue'
 import Header from '~/components/layout/Header.vue'
 import OmniboxModal from '~/components/search/OmniboxModal.vue'
 import ChatWidget from '~/components/chat/ChatWidget.vue'
+import AppShellSkeleton from '~/components/skeletons/AppShellSkeleton.vue'
 
 const { user, isChecking } = useAuth()
 const { isCollapsed, isMobileOpen, toggleMobile, closeMobile } = useSidebar()
@@ -24,16 +25,14 @@ watch(isChecking, (val) => {
 </script>
 
 <template>
-  <div v-if="isChecking" class="min-h-screen flex items-center justify-center bg-[#F3F6FA]">
-    <div class="text-center">
-      <div class="inline-block w-8 h-8 border-4 border-[#0066b3] border-t-transparent rounded-full animate-spin mb-3"></div>
-      <p class="text-xs font-semibold text-slate-500">Memverifikasi sesi keamanan KMS...</p>
-    </div>
-  </div>
+  <Transition name="fade" mode="out-in">
+    <!-- App Shell Skeleton during initial auth verification -->
+    <AppShellSkeleton v-if="isChecking" key="skeleton" />
 
-  <div v-else-if="user" class="shell min-h-screen bg-[#F3F6FA]" :class="{ 'shell-collapsed': isCollapsed }">
-    <!-- Mobile Menu Button (Hamburger toggle for screens <= 880px) -->
-    <button
+    <!-- Authenticated Shell -->
+    <div v-else-if="user" key="shell" class="shell min-h-screen bg-[#F3F6FA]" :class="{ 'shell-collapsed': isCollapsed }">
+      <!-- Mobile Menu Button (Hamburger toggle for screens <= 880px) -->
+      <button
       type="button"
       class="mobile-menu cursor-pointer"
       :aria-label="isMobileOpen ? 'Tutup navigasi KMS' : 'Buka navigasi KMS'"
@@ -69,5 +68,6 @@ watch(isChecking, (val) => {
     <!-- Floating AI Chatbot Assistant Widget (Tanya KMS) -->
     <ChatWidget />
   </div>
+  </Transition>
 </template>
 

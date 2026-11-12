@@ -16,6 +16,7 @@ import {
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
+import CardGridSkeleton from '~/components/skeletons/CardGridSkeleton.vue'
 import { assetUrl } from '~/composables/useApi'
 
 const { fetchApi } = useApi()
@@ -335,21 +336,7 @@ onMounted(() => {
     </div>
 
     <!-- Loading skeleton (Only when there are no projects loaded yet) -->
-    <div v-if="isLoading && !projects.length" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <div v-for="i in 6" :key="i" class="h-52 animate-pulse rounded-2xl border border-[#eaf1f6] bg-white p-5">
-        <div class="flex gap-3">
-          <div class="h-10 w-10 rounded-xl bg-slate-100"></div>
-          <div class="flex-1 space-y-2">
-            <div class="h-3 w-2/3 rounded bg-slate-100"></div>
-            <div class="h-3 w-1/3 rounded bg-slate-100"></div>
-          </div>
-        </div>
-        <div class="mt-5 space-y-2">
-          <div class="h-3 rounded bg-slate-100"></div>
-          <div class="h-3 w-4/5 rounded bg-slate-100"></div>
-        </div>
-      </div>
-    </div>
+    <CardGridSkeleton v-if="isLoading && !projects.length" :count="6" />
 
     <!-- Empty -->
     <div v-else-if="!projects.length && !errorMessage && !isLoading" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">

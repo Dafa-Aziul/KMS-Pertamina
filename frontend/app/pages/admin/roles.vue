@@ -25,6 +25,7 @@ import {
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import RoleForm from '~/components/roles/RoleForm.vue'
+import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
 
 const { fetchApi } = useApi()
 const route = useRoute()
@@ -428,9 +429,7 @@ onMounted(loadData)
         </div>
 
         <!-- Loading State (Initial Load Only) -->
-        <div v-if="isLoading && !rolesList.length" class="p-8 space-y-3">
-          <div v-for="i in 5" :key="i" class="h-12 w-full animate-pulse rounded-xl bg-slate-100"></div>
-        </div>
+        <TableSkeleton v-if="isLoading && !rolesList.length" :rows="5" :show-header="false" />
 
         <!-- Empty State -->
         <div v-else-if="!filteredRoles.length && !isLoading" class="p-8">

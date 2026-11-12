@@ -47,6 +47,7 @@ import HistorySection from '~/components/sections/HistorySection.vue'
 import TeamSection from '~/components/sections/TeamSection.vue'
 import DocumentsSection from '~/components/sections/DocumentsSection.vue'
 import MindmapSection from '~/components/sections/MindmapSection.vue'
+import DetailSkeleton from '~/components/skeletons/DetailSkeleton.vue'
 
 const route = useRoute()
 const { fetchApi } = useApi()
@@ -1063,10 +1064,7 @@ onMounted(loadApp)
     </div>
 
     <!-- Loading Skeleton (Initial Load Only) -->
-    <div v-if="isLoadingApp && !app" class="space-y-4">
-      <div class="h-40 animate-pulse rounded-2xl bg-white"></div>
-      <div class="h-96 animate-pulse rounded-2xl bg-white"></div>
-    </div>
+    <DetailSkeleton v-if="isLoadingApp && !app" />
 
     <!-- Error State -->
     <div v-else-if="errorMessage && !app" class="rounded-2xl border border-red-200 bg-white p-8 text-center text-red-600">

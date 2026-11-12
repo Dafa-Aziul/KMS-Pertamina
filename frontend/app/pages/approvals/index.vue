@@ -20,6 +20,7 @@ import {
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
 import { APPROVAL_TIER_LABELS, formatDate, initials } from '~/utils/format'
 
 import { assetUrl } from '~/composables/useApi'
@@ -223,9 +224,7 @@ const getTierApproverName = (item: any, tier: string) => {
     </div>
 
     <!-- Loading Skeleton (Initial Load Only) -->
-    <div v-if="isLoading && !pendingItems.length" class="space-y-4 min-h-[300px]">
-      <div v-for="i in 3" :key="i" class="h-44 animate-pulse rounded-2xl bg-white border border-[#eaf1f6]"></div>
-    </div>
+    <TableSkeleton v-if="isLoading && !pendingItems.length" :rows="3" />
 
     <!-- Empty Inbox -->
     <div

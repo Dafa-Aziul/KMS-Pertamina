@@ -82,6 +82,49 @@ code, kbd, samp, pre, .font-mono {
   width: 35%;
   animation: indeterminate 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+
+/* Subtle Shimmer Wave Effect for Skeletons (PREMCO / Enterprise Standard) */
+@keyframes shimmerWave {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.shimmer-wave {
+  background: linear-gradient(
+    90deg,
+    #f1f5f9 0%,
+    #e2e8f0 35%,
+    #f8fafc 50%,
+    #e2e8f0 65%,
+    #f1f5f9 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmerWave 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.shimmer-wave-dark {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.14) 35%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.14) 65%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmerWave 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Crossfade transitions for smooth data arrival */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
 .shell { min-height: 100vh; display: flex; background: var(--background); width: 100%; }
 .sidebar { width: var(--sidebar); flex-shrink: 0; position: sticky; top: 16px; height: calc(100vh - 32px); margin: 16px 0 16px 16px; border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column; color: #c4d7eb; background: #004B87; box-shadow: 0 14px 32px rgba(0, 43, 85, 0.25); z-index: 40; transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease; }
 .sidebar.is-collapsed { width: var(--sidebar-collapsed); }
