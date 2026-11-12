@@ -194,6 +194,7 @@ export class UserService {
 
     if (created) {
       PermissionCache.setUserStatus(created.id, created.status);
+      await NotificationHelper.syncPendingApprovalNotifications(created.id);
 
       for (const aa of created.assigned_applications) {
         await NotificationHelper.notifyResourceAssignment({
@@ -277,6 +278,9 @@ export class UserService {
 
     if (updated) {
       PermissionCache.setUserStatus(updated.id, updated.status);
+      if (updated.status === 'ACTIVE') {
+        await NotificationHelper.syncPendingApprovalNotifications(updated.id);
+      }
     }
 
     return RbacMapper.toUserDto(updated);

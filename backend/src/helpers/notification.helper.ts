@@ -3,12 +3,13 @@ import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { SseManager } from '@/utils/sse-manager';
 import { PermissionCache } from '@/utils/permission-cache';
-import { TIER_PERMISSION_MAP } from '@/helpers/approval.helper';
+import { TIER_PERMISSION_MAP, ApprovalHelper } from '@/helpers/approval.helper';
 import {
   SYSTEM_ROLES,
   APPROVAL_TIER,
   APPROVAL_ACTION,
-  ApprovalTier
+  ApprovalTier,
+  VERSION_STATUS
 } from '@/constants/status';
 
 export const NOTIFICATION_TYPES = {
@@ -125,40 +126,176 @@ export class NotificationHelper {
     }
 
     if (targetTier === APPROVAL_TIER.MANAGER) {
+      const mgrIds = new Set<string>();
       if (app.project.manager_id) {
-        return [app.project.manager_id];
+        mgrIds.add(app.project.manager_id);
       }
+      // Also notify all active managers in project function
       const divManagers = await prisma.users.findMany({
         where: {
           function_id: app.project.function_id,
-          status: 'ACTIVE'
-        },
-        select: { id: true, role_id: true, role: { select: { role_code: true } } }
-      });
-      return divManagers
-        .filter(
-          (u) =>
-            u.role.role_code === SYSTEM_ROLES.MANAGER ||
-            PermissionCache.hasPermission(u.role_id, requiredPerm)
-        )
-        .map((u) => u.id);
-    }
-
-    if (targetTier === APPROVAL_TIER.VP) {
-      if (app.project.vp_id) {
-        return [app.project.vp_id];
-      }
-      const vps = await prisma.users.findMany({
-        where: {
           status: 'ACTIVE',
-          role: { role_code: SYSTEM_ROLES.VP }
+          role: {
+            is: {
+              OR: [
+                { role_code: SYSTEM_ROLES.MANAGER },
+                {
+                  role_permissions: {
+                    some: { permission: { permission_code: requiredPerm } }
+                  }
+                }
+              ]
+            }
+          }
         },
         select: { id: true }
       });
-      return vps.map((u) => u.id);
+      for (const u of divManagers) {
+        mgrIds.add(u.id);
+      }
+      return Array.from(mgrIds);
+    }
+
+    if (targetTier === APPROVAL_TIER.VP) {
+      const vpIds = new Set<string>();
+      if (app.project.vp_id) {
+        vpIds.add(app.project.vp_id);
+      }
+      // Also notify all active VPs in project function
+      const divVps = await prisma.users.findMany({
+        where: {
+          function_id: app.project.function_id,
+          status: 'ACTIVE',
+          role: {
+            is: {
+              OR: [
+                { role_code: SYSTEM_ROLES.VP },
+                {
+                  role_permissions: {
+                    some: { permission: { permission_code: requiredPerm } }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        select: { id: true }
+      });
+      for (const u of divVps) {
+        vpIds.add(u.id);
+      }
+      return Array.from(vpIds);
     }
 
     return [];
+  }
+
+  /**
+   * Automatically synchronize pending approval notifications for a specific user
+   * (e.g. newly created user, user connecting to SSE, or fetching notification inbox).
+   */
+  static async syncPendingApprovalNotifications(userId: string): Promise<void> {
+    try {
+      const user = await prisma.users.findUnique({
+        where: { id: userId },
+        include: { role: true }
+      });
+      if (!user || user.status !== 'ACTIVE' || !user.role) return;
+
+      const session: UserSession = {
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        roleId: user.role_id,
+        roleCode: user.role.role_code,
+        functionId: user.function_id
+      };
+
+      const versionsInReview = await prisma.application_versions.findMany({
+        where: { status: VERSION_STATUS.IN_REVIEW },
+        include: {
+          author: { select: { id: true, name: true, job_title: true } },
+          application: {
+            include: {
+              project: {
+                include: {
+                  function: { select: { id: true, name: true } },
+                  vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
+                  manager: { select: { id: true, role_id: true, role: { select: { role_code: true } } } }
+                }
+              }
+            }
+          },
+          approval_logs: {
+            orderBy: { action_at: 'asc' },
+            select: { tier_level: true, action: true, action_at: true }
+          }
+        }
+      });
+
+      for (const v of versionsInReview) {
+        const approvedTiers = ApprovalHelper.getCurrentCycleApprovedTiers(v.approval_logs);
+        const pendingTier = ApprovalHelper.determineNextPendingTier(
+          v.application.approval_tier_target,
+          approvedTiers
+        );
+
+        if (!pendingTier) continue;
+
+        const canAct = ApprovalHelper.canUserApproveTier(session, pendingTier, v.application);
+        if (!canAct) continue;
+
+        // Check if a notification for this version & user already exists
+        const existing = await prisma.notifications.findFirst({
+          where: {
+            user_id: user.id,
+            type: NOTIFICATION_TYPES.APPROVAL_REQUIRED,
+            version_id: v.id
+          }
+        });
+
+        if (!existing) {
+          const appName = v.application.application_name;
+          const verNum = v.version_number;
+          const newNotif = await prisma.notifications.create({
+            data: {
+              id: crypto.randomUUID(),
+              user_id: user.id,
+              actor_id: v.author?.id ?? null,
+              type: NOTIFICATION_TYPES.APPROVAL_REQUIRED,
+              title: `Menunggu Persetujuan Tier ${pendingTier}: ${appName} v${verNum}`,
+              message: `Versi ${verNum} aplikasi '${appName}' saat ini menunggu persetujuan Tier ${pendingTier} Anda.`,
+              reference_type: 'VERSION',
+              reference_id: v.id,
+              project_id: v.application.project_id,
+              application_id: v.application_id,
+              version_id: v.id,
+              is_read: false
+            }
+          });
+
+          // Also push via SSE if client is connected
+          SseManager.emitToUser(user.id, 'notification', {
+            id: newNotif.id,
+            user_id: user.id,
+            type: newNotif.type,
+            title: newNotif.title,
+            message: newNotif.message,
+            reference_type: newNotif.reference_type,
+            reference_id: newNotif.reference_id,
+            project_id: newNotif.project_id,
+            application_id: newNotif.application_id,
+            version_id: newNotif.version_id,
+            is_read: false,
+            read_at: null,
+            actor: v.author ? { id: v.author.id, name: v.author.name, job_title: v.author.job_title } : null,
+            created_at: newNotif.created_at
+          });
+        }
+      }
+    } catch (err) {
+      console.error('[NotificationHelper] syncPendingApprovalNotifications error:', err);
+    }
   }
 
   static async notifyVersionSubmitted(
@@ -404,6 +541,21 @@ export class NotificationHelper {
       if (version.application.project.manager_id) recipients.add(version.application.project.manager_id);
       if (version.application.project.vp_id) recipients.add(version.application.project.vp_id);
       for (const m of version.application.members) recipients.add(m.user_id);
+
+      // Also notify all active VPs and Managers in the project's function
+      const divisionLeaders = await prisma.users.findMany({
+        where: {
+          function_id: version.application.project.function_id,
+          status: 'ACTIVE',
+          role: {
+            is: {
+              role_code: { in: [SYSTEM_ROLES.VP, SYSTEM_ROLES.MANAGER] }
+            }
+          }
+        },
+        select: { id: true }
+      });
+      for (const leader of divisionLeaders) recipients.add(leader.id);
 
       await this.dispatch({
         recipientIds: Array.from(recipients),

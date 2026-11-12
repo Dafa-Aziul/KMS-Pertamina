@@ -5,9 +5,11 @@ import {
   User as UserIcon,
   CheckCheck,
   ChevronDown,
+  X,
 } from 'lucide-vue-next'
 import HeaderSearch from '~/components/search/HeaderSearch.vue'
 import { resolveNotificationRoute } from '~/utils/notification-resolver'
+import { formatNotificationDropdownTimestamp } from '~/utils/format'
 import type { NotificationItem } from '~/composables/useNotifications'
 
 const emit = defineEmits<{
@@ -27,19 +29,36 @@ const {
 
 const isNotifOpen = ref(false)
 const isProfileOpen = ref(false)
+const notifDropdownRef = ref<HTMLElement | null>(null)
+const notifBtnRef = ref<HTMLElement | null>(null)
 
 const handleBeforeUnload = () => {
   closeSse()
 }
 
+const handleClickOutside = (e: MouseEvent) => {
+  const target = e.target as Node
+  if (
+    isNotifOpen.value &&
+    notifDropdownRef.value &&
+    !notifDropdownRef.value.contains(target) &&
+    notifBtnRef.value &&
+    !notifBtnRef.value.contains(target)
+  ) {
+    isNotifOpen.value = false
+  }
+}
+
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
+  document.addEventListener('click', handleClickOutside)
   await fetchNotifications()
   initSse()
 })
 
 onUnmounted(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  document.removeEventListener('click', handleClickOutside)
   closeSse()
 })
 
@@ -71,6 +90,11 @@ const handleNotificationClick = async (notif: NotificationItem) => {
 const handleMarkAllRead = async () => {
   await markAllAsRead()
 }
+
+const goToAllNotifications = async () => {
+  isNotifOpen.value = false
+  await navigateTo('/notifications')
+}
 </script>
 
 <template>
@@ -83,6 +107,7 @@ const handleMarkAllRead = async () => {
       <!-- Notification Bell -->
       <div class="relative">
         <button
+          ref="notifBtnRef"
           @click="toggleNotifications"
           class="notification"
           title="Notifikasi Sistem"
@@ -91,52 +116,91 @@ const handleMarkAllRead = async () => {
           <span v-if="unreadCount > 0"></span>
         </button>
 
-        <!-- Notification Popover -->
+        <!-- Notification Dropdown (PREMCO Reference UX & Clean Enterprise UI) -->
         <div
           v-if="isNotifOpen"
-          class="absolute right-0 top-12 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden animate-in fade-in zoom-in-95"
+          ref="notifDropdownRef"
+          class="absolute right-0 top-12 w-[360px] sm:w-[380px] max-w-[calc(100vw-32px)] bg-white rounded-2xl shadow-[0_12px_40px_rgba(7,43,94,0.12)] border border-slate-200 z-50 overflow-hidden flex flex-col animate-in fade-in zoom-in-95"
         >
-          <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <!-- Header -->
+          <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
             <div class="flex items-center gap-2">
-              <h3 class="font-bold text-slate-800 text-xs">Pemberitahuan</h3>
-              <span v-if="unreadCount > 0" class="px-2 py-0.5 rounded-full bg-red-100 text-red-600 text-[10px] font-bold">
+              <h3 class="font-bold text-slate-800 text-sm">Notifikasi</h3>
+              <span
+                v-if="unreadCount > 0"
+                class="px-2 py-0.5 rounded-full bg-blue-50 text-[#0066b3] text-[10px] font-bold border border-blue-200"
+              >
                 {{ unreadCount }} Baru
               </span>
             </div>
-            <button
-              v-if="unreadCount > 0"
-              @click="handleMarkAllRead"
-              class="text-[10px] text-[#0066b3] hover:underline flex items-center gap-1 font-semibold"
-            >
-              <CheckCheck class="w-3 h-3" />
-              <span>Tandai Semua</span>
-            </button>
+
+            <div class="flex items-center gap-2">
+              <button
+                v-if="unreadCount > 0"
+                @click="handleMarkAllRead"
+                class="text-[11px] text-[#0066b3] hover:underline flex items-center gap-1 font-semibold transition"
+                title="Tandai semua sebagai sudah dibaca"
+              >
+                <CheckCheck class="w-3.5 h-3.5" />
+                <span>Tandai Dibaca</span>
+              </button>
+
+              <button
+                type="button"
+                @click="isNotifOpen = false"
+                class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+                title="Tutup Notifikasi"
+              >
+                <X class="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
-            <div v-if="notifications.length === 0" class="p-8 text-center text-slate-400 text-xs">
-              Belum ada notifikasi baru.
+          <!-- Notification Items List with Internal Scrolling -->
+          <div class="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
+            <div v-if="notifications.length === 0" class="py-12 px-4 text-center text-slate-400">
+              <Bell class="w-7 h-7 text-slate-300 mx-auto mb-2" />
+              <p class="text-xs font-semibold text-slate-600">Belum ada notifikasi</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Seluruh notifikasi aktivitas akan tampil di sini.</p>
             </div>
 
             <div
-              v-for="item in notifications"
+              v-for="item in notifications.slice(0, 15)"
               :key="item.id"
               @click="handleNotificationClick(item)"
-              class="p-3.5 hover:bg-slate-50 transition cursor-pointer flex gap-3 items-start"
-              :class="{ 'bg-blue-50/40': !item.is_read }"
+              class="px-4 py-3 hover:bg-slate-50 transition cursor-pointer flex flex-col group relative"
+              :class="{ 'bg-blue-50/25': !item.is_read }"
             >
-              <div
-                class="w-2 h-2 rounded-full mt-1.5 shrink-0"
-                :class="item.is_read ? 'bg-slate-300' : 'bg-[#0066b3]'"
-              ></div>
-              <div class="flex-1 min-w-0">
-                <p class="text-xs font-bold text-slate-800 truncate">{{ item.title }}</p>
-                <p class="text-[11px] text-slate-600 line-clamp-2 mt-0.5">{{ item.message }}</p>
-                <span class="text-[9px] text-slate-400 mt-1 block">
-                  {{ new Date(item.created_at).toLocaleDateString('id-ID', { hour: '2-digit', minute: '2-digit' }) }}
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span
+                    v-if="!item.is_read"
+                    class="w-2 h-2 rounded-full bg-[#0066b3] shrink-0"
+                    title="Belum dibaca"
+                  />
+                  <h4 class="text-xs font-semibold text-slate-900 group-hover:text-[#0066b3] transition truncate">
+                    {{ item.title }}
+                  </h4>
+                </div>
+                <span class="text-[10px] font-mono text-slate-400 shrink-0 whitespace-nowrap pt-0.5">
+                  {{ formatNotificationDropdownTimestamp(item.created_at) }}
                 </span>
               </div>
+              <p class="text-[11px] text-slate-500 line-clamp-2 mt-1 leading-relaxed" :class="{ 'pl-3.5': !item.is_read }">
+                {{ item.message }}
+              </p>
             </div>
+          </div>
+
+          <!-- Footer with "Lihat Semua" Link -->
+          <div class="p-2.5 border-t border-slate-100 bg-white text-center shrink-0">
+            <button
+              type="button"
+              @click="goToAllNotifications"
+              class="text-xs font-semibold text-[#0066b3] hover:text-[#004b87] hover:underline transition py-1 block w-full text-center"
+            >
+              Lihat Semua
+            </button>
           </div>
         </div>
       </div>

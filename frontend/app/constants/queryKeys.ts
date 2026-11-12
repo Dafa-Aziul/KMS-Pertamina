@@ -5,7 +5,7 @@
 export const queryKeys = {
   approvals: {
     all: ['approvals'] as const,
-    pending: (mode: string) => ['approvals', 'pending', mode] as const,
+    pending: (mode: string, userId?: string) => ['approvals', 'pending', mode, userId || 'current'] as const,
     logs: (filters: Record<string, any>) => ['approvals', 'logs', filters] as const,
     verify: (versionId: string) => ['approvals', 'verify', versionId] as const,
   },

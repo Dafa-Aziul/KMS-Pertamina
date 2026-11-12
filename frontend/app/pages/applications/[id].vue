@@ -418,10 +418,10 @@ const loadVersionApprovalState = async () => {
 
   try {
     if (currentVersion.value?.status === 'IN_REVIEW') {
-      const pendingRes = await fetchApi<any>(`/approvals/pending?application_id=${appId.value}&mode=my_turn`)
+      const pendingRes = await fetchApi<any>(`/approvals/pending?application_id=${appId.value}&mode=all_in_review`)
       if (pendingRes.success && pendingRes.data?.length) {
         const match = pendingRes.data.find((item: any) => item.version_id === selectedVersionId.value)
-        if (match && match.approval_progress?.can_act_now) {
+        if (match) {
           pendingApprovalItem.value = match
         }
       }
@@ -429,6 +429,61 @@ const loadVersionApprovalState = async () => {
   } catch {} finally {
     isLoadingApprovalState.value = false
   }
+}
+
+const canUserActOnAppItem = (item: any): boolean => {
+  if (!item || !item.approval_progress) return false
+  if (currentVersion.value?.status !== 'IN_REVIEW') return false
+
+  // Must be marked can_act_now by backend
+  if (!item.approval_progress.can_act_now) return false
+
+  // Super Admin can always approve/reject
+  if (isSuperAdmin.value) return true
+
+  const currentTier = item.approval_progress.current_pending_tier
+  if (!currentTier) return false
+
+  // Strict role & resource assignment verification
+  if (currentTier === 'PIC') {
+    if (!hasPermission('APPROVAL_ACTION_PIC')) return false
+    return app.value?.pic_id === user.value?.id
+  }
+
+  if (currentTier === 'TEAM_LEADER') {
+    if (!hasPermission('APPROVAL_ACTION_ASST_MGR')) return false
+    return app.value?.project?.team_leader_id === user.value?.id
+  }
+
+  if (currentTier === 'MANAGER') {
+    if (!hasPermission('APPROVAL_ACTION_MGR')) return false
+    if (app.value?.project?.manager_id === user.value?.id) {
+      return true
+    }
+    if (app.value?.project?.manager_id && (app.value?.project as any)?.manager?.role?.role_code === 'ROLE_MANAGER') {
+      return false
+    }
+    const matchesFunction =
+      (app.value?.project?.function_id && user.value?.function_id && app.value?.project?.function_id === user.value?.function_id) ||
+      ((app.value?.project as any)?.function?.name && user.value?.division && (app.value?.project as any)?.function?.name === user.value?.division)
+    return (user.value?.role === 'ROLE_MANAGER' || hasPermission('APPROVAL_ACTION_MGR')) && matchesFunction
+  }
+
+  if (currentTier === 'VP') {
+    if (!hasPermission('APPROVAL_ACTION_VP')) return false
+    if (app.value?.project?.vp_id === user.value?.id) {
+      return true
+    }
+    if (app.value?.project?.vp_id && (app.value?.project as any)?.vp?.role?.role_code === 'ROLE_VP') {
+      return false
+    }
+    const matchesFunction =
+      (app.value?.project?.function_id && user.value?.function_id && app.value?.project?.function_id === user.value?.function_id) ||
+      ((app.value?.project as any)?.function?.name && user.value?.division && (app.value?.project as any)?.function?.name === user.value?.division)
+    return (user.value?.role === 'ROLE_VP' || hasPermission('APPROVAL_ACTION_VP')) && matchesFunction
+  }
+
+  return false
 }
 
 const latestRejectionLog = computed(() => {
@@ -1284,7 +1339,7 @@ onMounted(loadApp)
 
       <!-- ACTIONABLE IN-PLACE APPROVAL BANNER (For authorized approver on current tier) -->
       <div
-        v-if="currentVersion.status === 'IN_REVIEW' && pendingApprovalItem"
+        v-if="currentVersion.status === 'IN_REVIEW' && pendingApprovalItem && canUserActOnAppItem(pendingApprovalItem)"
         class="mb-6 rounded-2xl border border-blue-200 bg-blue-50/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in"
       >
         <div class="flex items-center gap-3.5">
@@ -1297,7 +1352,7 @@ onMounted(loadApp)
                 Giliran Persetujuan Anda
               </span>
               <span class="text-xs font-bold text-slate-800">
-                Tahap: {{ APPROVAL_TIER_LABELS[pendingApprovalItem.approval_progress?.current_pending_tier] }}
+                Tahap: {{ APPROVAL_TIER_LABELS[pendingApprovalItem.approval_progress?.current_pending_tier] || pendingApprovalItem.approval_progress?.current_pending_tier }}
               </span>
             </div>
             <p class="text-xs text-slate-600">
@@ -1309,18 +1364,38 @@ onMounted(loadApp)
         <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto">
           <button
             @click="openApproveAction"
-            class="button button-primary flex-1 sm:flex-none text-xs bg-emerald-600 hover:bg-emerald-700 shadow-emerald-700/20"
+            class="button flex-1 sm:flex-none text-xs !bg-emerald-600 hover:!bg-emerald-700 !text-white shadow-emerald-700/20 font-semibold"
           >
             <CheckCircle2 class="w-3.5 h-3.5" />
             <span>Setujui (Approve)</span>
           </button>
           <button
             @click="openRejectAction"
-            class="button button-danger flex-1 sm:flex-none text-xs"
+            class="button button-danger flex-1 sm:flex-none text-xs font-semibold"
           >
             <XCircle class="w-3.5 h-3.5" />
             <span>Tolak (Reject)</span>
           </button>
+        </div>
+      </div>
+
+      <!-- INFORMATIVE READ-ONLY BANNER (When waiting for another tier) -->
+      <div
+        v-else-if="currentVersion.status === 'IN_REVIEW' && pendingApprovalItem"
+        class="mb-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 shadow-xs flex items-center justify-between gap-4 animate-in fade-in"
+      >
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 place-items-center rounded-xl bg-amber-100 text-amber-700 shrink-0">
+            <Clock class="w-5 h-5" />
+          </div>
+          <div>
+            <div class="text-xs font-bold text-amber-900 mb-0.5">
+              Dokumen Sedang Ditinjau (In Review)
+            </div>
+            <div class="text-xs text-amber-800">
+              Menunggu persetujuan pada tahap <strong>{{ APPROVAL_TIER_LABELS[pendingApprovalItem.approval_progress?.current_pending_tier] || pendingApprovalItem.approval_progress?.current_pending_tier }}</strong>. Anda tidak memiliki kewenangan persetujuan pada tahap ini.
+            </div>
+          </div>
         </div>
       </div>
 

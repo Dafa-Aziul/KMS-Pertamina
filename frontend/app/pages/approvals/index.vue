@@ -26,6 +26,7 @@ import { assetUrl } from '~/composables/useApi'
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
 
 const { fetchApi } = useApi()
+const { user, isSuperAdmin, hasPermission } = useAuth()
 const { usePendingApprovals, useApprovalAction } = useApprovalQueries()
 
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
@@ -137,6 +138,61 @@ const getTierStatus = (item: any, tier: string): 'COMPLETED' | 'CURRENT' | 'REJE
 const getTierApproverName = (item: any, tier: string) => {
   const log = (item.recent_logs || []).find((l: any) => l.tier_level === tier && l.action === 'APPROVED')
   return log?.approver?.name || null
+}
+
+const canUserActOnItem = (item: any): boolean => {
+  if (!item || !item.approval_progress) return false
+  if (item.status !== 'IN_REVIEW') return false
+
+  // Must be marked can_act_now by backend
+  if (!item.approval_progress.can_act_now) return false
+
+  // Super Admin can always approve or reject
+  if (isSuperAdmin.value) return true
+
+  const currentTier = item.approval_progress.current_pending_tier
+  if (!currentTier) return false
+
+  // Strict role & resource assignment verification
+  if (currentTier === 'PIC') {
+    if (!hasPermission('APPROVAL_ACTION_PIC')) return false
+    return item.application?.pic_id === user.value?.id
+  }
+
+  if (currentTier === 'TEAM_LEADER') {
+    if (!hasPermission('APPROVAL_ACTION_ASST_MGR')) return false
+    return item.application?.team_leader_id === user.value?.id
+  }
+
+  if (currentTier === 'MANAGER') {
+    if (!hasPermission('APPROVAL_ACTION_MGR')) return false
+    if (item.application?.manager_id === user.value?.id) {
+      return true
+    }
+    if (item.application?.manager_id && item.application?.manager_role_code === 'ROLE_MANAGER') {
+      return false
+    }
+    const matchesFunction =
+      (item.application?.function_id && user.value?.function_id && item.application?.function_id === user.value?.function_id) ||
+      (item.application?.division && user.value?.division && item.application?.division === user.value?.division)
+    return (user.value?.role === 'ROLE_MANAGER' || hasPermission('APPROVAL_ACTION_MGR')) && matchesFunction
+  }
+
+  if (currentTier === 'VP') {
+    if (!hasPermission('APPROVAL_ACTION_VP')) return false
+    if (item.application?.vp_id === user.value?.id) {
+      return true
+    }
+    if (item.application?.vp_id && item.application?.vp_role_code === 'ROLE_VP') {
+      return false
+    }
+    const matchesFunction =
+      (item.application?.function_id && user.value?.function_id && item.application?.function_id === user.value?.function_id) ||
+      (item.application?.division && user.value?.division && item.application?.division === user.value?.division)
+    return (user.value?.role === 'ROLE_VP' || hasPermission('APPROVAL_ACTION_VP')) && matchesFunction
+  }
+
+  return false
 }
 
 // Auto-fetched by TanStack Query useQuery
@@ -271,10 +327,10 @@ const getTierApproverName = (item: any, tier: string) => {
           <!-- Action Buttons / Status Indicator -->
           <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <!-- If authorized to act at current pending tier -->
-            <template v-if="item.approval_progress?.can_act_now">
+            <template v-if="canUserActOnItem(item)">
               <button
                 @click="openActionModal(item, 'APPROVED')"
-                class="button button-primary flex-1 sm:flex-none text-xs bg-emerald-600 hover:bg-emerald-700 shadow-emerald-700/20"
+                class="button flex-1 sm:flex-none text-xs !bg-emerald-600 hover:!bg-emerald-700 !text-white shadow-emerald-700/20 font-semibold"
               >
                 <CheckCircle2 class="h-3.5 w-3.5" />
                 <span>Setujui (Approve)</span>
@@ -282,7 +338,7 @@ const getTierApproverName = (item: any, tier: string) => {
 
               <button
                 @click="openActionModal(item, 'REJECTED')"
-                class="button button-danger flex-1 sm:flex-none text-xs"
+                class="button button-danger flex-1 sm:flex-none text-xs font-semibold"
               >
                 <XCircle class="h-3.5 w-3.5" />
                 <span>Tolak (Reject)</span>
@@ -292,9 +348,10 @@ const getTierApproverName = (item: any, tier: string) => {
             <!-- If waiting for another approver's tier -->
             <div
               v-else
-              class="text-xs font-semibold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200"
+              class="text-xs font-semibold text-amber-700 bg-amber-50 px-3.5 py-1.5 rounded-xl border border-amber-200 flex items-center gap-1.5"
             >
-              Menunggu Giliran: {{ APPROVAL_TIER_LABELS[item.approval_progress?.current_pending_tier] || item.approval_progress?.current_pending_tier }}
+              <Clock class="h-3.5 w-3.5 text-amber-600 shrink-0" />
+              <span>Menunggu Persetujuan: <strong>{{ APPROVAL_TIER_LABELS[item.approval_progress?.current_pending_tier] || item.approval_progress?.current_pending_tier }}</strong></span>
             </div>
 
             <!-- Detail & History Button -->
@@ -602,24 +659,30 @@ const getTierApproverName = (item: any, tier: string) => {
             </NuxtLink>
 
             <div class="flex items-center gap-2">
-              <template v-if="selectedDetail.approval_progress?.can_act_now">
-                <button
-                  @click="openActionModal(selectedDetail, 'REJECTED')"
-                  class="button button-danger text-xs"
-                >
-                  <XCircle class="w-3.5 h-3.5" />
-                  <span>Tolak (Reject)</span>
-                </button>
+              <template v-if="canUserActOnItem(selectedDetail)">
                 <button
                   @click="openActionModal(selectedDetail, 'APPROVED')"
-                  class="button button-primary text-xs bg-emerald-600 hover:bg-emerald-700"
+                  class="button text-xs !bg-emerald-600 hover:!bg-emerald-700 !text-white font-semibold"
                 >
                   <CheckCircle2 class="w-3.5 h-3.5" />
                   <span>Setujui (Approve)</span>
                 </button>
+                <button
+                  @click="openActionModal(selectedDetail, 'REJECTED')"
+                  class="button button-danger text-xs font-semibold"
+                >
+                  <XCircle class="w-3.5 h-3.5" />
+                  <span>Tolak (Reject)</span>
+                </button>
               </template>
+              <div
+                v-else-if="selectedDetail?.approval_progress?.current_pending_tier"
+                class="text-xs font-semibold text-amber-700 bg-amber-50 px-3.5 py-1.5 rounded-xl border border-amber-200 flex items-center gap-1.5"
+              >
+                <Clock class="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                <span>Menunggu Persetujuan: <strong>{{ APPROVAL_TIER_LABELS[selectedDetail.approval_progress?.current_pending_tier] || selectedDetail.approval_progress?.current_pending_tier }}</strong></span>
+              </div>
               <button
-                v-else
                 type="button"
                 @click="showDetailModal = false"
                 class="button button-secondary text-xs"

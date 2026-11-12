@@ -47,7 +47,9 @@ export class ApprovalService {
           include: {
             project: {
               include: {
-                function: { select: { id: true, name: true } }
+                function: { select: { id: true, name: true } },
+                vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
+                manager: { select: { id: true, role_id: true, role: { select: { role_code: true } } } }
               }
             }
           }
@@ -114,7 +116,9 @@ export class ApprovalService {
                 function_id: true,
                 team_leader_id: true,
                 manager_id: true,
-                vp_id: true
+                vp_id: true,
+                vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
+                manager: { select: { id: true, role_id: true, role: { select: { role_code: true } } } }
               }
             }
           }
@@ -220,7 +224,13 @@ export class ApprovalService {
         include: {
           application: {
             include: {
-              project: true
+              project: {
+                include: {
+                  function: { select: { id: true, name: true } },
+                  vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
+                  manager: { select: { id: true, role_id: true, role: { select: { role_code: true } } } }
+                }
+              }
             }
           },
           approval_logs: { orderBy: { action_at: 'asc' } }
