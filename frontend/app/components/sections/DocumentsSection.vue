@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { FileText, Download, ShieldCheck, Hash, Eye, AlertCircle } from 'lucide-vue-next'
+import { FileText, Download, ShieldCheck, Trash2, AlertCircle } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import { getApiBaseUrl } from '~/composables/useApi'
+import { formatFileSize, formatDate } from '~/utils/format'
 
 const props = defineProps<{
   appId: string
   versionId: string
   documents: any[]
+  editable?: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'delete', doc: any): void
 }>()
 
 const route = useRoute()
@@ -117,19 +123,28 @@ const downloadDoc = async (doc: any) => {
         </div>
       </div>
 
-      <!-- Action Button -->
+      <!-- Action Buttons -->
       <div class="shrink-0 flex items-center gap-2 self-end sm:self-center">
         <button
           type="button"
           :disabled="isDownloading === doc.id"
-          class="button button-secondary text-xs"
+          class="button button-secondary text-xs cursor-pointer"
           @click="downloadDoc(doc)"
         >
           <Download class="h-3.5 w-3.5" :class="{ 'animate-bounce': isDownloading === doc.id }" />
           <span>{{ isDownloading === doc.id ? 'Mengunduh...' : 'Unduh Berkas' }}</span>
         </button>
+
+        <button
+          v-if="editable"
+          type="button"
+          @click="emit('delete', doc)"
+          class="p-2 rounded-xl border border-red-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+          title="Hapus berkas dokumen draf ini"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   </div>
 </template>
-

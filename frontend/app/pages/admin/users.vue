@@ -89,6 +89,7 @@ const editUser = ref({
   id: '',
   name: '',
   email: '',
+  password: '',
   job_title: '',
   role_id: '',
   function_id: '',
@@ -99,6 +100,7 @@ const openEditUser = (u: any) => {
     id: u.id,
     name: u.name || '',
     email: u.email || '',
+    password: '',
     job_title: u.job_title || '',
     role_id: u.role_id || (rolesOptions.value.find(r => r.role_code === u.role)?.id || ''),
     function_id: u.function_id || (functionsOptions.value.find(f => f.name === u.division)?.id || ''),
@@ -117,15 +119,20 @@ const handleUpdateUser = async () => {
   successMessage.value = ''
 
   try {
+    const payload: any = {
+      name: editUser.value.name.trim(),
+      email: editUser.value.email.trim(),
+      job_title: editUser.value.job_title.trim() || undefined,
+      role_id: editUser.value.role_id,
+      function_id: editUser.value.function_id || null,
+    }
+    if (editUser.value.password?.trim()) {
+      payload.password = editUser.value.password.trim()
+    }
+
     const res = await fetchApi<any>(`/users/${editUser.value.id}`, {
       method: 'PUT',
-      body: {
-        name: editUser.value.name.trim(),
-        email: editUser.value.email.trim(),
-        job_title: editUser.value.job_title.trim() || undefined,
-        role_id: editUser.value.role_id,
-        function_id: editUser.value.function_id || null,
-      },
+      body: payload,
     })
     successMessage.value = res.message || 'Data pengguna berhasil diperbarui.'
     showEditModal.value = false
@@ -669,6 +676,20 @@ onMounted(() => {
                 placeholder="nama@kms.local"
                 class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
               />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Kata Sandi Baru <span class="text-slate-400 font-normal">(Opsional)</span>
+              </label>
+              <input
+                v-model="editUser.password"
+                type="password"
+                minlength="6"
+                placeholder="Kosongkan jika tidak ingin mengubah kata sandi"
+                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+              />
+              <p class="text-[10px] text-slate-400 mt-0.5">Isi hanya jika ingin mengubah atau mereset kata sandi akun ini (min. 6 karakter).</p>
             </div>
 
             <div>

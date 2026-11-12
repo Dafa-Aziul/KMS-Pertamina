@@ -870,14 +870,15 @@ const handleSaveSection = async () => {
 }
 
 // -------------------------------------------------------------------
-// SECTION ITEM DELETE (Links & Architecture)
+// SECTION ITEM DELETE (All 10 Sections + Flows + Screens)
 // -------------------------------------------------------------------
 const showDeleteSectionItemModal = ref(false)
 const itemToDelete = ref<{
-  type: 'link' | 'architecture'
+  type: 'link' | 'architecture' | 'role' | 'feature' | 'tech_stack' | 'history' | 'team' | 'document' | 'feature_flow' | 'feature_screen'
   id: string
   name: string
   description?: string
+  featureId?: string
 } | null>(null)
 const isDeletingSectionItem = ref(false)
 const deleteSectionItemError = ref('')
@@ -904,6 +905,96 @@ const openDeleteArchModal = (layer: any) => {
   showDeleteSectionItemModal.value = true
 }
 
+const openDeleteRoleModal = (role: any) => {
+  itemToDelete.value = {
+    type: 'role',
+    id: role.id,
+    name: role.role_name,
+    description: role.access_level || role.description,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteFeatureModal = (feature: any) => {
+  itemToDelete.value = {
+    type: 'feature',
+    id: feature.id,
+    name: feature.feature_name,
+    description: feature.description,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteTechStackModal = (tech: any) => {
+  itemToDelete.value = {
+    type: 'tech_stack',
+    id: tech.id,
+    name: tech.technology_name,
+    description: `${tech.category} - ${tech.value || ''}`,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteHistoryModal = (history: any) => {
+  itemToDelete.value = {
+    type: 'history',
+    id: history.id,
+    name: history.title,
+    description: history.description,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteTeamModal = (member: any) => {
+  itemToDelete.value = {
+    type: 'team',
+    id: member.id,
+    name: member.name,
+    description: `${member.role} (${member.contact || '-'})`,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteDocumentModal = (doc: any) => {
+  itemToDelete.value = {
+    type: 'document',
+    id: doc.id,
+    name: doc.document_name,
+    description: doc.file_name,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteFlowModal = (payload: { feature: any; flow: any }) => {
+  itemToDelete.value = {
+    type: 'feature_flow',
+    id: payload.flow.id,
+    featureId: payload.feature.id,
+    name: payload.flow.flow_name,
+    description: `Diagram alur (${payload.flow.flow_type}) pada fitur ${payload.feature.feature_name}`,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
+const openDeleteScreenModal = (payload: { feature: any; screen: any }) => {
+  itemToDelete.value = {
+    type: 'feature_screen',
+    id: payload.screen.id,
+    featureId: payload.feature.id,
+    name: payload.screen.screen_name,
+    description: `Mockup layar pada fitur ${payload.feature.feature_name}`,
+  }
+  deleteSectionItemError.value = ''
+  showDeleteSectionItemModal.value = true
+}
+
 const handleConfirmDeleteSectionItem = async () => {
   if (!itemToDelete.value || !selectedVersionId.value) return
   isDeletingSectionItem.value = true
@@ -923,6 +1014,46 @@ const handleConfirmDeleteSectionItem = async () => {
         method: 'DELETE',
       })
       successMessage.value = `Layer arsitektur "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'role') {
+      await fetchApi<any>(`${basePath}/roles/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Peran "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'feature') {
+      await fetchApi<any>(`${basePath}/features/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Fitur "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'tech_stack') {
+      await fetchApi<any>(`${basePath}/tech-stacks/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Stack teknologi "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'history') {
+      await fetchApi<any>(`${basePath}/history/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Riwayat "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'team') {
+      await fetchApi<any>(`${basePath}/team/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Anggota tim "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'document') {
+      await fetchApi<any>(`${basePath}/documents/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Berkas dokumen "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'feature_flow') {
+      await fetchApi<any>(`${basePath}/features/${itemToDelete.value.featureId}/flows/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Diagram alur "${itemToDelete.value.name}" berhasil dihapus.`
+    } else if (itemToDelete.value.type === 'feature_screen') {
+      await fetchApi<any>(`${basePath}/features/${itemToDelete.value.featureId}/screens/${itemToDelete.value.id}`, {
+        method: 'DELETE',
+      })
+      successMessage.value = `Mockup layar "${itemToDelete.value.name}" berhasil dihapus.`
     }
 
     showDeleteSectionItemModal.value = false
@@ -933,6 +1064,148 @@ const handleConfirmDeleteSectionItem = async () => {
   } finally {
     isDeletingSectionItem.value = false
   }
+}
+
+const itemTypeLabel = (type?: string) => {
+  switch (type) {
+    case 'link': return 'Tautan'
+    case 'architecture': return 'Layer Arsitektur'
+    case 'role': return 'Peran Aplikasi'
+    case 'feature': return 'Fitur Aplikasi'
+    case 'tech_stack': return 'Stack Teknologi'
+    case 'history': return 'Riwayat Milestone'
+    case 'team': return 'Anggota Tim'
+    case 'document': return 'Berkas Dokumen'
+    case 'feature_flow': return 'Diagram Alur'
+    case 'feature_screen': return 'Mockup Layar'
+    default: return 'Item Dokumentasi'
+  }
+}
+
+// -------------------------------------------------------------------
+// CRUD: FEATURE FLOWS & SCREENS MODALS
+// -------------------------------------------------------------------
+const isAddFlowModalOpen = ref(false)
+const selectedFeatureForFlow = ref<any>(null)
+const isSubmittingFlow = ref(false)
+const flowModalError = ref('')
+const flowForm = reactive({
+  flow_name: '',
+  flow_type: 'BPMN',
+  source_url: '',
+  description: '',
+  file: null as File | null,
+})
+
+const openAddFlowModal = (feature: any) => {
+  selectedFeatureForFlow.value = feature
+  flowForm.flow_name = ''
+  flowForm.flow_type = 'BPMN'
+  flowForm.source_url = ''
+  flowForm.description = ''
+  flowForm.file = null
+  flowModalError.value = ''
+  isAddFlowModalOpen.value = true
+}
+
+const handleFlowFileChange = (e: Event) => {
+  const target = e.target as HTMLInputElement
+  if (target.files && target.files[0]) {
+    flowForm.file = target.files[0]
+  }
+}
+
+const handleSubmitFlow = async () => {
+  if (!flowForm.flow_name.trim()) {
+    flowModalError.value = 'Nama alur proses wajib diisi.'
+    return
+  }
+  if (!selectedFeatureForFlow.value || !selectedVersionId.value) return
+
+  isSubmittingFlow.value = true
+  flowModalError.value = ''
+  try {
+    const formData = new FormData()
+    formData.append('flow_name', flowForm.flow_name.trim())
+    formData.append('flow_type', flowForm.flow_type.trim())
+    if (flowForm.source_url?.trim()) formData.append('source_url', flowForm.source_url.trim())
+    if (flowForm.description?.trim()) formData.append('description', flowForm.description.trim())
+    if (flowForm.file) formData.append('image', flowForm.file)
+
+    const vId = selectedVersionId.value
+    await fetchApi(`/applications/${appId.value}/versions/${vId}/features/${selectedFeatureForFlow.value.id}/flows`, {
+      method: 'POST',
+      body: formData,
+    })
+    successMessage.value = `Diagram alur "${flowForm.flow_name}" berhasil ditambahkan.`
+    isAddFlowModalOpen.value = false
+    await loadSections()
+  } catch (err: any) {
+    flowModalError.value = err.message || 'Gagal menambahkan diagram alur.'
+  } finally {
+    isSubmittingFlow.value = false
+  }
+}
+
+// Screen Modal
+const isAddScreenModalOpen = ref(false)
+const selectedFeatureForScreen = ref<any>(null)
+const isSubmittingScreen = ref(false)
+const screenModalError = ref('')
+const screenForm = reactive({
+  screen_name: '',
+  description: '',
+  file: null as File | null,
+})
+
+const openAddScreenModal = (feature: any) => {
+  selectedFeatureForScreen.value = feature
+  screenForm.screen_name = ''
+  screenForm.description = ''
+  screenForm.file = null
+  screenModalError.value = ''
+  isAddScreenModalOpen.value = true
+}
+
+const handleScreenFileChange = (e: Event) => {
+  const target = e.target as HTMLInputElement
+  if (target.files && target.files[0]) {
+    screenForm.file = target.files[0]
+    if (!screenForm.screen_name) {
+      screenForm.screen_name = target.files[0].name.replace(/\.[^/.]+$/, '')
+    }
+  }
+}
+
+const handleSubmitScreen = async () => {
+  if (!screenForm.screen_name.trim()) {
+    screenModalError.value = 'Nama tampilan layar wajib diisi.'
+    return
+  }
+  if (!selectedFeatureForScreen.value || !selectedVersionId.value) return
+
+  isSubmittingScreen.value = true
+  screenModalError.value = ''
+  try {
+    const formData = new FormData()
+    formData.append('screen_name', screenForm.screen_name.trim())
+    if (screenForm.description?.trim()) formData.append('description', screenForm.description.trim())
+    if (screenForm.file) formData.append('image', screenForm.file)
+
+    const vId = selectedVersionId.value
+    await fetchApi(`/applications/${appId.value}/versions/${vId}/features/${selectedFeatureForScreen.value.id}/screens`, {
+      method: 'POST',
+      body: formData,
+    })
+    successMessage.value = `Mockup layar "${screenForm.screen_name}" berhasil ditambahkan.`
+    isAddScreenModalOpen.value = false
+    await loadSections()
+  } catch (err: any) {
+    screenModalError.value = err.message || 'Gagal menambahkan mockup layar.'
+  } finally {
+    isSubmittingScreen.value = false
+  }
+}
 }
 
 // -------------------------------------------------------------------
@@ -1752,17 +2025,19 @@ onMounted(loadApp)
               <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" /></div>
               <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" /></div>
               <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @delete="openDeleteLinkModal" /></div>
-              <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" /></div>
-              <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" /></div>
+              <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" :editable="isVersionEditable" @delete="openDeleteRoleModal" /></div>
+              <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" :editable="isVersionEditable" @delete-feature="openDeleteFeatureModal" @add-flow="openAddFlowModal" @delete-flow="openDeleteFlowModal" @add-screen="openAddScreenModal" @delete-screen="openDeleteScreenModal" /></div>
               <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @delete="openDeleteArchModal" /></div>
-              <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" /></div>
-              <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" /></div>
-              <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" /></div>
+              <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" :editable="isVersionEditable" @delete="openDeleteTechStackModal" /></div>
+              <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" :editable="isVersionEditable" @delete="openDeleteHistoryModal" /></div>
+              <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" :editable="isVersionEditable" @delete="openDeleteTeamModal" /></div>
               <div v-show="activeTab === 'documents'">
                 <DocumentsSection
                   :appId="appId"
                   :versionId="selectedVersionId"
                   :documents="sectionsData.documents || []"
+                  :editable="isVersionEditable"
+                  @delete="openDeleteDocumentModal"
                 />
               </div>
             </div>
@@ -3163,7 +3438,7 @@ onMounted(loadApp)
             </div>
             <div>
               <h3 class="text-base font-bold text-slate-800">
-                Hapus {{ itemToDelete.type === 'link' ? 'Tautan' : 'Layer Arsitektur' }}?
+                Hapus {{ itemTypeLabel(itemToDelete.type) }}?
               </h3>
               <p class="text-xs text-slate-500">Item ini akan dihapus dari versi draft aktif.</p>
             </div>
@@ -3203,6 +3478,190 @@ onMounted(loadApp)
               <span>{{ isDeletingSectionItem ? 'Menghapus...' : 'Ya, Hapus Item' }}</span>
             </button>
           </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: TAMBAH DIAGRAM ALUR (FLOW) -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isAddFlowModalOpen && selectedFeatureForFlow"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isAddFlowModalOpen = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Tambah Diagram Alur Proses</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Fitur: {{ selectedFeatureForFlow.feature_name }}</p>
+            </div>
+            <button @click="isAddFlowModalOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div v-if="flowModalError" class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+            {{ flowModalError }}
+          </div>
+
+          <form @submit.prevent="handleSubmitFlow" class="mt-4 space-y-3.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Alur Proses *</label>
+              <input
+                v-model="flowForm.flow_name"
+                type="text"
+                required
+                placeholder="Contoh: Alur Persetujuan Dokumen"
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Tipe / Notasi Alur *</label>
+              <select
+                v-model="flowForm.flow_type"
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+              >
+                <option value="BPMN">BPMN (Business Process Model)</option>
+                <option value="UML_SEQUENCE">UML Sequence Diagram</option>
+                <option value="DFD">DFD (Data Flow Diagram)</option>
+                <option value="USER_JOURNEY">User Journey Map</option>
+                <option value="FLOWCHART">Standard Flowchart</option>
+                <option value="ARCHITECTURE">System Architecture Flow</option>
+                <option value="OTHER">Lainnya</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">URL Sumber Eksternal (Opsional)</label>
+              <input
+                v-model="flowForm.source_url"
+                type="url"
+                placeholder="https://www.figma.com/board/... atau Miro URL"
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Singkat (Opsional)</label>
+              <textarea
+                v-model="flowForm.description"
+                rows="2"
+                placeholder="Jelaskan tahapan utama pada alur proses ini..."
+                class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3] resize-none"
+              ></textarea>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Unggah Berkas Gambar Diagram</label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                @change="handleFlowFileChange"
+                class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
+              />
+              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP, SVG (Maks. 5MB)</p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                class="button button-secondary text-xs cursor-pointer"
+                @click="isAddFlowModalOpen = false"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="isSubmittingFlow"
+                class="button button-primary text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Loader2 v-if="isSubmittingFlow" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ isSubmittingFlow ? 'Menyimpan...' : 'Simpan Diagram Alur' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: TAMBAH MOCKUP LAYAR (SCREEN) -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isAddScreenModalOpen && selectedFeatureForScreen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isAddScreenModalOpen = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Tambah Mockup Layar</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Fitur: {{ selectedFeatureForScreen.feature_name }}</p>
+            </div>
+            <button @click="isAddScreenModalOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div v-if="screenModalError" class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+            {{ screenModalError }}
+          </div>
+
+          <form @submit.prevent="handleSubmitScreen" class="mt-4 space-y-3.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Tampilan Layar *</label>
+              <input
+                v-model="screenForm.screen_name"
+                type="text"
+                required
+                placeholder="Contoh: Formulir Pendaftaran Permohonan"
+                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Tampilan (Opsional)</label>
+              <textarea
+                v-model="screenForm.description"
+                rows="2"
+                placeholder="Jelaskan komponen utama dan interaksi pengguna pada layar ini..."
+                class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3] resize-none"
+              ></textarea>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Unggah Tangkapan Layar (Mockup)</label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                @change="handleScreenFileChange"
+                class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
+              />
+              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP (Maks. 5MB)</p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                class="button button-secondary text-xs cursor-pointer"
+                @click="isAddScreenModalOpen = false"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="isSubmittingScreen"
+                class="button button-primary text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Loader2 v-if="isSubmittingScreen" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ isSubmittingScreen ? 'Menyimpan...' : 'Simpan Mockup Layar' }}</span>
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </Teleport>
