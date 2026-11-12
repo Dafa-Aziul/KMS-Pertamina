@@ -100,25 +100,21 @@ const syncViewFromRoute = () => {
 }
 
 const loadData = async () => {
-  isLoading.value = true
   errorMessage.value = ''
   try {
-    const [rolesRes, permsRes] = await Promise.all([
-      fetchApi<any[]>('/roles'),
+    const [, permsRes] = await Promise.all([
+      loadRoles(),
       fetchApi<any>('/roles/permissions'),
     ])
 
-    rolesList.value = rolesRes.data || []
     permissionsCatalog.value = permsRes.data?.grouped_by_module || []
     syncViewFromRoute()
   } catch (err: any) {
     errorMessage.value = err.message || 'Gagal memuat data peran dan hak akses.'
-  } finally {
-    isLoading.value = false
   }
 }
 
-watch(() => route.query, syncViewFromRoute)
+watch([() => route.query, rolesList], syncViewFromRoute)
 
 // -------------------------------------------------------------
 // Filter & Pagination Computeds
@@ -252,6 +248,7 @@ const handleFormSubmit = async (payload: {
       successMessage.value = res.message || 'Konfigurasi peran berhasil diperbarui.'
     }
 
+    await queryClient.invalidateQueries({ queryKey: queryKeys.admin.roles({}) })
     await loadData()
     handleBackToList()
   } catch (err: any) {
@@ -276,6 +273,7 @@ const handleDeleteRole = async () => {
     successMessage.value = res.message || 'Peran berhasil dihapus.'
     showDeleteModal.value = false
     roleToDelete.value = null
+    await queryClient.invalidateQueries({ queryKey: queryKeys.admin.roles({}) })
     await loadData()
   } catch (err: any) {
     deleteError.value = err.message || 'Gagal menghapus role.'
@@ -317,11 +315,11 @@ onMounted(loadData)
         <div class="flex items-center gap-2.5">
           <button
             @click="loadData"
-            :disabled="isLoading"
+            :disabled="isLoading || isFetching"
             class="button button-secondary shadow-2xs hover:shadow-xs transition"
             title="Segarkan Data"
           >
-            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isLoading }" />
+            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isLoading || isFetching }" />
             <span>Refresh</span>
           </button>
 

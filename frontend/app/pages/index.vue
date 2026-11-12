@@ -68,11 +68,11 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
       </div>
 
       <button
-        @click="loadDashboard"
-        :disabled="isLoading"
+        @click="() => loadDashboard()"
+        :disabled="isLoading || isFetching"
         class="button button-secondary shadow-2xs hover:shadow-xs transition"
       >
-        <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': isLoading }" />
+        <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': isLoading || isFetching }" />
       </button>
     </div>
 
