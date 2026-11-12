@@ -26,6 +26,8 @@ export const queryKeys = {
   admin: {
     roles: (filters: Record<string, any>) => ['admin', 'roles', filters] as const,
     users: (filters: Record<string, any>) => ['admin', 'users', filters] as const,
+    functions: (filters?: Record<string, any>) => ['admin', 'functions', filters ?? {}] as const,
+    functionDetail: (id: string) => ['admin', 'functions', 'detail', id] as const,
   },
   notifications: {
     all: ['notifications'] as const,

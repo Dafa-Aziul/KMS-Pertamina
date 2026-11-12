@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   KeyRound,
   Users,
+  Building2,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-vue-next'
@@ -138,9 +139,21 @@ const isActive = (path: string) => {
       </div>
 
       <!-- Group 3: Administrasi Sistem (PBAC Protected) -->
-      <div v-if="isSuperAdmin || hasPermission('manage_roles') || hasPermission('manage_users')" class="nav-group">
+      <div v-if="isSuperAdmin || hasPermission('manage_roles') || hasPermission('manage_users') || hasPermission('FUNCTION_VIEW')" class="nav-group">
         <p v-show="!isCollapsed" class="nav-group-label">Administrasi</p>
         <div class="space-y-1">
+          <NuxtLink
+            v-if="isSuperAdmin || hasPermission('FUNCTION_VIEW')"
+            to="/admin/functions"
+            class="nav-item"
+            :class="{ active: isActive('/admin/functions') }"
+            :title="isCollapsed ? 'Divisi & Fungsi' : undefined"
+            @click="closeMobile"
+          >
+            <Building2 class="w-4 h-4 shrink-0" />
+            <span v-show="!isCollapsed" class="nav-item-text">Divisi & Fungsi</span>
+          </NuxtLink>
+
           <NuxtLink
             v-if="isSuperAdmin || hasPermission('manage_roles')"
             to="/admin/roles"
