@@ -15,8 +15,6 @@ export default defineNuxtConfig({
     head: {
       link: [
         { rel: 'icon', type: 'image/png', href: '/images/kms-icon.png' },
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         {
           rel: 'preload',
           href: '/fonts/Geist-Variable.woff2',
@@ -30,10 +28,6 @@ export default defineNuxtConfig({
           as: 'font',
           type: 'font/woff2',
           crossorigin: '',
-        },
-        {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@100..900&display=swap',
         },
       ],
     },
