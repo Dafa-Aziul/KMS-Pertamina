@@ -427,8 +427,5 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
         </div>
       </div>
     </div>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
