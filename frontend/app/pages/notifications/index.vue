@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Trash2,
 } from 'lucide-vue-next'
 import {
   formatNotificationDateGroup,
@@ -19,6 +20,7 @@ const {
   useNotificationsList,
   useMarkAsReadMutation,
   useMarkAllAsReadMutation,
+  useDeleteNotificationMutation,
 } = useNotificationQueries()
 
 // Filters & Pagination State
@@ -42,6 +44,15 @@ const {
 // Mutations
 const { mutateAsync: markAsReadMutation } = useMarkAsReadMutation()
 const { mutateAsync: markAllAsReadMutation, isPending: isMarkingAllRead } = useMarkAllAsReadMutation()
+const { mutateAsync: deleteNotificationMutation } = useDeleteNotificationMutation()
+
+const handleDeleteNotification = async (id: string) => {
+  try {
+    await deleteNotificationMutation(id)
+  } catch {
+    // non-blocking
+  }
+}
 
 const notifications = computed<NotificationItem[]>(() => notifData.value?.items || [])
 const unreadCount = computed<number>(() => notifData.value?.unread_count ?? 0)
@@ -279,8 +290,8 @@ watch(filterMode, () => {
                 </p>
               </div>
 
-              <!-- Right side: Timestamp & Link Icon -->
-              <div class="shrink-0 flex items-center gap-2.5 pt-0.5">
+              <!-- Right side: Timestamp, Link Icon & Delete Button -->
+              <div class="shrink-0 flex items-center gap-2 pt-0.5">
                 <span class="text-xs font-mono text-slate-400 whitespace-nowrap">
                   {{ formatNotificationTime(item.created_at) }}
                 </span>
@@ -289,6 +300,14 @@ watch(filterMode, () => {
                   class="w-3.5 h-3.5 text-slate-300 group-hover:text-[#0066b3] transition shrink-0"
                   title="Buka rincian"
                 />
+                <button
+                  type="button"
+                  @click.stop="handleDeleteNotification(item.id)"
+                  class="p-1 rounded-md text-slate-300 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
+                  title="Hapus notifikasi"
+                >
+                  <Trash2 class="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </div>

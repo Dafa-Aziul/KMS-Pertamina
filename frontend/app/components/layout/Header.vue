@@ -6,6 +6,7 @@ import {
   CheckCheck,
   ChevronDown,
   X,
+  Trash2,
 } from 'lucide-vue-next'
 import HeaderSearch from '~/components/search/HeaderSearch.vue'
 import { resolveNotificationRoute } from '~/utils/notification-resolver'
@@ -23,6 +24,7 @@ const {
   fetchNotifications,
   markAllAsRead,
   markAsRead,
+  deleteNotification,
   initSse,
   closeSse,
 } = useNotifications()
@@ -89,6 +91,10 @@ const handleNotificationClick = async (notif: NotificationItem) => {
 
 const handleMarkAllRead = async () => {
   await markAllAsRead()
+}
+
+const handleDeleteNotification = async (id: string) => {
+  await deleteNotification(id)
 }
 
 const goToAllNotifications = async () => {
@@ -182,9 +188,19 @@ const goToAllNotifications = async () => {
                     {{ item.title }}
                   </h4>
                 </div>
-                <span class="text-[10px] font-mono text-slate-400 shrink-0 whitespace-nowrap pt-0.5">
-                  {{ formatNotificationDropdownTimestamp(item.created_at) }}
-                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-[10px] font-mono text-slate-400 whitespace-nowrap pt-0.5">
+                    {{ formatNotificationDropdownTimestamp(item.created_at) }}
+                  </span>
+                  <button
+                    type="button"
+                    @click.stop="handleDeleteNotification(item.id)"
+                    class="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
+                    title="Hapus notifikasi"
+                  >
+                    <Trash2 class="w-3 h-3" />
+                  </button>
+                </div>
               </div>
               <p class="text-[11px] text-slate-500 line-clamp-2 mt-1 leading-relaxed" :class="{ 'pl-3.5': !item.is_read }">
                 {{ item.message }}

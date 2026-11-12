@@ -47,6 +47,7 @@ import HistorySection from '~/components/sections/HistorySection.vue'
 import TeamSection from '~/components/sections/TeamSection.vue'
 import DocumentsSection from '~/components/sections/DocumentsSection.vue'
 import MindmapSection from '~/components/sections/MindmapSection.vue'
+import VerificationSection from '~/components/sections/VerificationSection.vue'
 
 const route = useRoute()
 const { fetchApi } = useApi()
@@ -83,6 +84,7 @@ const tabs = computed(() => [
   { id: 'team', label: '9. Team' },
   { id: 'documents', label: '10. Documents' },
   { id: 'mindmap', label: 'Mindmap' },
+  { id: 'verify', label: 'Audit Kriptografi' },
 ])
 
 // Current active version object
@@ -160,6 +162,62 @@ const canCreateNewVersion = computed(() => {
   if (hasActivePipeline) return false
   return isSuperAdmin.value || hasPermission('VERSION_CREATE')
 })
+
+const canDeleteDraftVersion = computed(() => {
+  if (!currentVersion.value) return false
+  const status = currentVersion.value.status
+  if (status !== 'DRAFT' && status !== 'REJECTED') return false
+  if (!app.value?.all_versions || app.value.all_versions.length <= 1) return false
+  if (isSuperAdmin.value) return true
+  return app.value?.pic?.id === user.value?.id || hasPermission('VERSION_DELETE')
+})
+
+const isDeleteDraftModalOpen = ref(false)
+const isDeletingDraft = ref(false)
+const deleteDraftError = ref('')
+
+const handleConfirmDeleteDraft = async () => {
+  if (!currentVersion.value) return
+  isDeletingDraft.value = true
+  deleteDraftError.value = ''
+  try {
+    const vNumber = currentVersion.value.version_number
+    await fetchApi(`/applications/${appId.value}/versions/${currentVersion.value.id}`, {
+      method: 'DELETE',
+    })
+    successMessage.value = `Draf versi v${vNumber} berhasil dibatalkan dan dihapus.`
+    isDeleteDraftModalOpen.value = false
+
+    const remainingVersions = app.value.all_versions.filter((v: any) => v.id !== currentVersion.value.id)
+    const activeVer = remainingVersions.find((v: any) => v.is_active || v.status === 'PUBLISHED')
+    selectedVersionId.value = activeVer ? activeVer.id : (remainingVersions[0]?.id || '')
+
+    await loadApp()
+  } catch (err: any) {
+    deleteDraftError.value = err.message || 'Gagal menghapus draf versi.'
+  } finally {
+    isDeletingDraft.value = false
+  }
+}
+
+// AI Knowledge Reindex
+const isReindexingAi = ref(false)
+const handleReindexAppAi = async () => {
+  if (!app.value?.id) return
+  isReindexingAi.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const res = await fetchApi<any>(`/ai/reindex/${app.value.id}`, {
+      method: 'POST',
+    })
+    successMessage.value = res.message || 'Pengetahuan aplikasi berhasil dijadwalkan untuk sinkronisasi AI.'
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal menjadwalkan sinkronisasi AI aplikasi.'
+  } finally {
+    isReindexingAi.value = false
+  }
+}
 
 // -------------------------------------------------------------------
 // CRUD: EDIT APPLICATION MODAL
@@ -1214,6 +1272,17 @@ onMounted(loadApp)
               <Users class="w-3.5 h-3.5" />
               <span>{{ app.members?.length ?? app.members_count ?? 0 }} Anggota Aplikasi</span>
             </button>
+            <button
+              v-if="canEditApp && app.all_versions?.some((v: any) => v.status === 'PUBLISHED')"
+              type="button"
+              :disabled="isReindexingAi"
+              @click="handleReindexAppAi"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50/90 hover:bg-amber-100 text-amber-800 border border-amber-200/70 font-semibold transition cursor-pointer"
+              title="Sinkronkan seluruh dokumentasi terpublikasi ke memori AI Assistant (RAG)"
+            >
+              <Sparkles class="w-3.5 h-3.5 text-amber-600" :class="{ 'animate-spin': isReindexingAi }" />
+              <span>{{ isReindexingAi ? 'Sinkronisasi AI...' : 'Sinkronkan AI' }}</span>
+            </button>
           </div>
         </div>
 
@@ -1256,6 +1325,19 @@ onMounted(loadApp)
           >
             <PlusCircle class="h-3.5 w-3.5 text-[#0066b3]" />
             <span>Add New Version</span>
+          </button>
+
+          <!-- Delete Draft Version Button -->
+          <button
+            v-if="canDeleteDraftVersion"
+            type="button"
+            :disabled="isDeletingDraft"
+            @click="isDeleteDraftModalOpen = true"
+            class="button button-secondary w-full text-xs text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 cursor-pointer"
+            title="Batalkan dan hapus draf versi ini"
+          >
+            <Trash2 class="h-3.5 w-3.5 text-red-500" />
+            <span>Hapus Draf Versi</span>
           </button>
         </div>
       </div>
@@ -1585,9 +1667,12 @@ onMounted(loadApp)
         <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-[#eaf1f6]">
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold text-slate-700">
-              {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}` }}
+              {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : (activeTab === 'verify' ? 'Audit & Verifikasi Integritas Kriptografi' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}`) }}
             </span>
-            <template v-if="activeTab !== 'mindmap'">
+            <span v-if="activeTab === 'verify'" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+              <ShieldCheck class="w-3 h-3 text-emerald-600" /> Kriptografi & Sidik Jari File
+            </span>
+            <template v-else-if="activeTab !== 'mindmap'">
               <span v-if="isVersionEditable" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Mode Sunting Aktif
               </span>
@@ -1610,7 +1695,7 @@ onMounted(loadApp)
             <span>Segarkan Mindmap</span>
           </button>
           <button
-            v-else-if="isVersionEditable && activeTab !== 'mindmap'"
+            v-else-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify'"
             @click="openSectionEditor"
             class="button button-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5 cursor-pointer shadow-xs"
           >
@@ -1639,8 +1724,18 @@ onMounted(loadApp)
             />
           </div>
 
+          <!-- CRYPTOGRAPHIC VERIFICATION PANEL -->
+          <div v-show="activeTab === 'verify'">
+            <VerificationSection
+              :appId="appId"
+              :versionId="selectedVersionId"
+              :versionNumber="currentVersion?.version_number"
+              :status="currentVersion?.status"
+            />
+          </div>
+
           <!-- DOCUMENTATION SECTIONS -->
-          <div v-show="activeTab !== 'mindmap'">
+          <div v-show="activeTab !== 'mindmap' && activeTab !== 'verify'">
             <!-- Top subtle loading line indicator when reloading sections -->
             <div v-if="isLoadingSections" class="h-0.5 w-full bg-blue-100 overflow-hidden absolute top-0 left-0 z-10">
               <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
@@ -2419,6 +2514,58 @@ onMounted(loadApp)
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
               </svg>
               <span>{{ isDeletingApp ? 'Menghapus...' : 'Ya, Hapus Aplikasi' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: CONFIRM DELETE DRAFT VERSION -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <div
+        v-if="isDeleteDraftModalOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="isDeleteDraftModalOpen = false"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <div class="flex items-start gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-600 border border-red-100 flex items-center justify-center shrink-0">
+              <Trash2 class="w-6 h-6 text-red-600" />
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Batalkan & Hapus Draf Versi</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Apakah Anda yakin ingin membatalkan dan menghapus draf versi <strong class="text-slate-800">v{{ currentVersion?.version_number }}</strong>? Seluruh draf dokumentasi, unggahan berkas sementara, dan perubahan pada versi ini akan dihapus secara permanen.
+              </p>
+            </div>
+          </div>
+
+          <div v-if="deleteDraftError" class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+            {{ deleteDraftError }}
+          </div>
+
+          <div class="mt-6 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              :disabled="isDeletingDraft"
+              @click="isDeleteDraftModalOpen = false"
+              class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              :disabled="isDeletingDraft"
+              @click="handleConfirmDeleteDraft"
+              class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md shadow-red-600/20 transition cursor-pointer flex items-center gap-2 disabled:opacity-60"
+            >
+              <svg v-if="isDeletingDraft" class="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+              </svg>
+              <span>{{ isDeletingDraft ? 'Menghapus Draf...' : 'Ya, Hapus Draf Versi' }}</span>
             </button>
           </div>
         </div>
