@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { FileText, Download, ShieldCheck, Hash, Eye } from 'lucide-vue-next'
+import { FileText, Download, ShieldCheck, Hash, Eye, AlertCircle } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import { getApiBaseUrl } from '~/composables/useApi'
 
 const props = defineProps<{
   appId: string
@@ -8,12 +9,17 @@ const props = defineProps<{
   documents: any[]
 }>()
 
+const route = useRoute()
+const highlightDocId = computed(() => (route.query.highlight_doc || '') as string)
 const isDownloading = ref<string | null>(null)
+const downloadError = ref<string | null>(null)
 
 const downloadDoc = async (doc: any) => {
   isDownloading.value = doc.id
+  downloadError.value = null
   try {
-    const url = `${API_BASE_URL}/applications/${props.appId}/versions/${props.versionId}/documents/${doc.id}/download`
+    const baseUrl = getApiBaseUrl()
+    const url = `${baseUrl}/applications/${props.appId}/versions/${props.versionId}/documents/${doc.id}/download`
     const blob = await $fetch<Blob>(url, {
       credentials: 'include',
       responseType: 'blob',
@@ -27,7 +33,7 @@ const downloadDoc = async (doc: any) => {
     a.remove()
     window.URL.revokeObjectURL(downloadUrl)
   } catch (err: any) {
-    alert(err.message || 'Gagal mengunduh dokumen teknis.')
+    downloadError.value = err.message || 'Gagal mengunduh dokumen teknis.'
   } finally {
     isDownloading.value = null
   }
@@ -42,10 +48,33 @@ const downloadDoc = async (doc: any) => {
     description="FSD, BRD, SOP, User Guide, atau arsitektur PDF dengan sidik jari kriptografi SHA-256 belum diunggah."
   />
   <div v-else class="space-y-3 p-6">
+    <!-- Download Error Alert Banner -->
+    <div
+      v-if="downloadError"
+      class="flex items-center justify-between gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs"
+    >
+      <div class="flex items-center gap-2">
+        <AlertCircle class="w-4 h-4 shrink-0 text-red-500" />
+        <span>{{ downloadError }}</span>
+      </div>
+      <button
+        type="button"
+        @click="downloadError = null"
+        class="text-red-500 hover:text-red-700 font-bold text-xs cursor-pointer"
+      >
+        Tutup
+      </button>
+    </div>
+
     <div
       v-for="doc in documents"
       :key="doc.id"
-      class="flex flex-col justify-between gap-4 rounded-xl border border-[#eaf1f6] bg-white p-4.5 shadow-xs transition hover:border-blue-300 sm:flex-row sm:items-center"
+      class="flex flex-col justify-between gap-4 rounded-xl border p-4.5 shadow-xs transition sm:flex-row sm:items-center"
+      :class="[
+        doc.id === highlightDocId
+          ? 'border-[#0066b3] bg-blue-50/30 ring-2 ring-[#0066b3]/30'
+          : 'border-[#eaf1f6] bg-white hover:border-blue-300'
+      ]"
     >
       <div class="flex items-start gap-3.5 min-w-0">
         <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0066b3]">
@@ -59,6 +88,9 @@ const downloadDoc = async (doc: any) => {
             </span>
             <span v-if="doc.version_number" class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[9px] text-slate-600">
               v{{ doc.version_number }}
+            </span>
+            <span v-if="doc.id === highlightDocId" class="rounded bg-[#0066b3] text-white px-2 py-0.5 text-[9px] font-semibold animate-pulse">
+              Rujukan Terpilih
             </span>
           </div>
 

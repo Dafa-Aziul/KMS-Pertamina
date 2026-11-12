@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { marked } from 'marked'
 import { FileText, Layers, ExternalLink, Bot } from 'lucide-vue-next'
 import type { ChatMessage, AiCitationDto } from '~/types/chat'
+import { sanitizeHtml } from '~/utils/sanitize'
 
 const props = defineProps<{
   message: ChatMessage
@@ -28,9 +29,9 @@ const renderedHtml = computed(() => {
       return `<span class="inline-citation-badge" data-cite-index="${p1}">[${p1}]</span>`
     })
 
-    return rawHtml
+    return sanitizeHtml(rawHtml)
   } catch {
-    return props.message.content
+    return sanitizeHtml(props.message.content)
   }
 })
 </script>

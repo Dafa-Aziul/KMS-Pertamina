@@ -10,6 +10,7 @@ import {
   ArrowRight,
   ExternalLink,
 } from 'lucide-vue-next'
+import { highlightMatch } from '~/utils/sanitize'
 
 const query = ref('')
 const isOpen = ref(false)
@@ -155,15 +156,9 @@ const flatItems = computed<FlatResultItem[]>(() => {
   return list
 })
 
-// Highlight matched substring (Matching the browser search bar behavior)
+// Highlight matched substring safely with HTML escaping to prevent XSS
 function highlight(text: string, q: string): string {
-  if (!text || !q.trim()) return text || ''
-  const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const regex = new RegExp(`(${escaped})`, 'gi')
-  return text.replace(
-    regex,
-    '<strong class="font-bold text-[#0066b3] bg-blue-50/90 rounded px-0.5">$1</strong>'
-  )
+  return highlightMatch(text, q, 'font-bold text-[#0066b3] bg-blue-50/90 rounded px-0.5')
 }
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
