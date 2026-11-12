@@ -84,11 +84,15 @@ const handleMarkAllRead = async () => {
       <div class="relative">
         <button
           @click="toggleNotifications"
-          class="notification"
+          class="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-slate-900 transition cursor-pointer"
           title="Notifikasi Sistem"
+          aria-label="Buka notifikasi"
         >
-          <Bell class="w-4 h-4 text-[#f5a40a]" />
-          <span v-if="unreadCount > 0"></span>
+          <Bell class="w-5 h-5" />
+          <span
+            v-if="unreadCount > 0"
+            class="absolute right-2 top-2 w-2.5 h-2.5 rounded-full bg-[#e11d48] border-2 border-white box-content"
+          ></span>
         </button>
 
         <!-- Notification Popover -->
@@ -146,16 +150,17 @@ const handleMarkAllRead = async () => {
         <button
           v-if="user"
           @click="toggleProfile"
-          class="profile"
+          class="flex items-center gap-2.5 rounded-full border border-slate-200/80 bg-white p-1 pr-3 shadow-2xs hover:bg-slate-50 transition cursor-pointer"
+          aria-label="Menu Profil"
         >
-          <div class="avatar">
+          <div class="h-9 w-9 rounded-full bg-[#0066b3] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
             {{ user.name.slice(0, 2).toUpperCase() }}
           </div>
-          <div>
-            <strong>{{ user.name }}</strong>
-            <small>{{ user.role_name || user.role }}</small>
+          <div class="flex flex-col text-left max-[640px]:hidden">
+            <span class="text-[0.95rem] font-semibold text-slate-900 leading-tight">{{ user.name }}</span>
+            <span class="text-xs text-slate-500 font-medium leading-tight mt-0.5 uppercase tracking-wide">{{ user.role_name || user.role }}</span>
           </div>
-          <ChevronDown class="w-3.5 h-3.5 text-slate-400 ml-1" />
+          <ChevronDown class="w-4 h-4 text-slate-400 ml-0.5 max-[640px]:hidden" />
         </button>
 
         <!-- Profile Menu Dropdown -->

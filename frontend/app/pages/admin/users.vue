@@ -314,9 +314,9 @@ onMounted(() => {
       :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
+        <table class="w-full text-left text-sm text-slate-800">
           <thead>
-            <tr class="border-b border-[#eaf1f6] bg-slate-50/60 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+            <tr class="border-b border-slate-200 bg-white text-sm font-semibold text-slate-900">
               <th class="px-5 py-3.5">Karyawan</th>
               <th class="px-5 py-3.5">Peran (Role)</th>
               <th class="px-5 py-3.5">Divisi / Function</th>
@@ -324,41 +324,45 @@ onMounted(() => {
               <th class="px-5 py-3.5 text-right">Aksi</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-[#eaf1f6]">
+          <tbody class="divide-y divide-slate-100">
             <tr
-              v-for="u in usersList"
+              v-for="(u, idx) in usersList"
               :key="u.id"
-              class="hover:bg-slate-50/70 transition"
+              class="transition"
+              :class="idx % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
             >
               <td class="px-5 py-3.5">
                 <div class="flex items-center gap-3">
-                  <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-50 font-bold text-xs text-[#0066b3]">
+                  <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 font-bold text-sm text-[#0066b3] border border-blue-100 shadow-2xs">
                     {{ initials(u.name) }}
                   </div>
                   <div>
-                    <p class="font-bold text-slate-800">{{ u.name }}</p>
-                    <p class="text-[11px] text-slate-500">{{ u.email }}</p>
-                    <p v-if="u.job_title" class="text-[10px] text-slate-400 mt-0.5">{{ u.job_title }}</p>
+                    <p class="font-bold text-slate-900 text-sm leading-snug">{{ u.name }}</p>
+                    <p class="text-xs text-slate-500 mt-0.5">{{ u.email }}</p>
+                    <p v-if="u.job_title" class="text-xs text-slate-400 mt-0.5">{{ u.job_title }}</p>
                   </div>
                 </div>
               </td>
 
               <td class="px-5 py-3.5">
-                <span class="rounded bg-blue-50 border border-blue-100 px-2 py-0.5 text-[10px] font-bold text-[#0066b3]">
+                <span class="inline-flex items-center rounded-[30px] bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-semibold text-[#0066b3]">
                   {{ u.role_name || u.role }}
                 </span>
               </td>
 
-              <td class="px-5 py-3.5 text-slate-600 font-medium">
+              <td class="px-5 py-3.5 text-slate-700 text-sm font-medium">
                 {{ u.division || '-' }}
               </td>
 
               <td class="px-5 py-3.5">
                 <span
-                  class="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
-                  :class="u.status === 'ACTIVE' || u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'"
+                  class="inline-flex items-center gap-1.5 rounded-[30px] border px-3 py-1 text-xs font-medium"
+                  :class="u.status === 'ACTIVE' || u.is_active
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-red-300 bg-red-50 text-red-700'"
                 >
-                  {{ u.status === 'ACTIVE' || u.is_active ? '● Aktif' : '○ Dinonaktifkan' }}
+                  <span class="h-1.5 w-1.5 rounded-full" :class="u.status === 'ACTIVE' || u.is_active ? 'bg-emerald-600' : 'bg-red-500'"></span>
+                  <span>{{ u.status === 'ACTIVE' || u.is_active ? 'Aktif' : 'Dinonaktifkan' }}</span>
                 </span>
               </td>
 
@@ -366,15 +370,15 @@ onMounted(() => {
                 <div class="inline-flex items-center gap-2.5">
                   <button
                     @click="openEditUser(u)"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs"
                     title="Edit Profil & Scoping"
                   >
-                    <Edit2 class="h-3 w-3" />
+                    <Edit2 class="h-3.5 w-3.5" />
                     <span>Edit</span>
                   </button>
                   <button
                     @click="toggleUserStatus(u)"
-                    class="text-[11px] font-semibold underline transition"
+                    class="text-xs font-semibold underline transition"
                     :class="u.status === 'ACTIVE' || u.is_active ? 'text-red-600 hover:text-red-800' : 'text-emerald-600 hover:text-emerald-800'"
                   >
                     {{ u.status === 'ACTIVE' || u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
