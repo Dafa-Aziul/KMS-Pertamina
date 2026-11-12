@@ -395,7 +395,7 @@ const handleSubmit = () => {
 
         <!-- Explanatory Scope Callout (Like PREMCO blue notice box) -->
         <div class="mt-2.5 rounded-2xl border border-blue-100 bg-[#f0f7ff] p-4 text-sm text-slate-700 flex items-start gap-3">
-          <Info class="h-4.5 w-4.5 text-[#0066b3] shrink-0 mt-0.5" />
+          <Info class="h-4 w-4 text-[#0066b3] shrink-0 mt-0.5" />
           <div class="text-xs leading-relaxed">
             <p class="font-bold text-[#004B87]">{{ currentScopeInfo.desc }}</p>
             <p class="text-slate-500 mt-0.5">{{ currentScopeInfo.example }}</p>

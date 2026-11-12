@@ -21,12 +21,12 @@ const toggle = (id: string) => {
     <div v-for="feature in features" :key="feature.id" class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
       <button
         type="button"
-        class="flex w-full items-start gap-3.5 p-4.5 text-left transition hover:bg-slate-50/60"
+        class="flex w-full items-start gap-3.5 p-4 sm:p-5 text-left transition hover:bg-slate-50/60"
         :aria-expanded="expanded === feature.id"
         @click="toggle(feature.id)"
       >
         <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0066b3] border border-blue-100 shadow-2xs">
-          <Zap class="h-4.5 w-4.5" />
+          <Zap class="h-4 w-4" />
         </div>
         <div class="min-w-0 flex-1">
           <p class="text-sm font-bold text-slate-900">{{ feature.feature_name }}</p>

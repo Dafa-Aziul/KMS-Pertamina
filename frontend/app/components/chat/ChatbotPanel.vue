@@ -235,7 +235,7 @@ const handleQuickPrompt = (prompt: string) => {
           class="h-full flex flex-col justify-center items-center text-center p-2 max-w-[300px] mx-auto"
         >
           <div class="w-9 h-9 rounded-xl bg-[#0066B3]/10 text-[#0066B3] flex items-center justify-center mb-2.5">
-            <Bot class="w-4.5 h-4.5" />
+            <Bot class="w-5 h-5" />
           </div>
           <h4 class="text-[13px] font-semibold text-[#172B45]">Tanya KMS</h4>
           <p class="text-[11.5px] text-[#718096] mt-1 mb-5 leading-relaxed">

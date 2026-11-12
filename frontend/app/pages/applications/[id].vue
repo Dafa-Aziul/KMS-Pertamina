@@ -1212,7 +1212,7 @@ onMounted(loadApp)
       <!-- VERSION STATUS NOTICE (PREMCO Character) -->
       <div
         v-if="currentVersion"
-        class="mb-6 flex items-center justify-between rounded-2xl p-4.5 border text-sm font-medium shadow-2xs"
+        class="mb-6 flex items-center justify-between rounded-2xl p-4 sm:p-5 border text-sm font-medium shadow-2xs"
         :class="{
           'bg-slate-50 border-slate-200 text-slate-700': currentVersion.status === 'DRAFT',
           'bg-amber-50 border-amber-200 text-amber-800': currentVersion.status === 'IN_REVIEW',
