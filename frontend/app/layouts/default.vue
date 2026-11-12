@@ -4,7 +4,6 @@ import Sidebar from '~/components/layout/Sidebar.vue'
 import Header from '~/components/layout/Header.vue'
 import OmniboxModal from '~/components/search/OmniboxModal.vue'
 import ChatWidget from '~/components/chat/ChatWidget.vue'
-import AppShellSkeleton from '~/components/skeletons/AppShellSkeleton.vue'
 
 const { user, isChecking } = useAuth()
 const { isCollapsed, isMobileOpen, toggleMobile, closeMobile } = useSidebar()
@@ -25,14 +24,10 @@ watch(isChecking, (val) => {
 </script>
 
 <template>
-  <Transition name="fade" mode="out-in">
-    <!-- App Shell Skeleton during initial auth verification -->
-    <AppShellSkeleton v-if="isChecking" key="skeleton" />
-
-    <!-- Authenticated Shell -->
-    <div v-else-if="user" key="shell" class="shell min-h-screen bg-[#F3F6FA]" :class="{ 'shell-collapsed': isCollapsed }">
-      <!-- Mobile Menu Button (Hamburger toggle for screens <= 880px) -->
-      <button
+  <!-- Permanent App Shell: Sidebar, Navbar, and Workspace NEVER unmount on page refresh -->
+  <div class="shell min-h-screen bg-[#F3F6FA]" :class="{ 'shell-collapsed': isCollapsed }">
+    <!-- Mobile Menu Button (Hamburger toggle for screens <= 880px) -->
+    <button
       type="button"
       class="mobile-menu cursor-pointer"
       :aria-label="isMobileOpen ? 'Tutup navigasi KMS' : 'Buka navigasi KMS'"
@@ -51,15 +46,15 @@ watch(isChecking, (val) => {
       aria-hidden="true"
     ></div>
 
-    <!-- Fixed Navy Sidebar -->
+    <!-- Fixed Navy Sidebar (Always Visible & Fixed) -->
     <Sidebar />
 
-    <!-- Main Workspace -->
+    <!-- Main Workspace (Always Visible & In Place) -->
     <div class="workspace" :class="{ 'workspace-collapsed': isCollapsed }">
-      <!-- Topbar Header with Integrated Browser-Style Search Bar -->
+      <!-- Topbar Header with Search Bar (Always Visible & In Place) -->
       <Header />
 
-      <!-- Page Content View -->
+      <!-- Page Content View (Dynamic contents refresh inside) -->
       <main>
         <slot />
       </main>
@@ -68,6 +63,5 @@ watch(isChecking, (val) => {
     <!-- Floating AI Chatbot Assistant Widget (Tanya KMS) -->
     <ChatWidget />
   </div>
-  </Transition>
 </template>
 

@@ -162,6 +162,7 @@ const handleMarkAllRead = async () => {
           </div>
           <ChevronDown class="w-4 h-4 text-slate-400 ml-0.5 max-[640px]:hidden" />
         </button>
+        <div v-else class="h-10 w-36 rounded-full shimmer-wave hidden sm:block border border-slate-200/60" aria-hidden="true"></div>
 
         <!-- Profile Menu Dropdown -->
         <div

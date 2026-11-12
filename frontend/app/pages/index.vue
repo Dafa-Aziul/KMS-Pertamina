@@ -100,112 +100,116 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
       </div>
     </div>
 
-    <!-- 4 METRIC KPI CARDS (Executive PREMCO-Style Balanced Layout with Shimmer Skeleton) -->
-    <Transition name="fade" mode="out-in">
-      <MetricCardsSkeleton v-if="isLoading && !summary" key="kpi-skeleton" />
-
-      <div v-else key="kpi-content" class="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <!-- 1. Total Functions / Divisi -->
-        <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-blue-300">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Divisi</span>
-              <p class="text-xs text-slate-500 mt-0.5">Fungsi Organisasi</p>
-            </div>
-            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0066b3] border border-blue-100/80 shadow-2xs" aria-hidden="true">
-              <Building2 class="h-5 w-5" />
-            </div>
+    <!-- 4 METRIC KPI CARDS (Frames & Titles Stay Permanently In Place; Only Dynamic Numbers Shimmer) -->
+    <div class="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- 1. Total Functions / Divisi -->
+      <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-blue-300">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Divisi</span>
+            <p class="text-xs text-slate-500 mt-0.5">Fungsi Organisasi</p>
           </div>
-          <div class="mt-5 flex items-baseline justify-between gap-2">
-            <div>
-              <span class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
-                {{ summary?.counts?.total_functions ?? 0 }}
-              </span>
-            </div>
-            <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-              Nasional
-            </span>
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0066b3] border border-blue-100/80 shadow-2xs" aria-hidden="true">
+            <Building2 class="h-5 w-5" />
           </div>
         </div>
-
-        <!-- 2. Total Proyek -->
-        <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-emerald-300">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Proyek</span>
-              <p class="text-xs text-slate-500 mt-0.5">Portofolio Sistem</p>
-            </div>
-            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100/80 shadow-2xs" aria-hidden="true">
-              <FolderKanban class="h-5 w-5" />
-            </div>
-          </div>
-          <div class="mt-5 flex items-baseline justify-between gap-2">
-            <div>
-              <span class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
-                {{ summary?.counts?.total_projects ?? 0 }}
-              </span>
-            </div>
-            <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-              Kontainer Aktif
+        <div class="mt-5 flex items-baseline justify-between gap-2">
+          <div>
+            <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
+            <span v-else class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
+              {{ summary?.counts?.total_functions ?? 0 }}
             </span>
           </div>
-        </div>
-
-        <!-- 3. Total Aplikasi -->
-        <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-purple-300">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Aplikasi</span>
-              <p class="text-xs text-slate-500 mt-0.5">Sistem Terdata</p>
-            </div>
-            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600 border border-purple-100/80 shadow-2xs" aria-hidden="true">
-              <Layers class="h-5 w-5" />
-            </div>
-          </div>
-          <div class="mt-5 flex items-baseline justify-between gap-2">
-            <div>
-              <span class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
-                {{ summary?.counts?.total_applications ?? 0 }}
-              </span>
-            </div>
-            <span class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-              {{ summary?.counts?.published_applications ?? 0 }} Published
-            </span>
-          </div>
-        </div>
-
-        <!-- 4. Antrean Approval -->
-        <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-amber-300">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Approval Inbox</span>
-              <p class="text-xs text-slate-500 mt-0.5">Giliran Review Anda</p>
-            </div>
-            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-100/80 shadow-2xs" aria-hidden="true">
-              <ClipboardCheck class="h-5 w-5" />
-            </div>
-          </div>
-          <div class="mt-5 flex items-baseline justify-between gap-2">
-            <div>
-              <span
-                class="text-3xl font-extrabold tracking-tight leading-none"
-                :class="summary?.counts?.my_pending_approvals_count ? 'text-amber-600' : 'text-slate-900'"
-              >
-                {{ summary?.counts?.my_pending_approvals_count ?? 0 }}
-              </span>
-            </div>
-            <span
-              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border"
-              :class="summary?.counts?.my_pending_approvals_count
-                ? 'bg-amber-50 border-amber-300 text-amber-800 animate-pulse'
-                : 'bg-slate-100 border-slate-200/80 text-slate-600'"
-            >
-              {{ summary?.counts?.my_pending_approvals_count ? 'Perlu Tindakan' : 'Selesai Semua' }}
-            </span>
-          </div>
+          <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+            Nasional
+          </span>
         </div>
       </div>
-    </Transition>
+
+      <!-- 2. Total Proyek -->
+      <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-emerald-300">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Proyek</span>
+            <p class="text-xs text-slate-500 mt-0.5">Portofolio Sistem</p>
+          </div>
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100/80 shadow-2xs" aria-hidden="true">
+            <FolderKanban class="h-5 w-5" />
+          </div>
+        </div>
+        <div class="mt-5 flex items-baseline justify-between gap-2">
+          <div>
+            <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
+            <span v-else class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
+              {{ summary?.counts?.total_projects ?? 0 }}
+            </span>
+          </div>
+          <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+            Kontainer Aktif
+          </span>
+        </div>
+      </div>
+
+      <!-- 3. Total Aplikasi -->
+      <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-purple-300">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Aplikasi</span>
+            <p class="text-xs text-slate-500 mt-0.5">Sistem Terdata</p>
+          </div>
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600 border border-purple-100/80 shadow-2xs" aria-hidden="true">
+            <Layers class="h-5 w-5" />
+          </div>
+        </div>
+        <div class="mt-5 flex items-baseline justify-between gap-2">
+          <div>
+            <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
+            <span v-else class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
+              {{ summary?.counts?.total_applications ?? 0 }}
+            </span>
+          </div>
+          <SkeletonBase v-if="isLoading && !summary" class="h-5 w-20 rounded-full" />
+          <span v-else class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+            {{ summary?.counts?.published_applications ?? 0 }} Published
+          </span>
+        </div>
+      </div>
+
+      <!-- 4. Antrean Approval -->
+      <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-amber-300">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Approval Inbox</span>
+            <p class="text-xs text-slate-500 mt-0.5">Giliran Review Anda</p>
+          </div>
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-100/80 shadow-2xs" aria-hidden="true">
+            <ClipboardCheck class="h-5 w-5" />
+          </div>
+        </div>
+        <div class="mt-5 flex items-baseline justify-between gap-2">
+          <div>
+            <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
+            <span
+              v-else
+              class="text-3xl font-extrabold tracking-tight leading-none"
+              :class="summary?.counts?.my_pending_approvals_count ? 'text-amber-600' : 'text-slate-900'"
+            >
+              {{ summary?.counts?.my_pending_approvals_count ?? 0 }}
+            </span>
+          </div>
+          <SkeletonBase v-if="isLoading && !summary" class="h-5 w-24 rounded-full" />
+          <span
+            v-else
+            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border"
+            :class="summary?.counts?.my_pending_approvals_count
+              ? 'bg-amber-50 border-amber-300 text-amber-800 animate-pulse'
+              : 'bg-slate-100 border-slate-200/80 text-slate-600'"
+          >
+            {{ summary?.counts?.my_pending_approvals_count ? 'Perlu Tindakan' : 'Selesai Semua' }}
+          </span>
+        </div>
+      </div>
+    </div>
 
     <!-- DISTRIBUSI & STATUS SIKLUS HIDUP -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
