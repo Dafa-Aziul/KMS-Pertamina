@@ -1206,7 +1206,6 @@ const handleSubmitScreen = async () => {
     isSubmittingScreen.value = false
   }
 }
-}
 
 // -------------------------------------------------------------------
 // REVIEW & VERSIONING ACTIONS
