@@ -5,6 +5,8 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  Loader2,
+  CheckCircle2,
 } from 'lucide-vue-next'
 import KmsHeroAnimation from '~/components/auth/KmsHeroAnimation.vue'
 
@@ -18,7 +20,8 @@ const rememberMe = ref(true)
 const showPassword = ref(false)
 const errorMessage = ref('')
 const sessionNotice = ref('')
-const isLoading = ref(false)
+const isSubmitting = ref(false)
+const isSuccess = ref(false)
 
 const { user, login } = useAuth()
 
@@ -29,13 +32,26 @@ onMounted(() => {
 })
 
 const handleLogin = async () => {
+  // Prevent duplicate concurrent submissions or repeated clicks
+  if (isSubmitting.value || isSuccess.value) return
+
+  const cleanEmail = email.value.trim()
+  const cleanPass = password.value
+  if (!cleanEmail || !cleanPass) {
+    errorMessage.value = 'Silakan isi email dan kata sandi Anda.'
+    return
+  }
+
+  isSubmitting.value = true
   errorMessage.value = ''
-  isLoading.value = true
 
   try {
-    const res = await login(email.value, password.value)
+    const res = await login(cleanEmail, cleanPass)
     if (res.success) {
+      isSuccess.value = true
+      // Keep isSubmitting & isSuccess active to prevent any state flash or layout glitch during page transition
       await navigateTo('/')
+      return
     }
   } catch (err: any) {
     if (err.code === 'ACCOUNT_DEACTIVATED') {
@@ -43,13 +59,13 @@ const handleLogin = async () => {
     } else {
       errorMessage.value = err.message || 'Login gagal. Periksa kembali email dan kata sandi Anda.'
     }
-  } finally {
-    isLoading.value = false
+    isSubmitting.value = false
   }
 }
 
 // Quick autofill helper
 const selectPersona = (userEmail: string, userPass: string) => {
+  if (isSubmitting.value || isSuccess.value) return
   email.value = userEmail
   password.value = userPass
   errorMessage.value = ''
@@ -90,22 +106,41 @@ const selectPersona = (userEmail: string, userPass: string) => {
               <p class="text-xs text-slate-500 mt-1">Silahkan masuk menggunakan akun korporat Anda.</p>
             </div>
 
-            <!-- Alert / Error Banner -->
-            <div
-              v-if="errorMessage"
-              class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium leading-relaxed flex items-start gap-2"
+            <!-- Alert / Error Banner with Smooth Transition -->
+            <Transition
+              enter-active-class="transition duration-200 ease-out"
+              enter-from-class="opacity-0 -translate-y-1 scale-98"
+              enter-to-class="opacity-100 translate-y-0 scale-100"
+              leave-active-class="transition duration-150 ease-in"
+              leave-from-class="opacity-100 translate-y-0 scale-100"
+              leave-to-class="opacity-0 -translate-y-1 scale-98"
             >
-              <span class="font-bold text-red-600 shrink-0">!</span>
-              <span>{{ errorMessage }}</span>
-            </div>
+              <div
+                v-if="errorMessage"
+                class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium leading-relaxed flex items-start justify-between gap-2 shadow-xs"
+              >
+                <div class="flex items-start gap-2 min-w-0">
+                  <span class="font-bold text-red-600 shrink-0 mt-0.5">!</span>
+                  <span class="break-words">{{ errorMessage }}</span>
+                </div>
+                <button
+                  type="button"
+                  @click="errorMessage = ''"
+                  class="text-red-400 hover:text-red-700 text-xs font-bold px-1 cursor-pointer shrink-0"
+                  title="Tutup pesan"
+                >
+                  &times;
+                </button>
+              </div>
 
-            <!-- Session Notice Banner -->
-            <div
-              v-else-if="sessionNotice"
-              class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs font-medium leading-relaxed"
-            >
-              {{ sessionNotice }}
-            </div>
+              <!-- Session Notice Banner -->
+              <div
+                v-else-if="sessionNotice"
+                class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs font-medium leading-relaxed"
+              >
+                {{ sessionNotice }}
+              </div>
+            </Transition>
 
             <!-- Form Fields -->
             <form @submit.prevent="handleLogin" class="space-y-4">
@@ -119,8 +154,9 @@ const selectPersona = (userEmail: string, userPass: string) => {
                     v-model="email"
                     type="email"
                     required
+                    :disabled="isSubmitting || isSuccess"
                     placeholder="nama@kms.local"
-                    class="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-xs font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400"
+                    class="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-xs font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400 disabled:opacity-75 disabled:bg-slate-100"
                   />
                 </div>
               </div>
@@ -135,13 +171,15 @@ const selectPersona = (userEmail: string, userPass: string) => {
                     v-model="password"
                     :type="showPassword ? 'text' : 'password'"
                     required
+                    :disabled="isSubmitting || isSuccess"
                     placeholder="Masukkan password"
-                    class="w-full h-11 pl-10 pr-11 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-xs font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 font-mono"
+                    class="w-full h-11 pl-10 pr-11 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-xs font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 font-mono disabled:opacity-75 disabled:bg-slate-100"
                   />
                   <button
                     type="button"
                     @click="showPassword = !showPassword"
-                    class="absolute right-3.5 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    :disabled="isSubmitting || isSuccess"
+                    class="absolute right-3.5 text-slate-400 hover:text-slate-600 transition cursor-pointer disabled:opacity-40"
                     tabindex="-1"
                   >
                     <EyeOff v-if="showPassword" class="w-4 h-4" />
@@ -156,7 +194,8 @@ const selectPersona = (userEmail: string, userPass: string) => {
                   <input
                     v-model="rememberMe"
                     type="checkbox"
-                    class="rounded text-[#0066b3] focus:ring-[#0066b3] w-3.5 h-3.5"
+                    :disabled="isSubmitting || isSuccess"
+                    class="rounded text-[#0066b3] focus:ring-[#0066b3] w-3.5 h-3.5 disabled:opacity-50"
                   />
                   <span class="text-[11px] font-semibold">Ingat saya</span>
                 </label>
@@ -166,16 +205,35 @@ const selectPersona = (userEmail: string, userPass: string) => {
                 </span>
               </div>
 
-              <!-- Primary Action Button -->
+              <!-- Primary Action Button with Fixed Height and Smooth Micro-interactions -->
               <button
                 type="submit"
-                :disabled="isLoading"
-                class="w-full mt-2 py-3 px-4 rounded-xl bg-[#0066b3] hover:bg-[#005494] active:scale-[0.99] text-white font-bold text-xs shadow-md shadow-blue-600/20 transition disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2"
+                :disabled="isSubmitting || isSuccess"
+                class="w-full mt-2 h-11 px-4 rounded-xl text-white font-bold text-xs shadow-md transition-all duration-200 flex items-center justify-center gap-2 select-none"
+                :class="[
+                  isSuccess
+                    ? 'bg-emerald-600 hover:bg-emerald-600 shadow-emerald-600/20 cursor-default'
+                    : isSubmitting
+                    ? 'bg-[#0066b3] opacity-85 shadow-blue-600/20 cursor-not-allowed pointer-events-none'
+                    : 'bg-[#0066b3] hover:bg-[#005494] active:scale-[0.99] shadow-blue-600/20 cursor-pointer'
+                ]"
               >
-                <span v-if="isLoading">Memproses Masuk...</span>
-                <span v-else class="flex items-center gap-1.5">
+                <!-- 1. Success State -->
+                <span v-if="isSuccess" class="inline-flex items-center gap-1.5 transition-all duration-150">
+                  <CheckCircle2 class="w-4 h-4 text-white shrink-0" />
+                  <span>Berhasil, mengalihkan...</span>
+                </span>
+
+                <!-- 2. Submitting / Loading State -->
+                <span v-else-if="isSubmitting" class="inline-flex items-center gap-2 transition-all duration-150">
+                  <Loader2 class="w-4 h-4 text-white shrink-0 animate-spin" />
+                  <span>Memverifikasi akun...</span>
+                </span>
+
+                <!-- 3. Default State -->
+                <span v-else class="inline-flex items-center gap-1.5 transition-all duration-150">
                   <span>Masuk</span>
-                  <ArrowRight class="w-3.5 h-3.5" />
+                  <ArrowRight class="w-3.5 h-3.5 shrink-0" />
                 </span>
               </button>
             </form>

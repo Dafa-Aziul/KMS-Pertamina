@@ -11,6 +11,7 @@ import {
   Sparkles,
   CornerDownLeft,
 } from 'lucide-vue-next'
+import { highlightMatch } from '~/utils/sanitize'
 
 const props = defineProps<{
   isOpen: boolean
@@ -84,15 +85,9 @@ function sortPrefixFirst<T extends Record<string, any>>(items: T[], key: string,
   })
 }
 
-// Highlight matched substring
+// Highlight matched substring safely with HTML escaping to prevent XSS
 function highlight(text: string, q: string): string {
-  if (!text || !q.trim()) return text || ''
-  const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const regex = new RegExp(`(${escaped})`, 'gi')
-  return text.replace(
-    regex,
-    '<mark class="bg-blue-100 text-[#0066b3] font-bold rounded px-0.5 not-italic">$1</mark>'
-  )
+  return highlightMatch(text, q, 'bg-blue-100 text-[#0066b3] font-bold rounded px-0.5 not-italic')
 }
 
 const performSearch = async () => {

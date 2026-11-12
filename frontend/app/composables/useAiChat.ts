@@ -5,6 +5,9 @@ const STORAGE_KEY = 'kms_ai_chat_history_v1'
 const MAX_MESSAGES = 50
 const SLIDING_WINDOW = 4
 
+// Module-level singleton AbortController to allow cancellation across any component instance
+let globalActiveAbortController: AbortController | null = null
+
 export function useAiChat() {
   const router = useRouter()
 
@@ -13,8 +16,6 @@ export function useAiChat() {
   const draftMessage = useState<string>('kms_ai_chat_draft', () => '')
   const isGenerating = useState<boolean>('kms_ai_chat_generating', () => false)
   const errorMessage = useState<string>('kms_ai_chat_error', () => '')
-
-  let activeAbortController: AbortController | null = null
 
   const loadHistory = () => {
     if (typeof window === 'undefined') return
@@ -60,9 +61,9 @@ export function useAiChat() {
   }
 
   const stopGenerating = () => {
-    if (activeAbortController) {
-      activeAbortController.abort()
-      activeAbortController = null
+    if (globalActiveAbortController) {
+      globalActiveAbortController.abort()
+      globalActiveAbortController = null
     }
     isGenerating.value = false
     const lastMsg = messages.value[messages.value.length - 1]
@@ -115,6 +116,7 @@ export function useAiChat() {
 
   const handleCitationClick = async (cite: AiCitationDto) => {
     const query: Record<string, string> = {
+      version_id: cite.version_id,
       version: cite.version_id,
       tab: cite.section_tab || 'about',
     }
@@ -140,8 +142,15 @@ export function useAiChat() {
     const now = new Date()
     const timeFormatted = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
-    const userMsgId = crypto.randomUUID()
-    const aiMsgId = crypto.randomUUID()
+    const generateId = (prefix: string) => {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        return crypto.randomUUID()
+      }
+      return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+    }
+
+    const userMsgId = generateId('msg-user')
+    const aiMsgId = generateId('msg-ai')
 
     // 1. Tambahkan pesan pengguna
     messages.value.push({
@@ -170,7 +179,7 @@ export function useAiChat() {
       .slice(-SLIDING_WINDOW)
       .map((m) => ({ role: m.role, content: m.content }))
 
-    activeAbortController = new AbortController()
+    globalActiveAbortController = new AbortController()
 
     try {
       const baseUrl = getApiBaseUrl()
@@ -181,7 +190,7 @@ export function useAiChat() {
           Accept: 'text/event-stream',
         },
         credentials: 'include', // Kirim HttpOnly Cookie kms_token
-        signal: activeAbortController.signal,
+        signal: globalActiveAbortController.signal,
         body: JSON.stringify({
           message: textToSend,
           history: historyPayload,
@@ -257,7 +266,7 @@ export function useAiChat() {
       persistMessages()
     } finally {
       isGenerating.value = false
-      activeAbortController = null
+      globalActiveAbortController = null
     }
   }
 

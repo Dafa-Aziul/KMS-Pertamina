@@ -291,8 +291,8 @@ const loadApp = async () => {
     app.value = res.data
 
     if (app.value.all_versions?.length) {
-      // Prioritaskan version_id dari URL query jika ada
-      const queryVersionId = route.query.version_id as string
+      // Prioritaskan version_id atau version dari URL query jika ada
+      const queryVersionId = (route.query.version_id || route.query.version) as string
       if (queryVersionId && app.value.all_versions.some((v: any) => v.id === queryVersionId)) {
         selectedVersionId.value = queryVersionId
       } else if (!selectedVersionId.value) {
@@ -520,9 +520,10 @@ watch(selectedVersionId, () => {
 watch(
   () => route.query,
   (query) => {
-    if (query.version_id && app.value?.all_versions?.some((v: any) => v.id === query.version_id)) {
-      if (selectedVersionId.value !== query.version_id) {
-        selectedVersionId.value = query.version_id as string
+    const targetVersionId = (query.version_id || query.version) as string
+    if (targetVersionId && app.value?.all_versions?.some((v: any) => v.id === targetVersionId)) {
+      if (selectedVersionId.value !== targetVersionId) {
+        selectedVersionId.value = targetVersionId
       }
     }
     if (query.tab && typeof query.tab === 'string') {
