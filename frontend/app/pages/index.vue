@@ -38,6 +38,7 @@ interface DashboardSummary {
 }
 
 import { useDashboardQueries } from '~/composables/useDashboardQueries'
+import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
 import MetricCardsSkeleton from '~/components/skeletons/MetricCardsSkeleton.vue'
 import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
 import SkeletonBase from '~/components/skeletons/SkeletonBase.vue'
@@ -49,6 +50,8 @@ const {
   isFetching,
   refetch: loadDashboard,
 } = useDashboardSummary()
+
+const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadDashboard)
 
 const summary = computed(() => summaryData.value as DashboardSummary | null)
 </script>
@@ -68,16 +71,19 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
       </div>
 
       <button
-        @click="() => loadDashboard()"
-        :disabled="isLoading || isFetching"
-        class="button button-secondary shadow-2xs hover:shadow-xs transition"
+        @click="handleRefresh"
+        :disabled="isRefreshing"
+        class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+        :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
+        title="Segarkan Data Terkini"
       >
-        <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': isLoading || isFetching }" />
+        <RefreshCw class="w-4 h-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
+        <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Segarkan Data' }}</span>
       </button>
     </div>
 
     <!-- Slim top loading indicator during background refresh -->
-    <div v-if="isFetching" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+    <div v-if="isFetching || isRefreshing" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
       <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
     </div>
 
@@ -114,7 +120,7 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
           </div>
         </div>
         <div class="mt-5 flex items-baseline justify-between gap-2">
-          <div>
+          <div class="transition-all duration-300" :class="{ 'opacity-40 scale-95': isRefreshing }">
             <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
             <span v-else class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
               {{ summary?.counts?.total_functions ?? 0 }}
@@ -138,7 +144,7 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
           </div>
         </div>
         <div class="mt-5 flex items-baseline justify-between gap-2">
-          <div>
+          <div class="transition-all duration-300" :class="{ 'opacity-40 scale-95': isRefreshing }">
             <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
             <span v-else class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
               {{ summary?.counts?.total_projects ?? 0 }}
@@ -162,14 +168,14 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
           </div>
         </div>
         <div class="mt-5 flex items-baseline justify-between gap-2">
-          <div>
+          <div class="transition-all duration-300" :class="{ 'opacity-40 scale-95': isRefreshing }">
             <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
             <span v-else class="text-3xl font-extrabold tracking-tight text-slate-900 leading-none">
               {{ summary?.counts?.total_applications ?? 0 }}
             </span>
           </div>
           <SkeletonBase v-if="isLoading && !summary" class="h-5 w-20 rounded-full" />
-          <span v-else class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+          <span v-else class="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-xs font-semibold text-emerald-700" :class="{ 'opacity-40': isRefreshing }">
             {{ summary?.counts?.published_applications ?? 0 }} Published
           </span>
         </div>
@@ -187,7 +193,7 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
           </div>
         </div>
         <div class="mt-5 flex items-baseline justify-between gap-2">
-          <div>
+          <div class="transition-all duration-300" :class="{ 'opacity-40 scale-95': isRefreshing }">
             <SkeletonBase v-if="isLoading && !summary" class="h-8 w-16 rounded-lg" />
             <span
               v-else
@@ -200,10 +206,13 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
           <SkeletonBase v-if="isLoading && !summary" class="h-5 w-24 rounded-full" />
           <span
             v-else
-            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border"
-            :class="summary?.counts?.my_pending_approvals_count
-              ? 'bg-amber-50 border-amber-300 text-amber-800 animate-pulse'
-              : 'bg-slate-100 border-slate-200/80 text-slate-600'"
+            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border transition-all duration-300"
+            :class="[
+              isRefreshing ? 'opacity-40' : 'opacity-100',
+              summary?.counts?.my_pending_approvals_count
+                ? 'bg-amber-50 border-amber-300 text-amber-800 animate-pulse'
+                : 'bg-slate-100 border-slate-200/80 text-slate-600'
+            ]"
           >
             {{ summary?.counts?.my_pending_approvals_count ? 'Perlu Tindakan' : 'Selesai Semua' }}
           </span>
@@ -400,7 +409,7 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
         </div>
 
         <!-- Applications List (Alternating Zebra Rows) -->
-        <div v-else key="table-list" class="divide-y divide-slate-100">
+        <div v-else key="table-list" class="divide-y divide-slate-100 transition-opacity duration-300" :class="{ 'opacity-50 pointer-events-none': isRefreshing }">
           <div
             v-for="(app, idx) in summary.recent_activities.recent_applications"
             :key="app.id"

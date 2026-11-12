@@ -26,6 +26,7 @@ import {
 import EmptyState from '~/components/ui/EmptyState.vue'
 import RoleForm from '~/components/roles/RoleForm.vue'
 import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
+import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
 
 const { fetchApi } = useApi()
 const route = useRoute()
@@ -53,6 +54,7 @@ const {
 })
 
 const rolesList = computed(() => rolesQueryData.value || [])
+const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadRoles)
 
 // View Modes: 'LIST' | 'CREATE' | 'EDIT'
 const viewMode = ref<'LIST' | 'CREATE' | 'EDIT'>('LIST')
@@ -314,13 +316,14 @@ onMounted(loadData)
 
         <div class="flex items-center gap-2.5">
           <button
-            @click="loadData"
-            :disabled="isLoading || isFetching"
-            class="button button-secondary shadow-2xs hover:shadow-xs transition"
+            @click="handleRefresh"
+            :disabled="isRefreshing"
+            class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+            :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
             title="Segarkan Data"
           >
-            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isLoading || isFetching }" />
-            <span>Refresh</span>
+            <RefreshCw class="h-4 w-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
+            <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Refresh' }}</span>
           </button>
 
           <button
@@ -421,8 +424,8 @@ onMounted(loadData)
 
       <!-- Main Table Container (PREMCO Reference Layout) -->
       <div class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
-        <!-- Slim top loading indicator during filter / search -->
-        <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative">
+        <!-- Slim top loading indicator during filter / search / refresh -->
+        <div v-if="isLoading || isRefreshing" class="h-1 w-full bg-blue-100/70 overflow-hidden relative">
           <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
         </div>
 

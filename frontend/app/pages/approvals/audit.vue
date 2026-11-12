@@ -16,6 +16,7 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 const { fetchApi } = useApi()
 
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
+import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
 
 const actionFilter = ref<'ALL' | 'APPROVED' | 'REJECTED'>('ALL')
 const { useApprovalLogs } = useApprovalQueries()
@@ -28,6 +29,8 @@ const {
   error: auditError,
   refetch: loadLogs,
 } = useApprovalLogs(actionFilter)
+
+const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadLogs)
 
 const auditLogs = computed(() => auditLogsData.value || [])
 const errorMessage = computed(() => auditError.value ? (auditError.value as any).message || 'Gagal memuat log audit kriptografi.' : '')
@@ -104,12 +107,13 @@ const runVerification = async (versionId: string) => {
       </div>
 
       <button
-        @click="loadLogs"
-        :disabled="isLoading"
-        class="button button-secondary shadow-2xs hover:shadow-xs transition"
+        @click="handleRefresh"
+        :disabled="isRefreshing"
+        class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+        :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
       >
-        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isLoading }" />
-        <span>Refresh</span>
+        <RefreshCw class="h-4 w-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
+        <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Refresh' }}</span>
       </button>
     </div>
 

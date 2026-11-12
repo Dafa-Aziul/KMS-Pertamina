@@ -25,6 +25,7 @@ import { APPROVAL_TIER_LABELS, formatDate, initials } from '~/utils/format'
 
 import { assetUrl } from '~/composables/useApi'
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
+import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
 
 const { fetchApi } = useApi()
 const { usePendingApprovals, useApprovalAction } = useApprovalQueries()
@@ -39,6 +40,8 @@ const {
   error: queryError,
   refetch: loadPending,
 } = usePendingApprovals(mode)
+
+const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
 const pendingItems = computed(() => pendingItemsData.value || [])
 const errorMessage = computed(() => queryError.value ? (queryError.value as any).message || 'Gagal memuat antrean persetujuan.' : '')
@@ -159,12 +162,14 @@ const getTierApproverName = (item: any, tier: string) => {
 
       <div class="flex items-center gap-2">
         <button
-          @click="loadPending"
-          :disabled="isLoading"
-          class="button button-secondary shadow-2xs hover:shadow-xs transition"
+          @click="handleRefresh"
+          :disabled="isRefreshing"
+          class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+          :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
+          title="Segarkan Kotak Masuk"
         >
-          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isLoading }" />
-          <span>Refresh</span>
+          <RefreshCw class="h-4 w-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
+          <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Refresh' }}</span>
         </button>
       </div>
     </div>
@@ -219,7 +224,7 @@ const getTierApproverName = (item: any, tier: string) => {
 
     <!-- Loading Skeleton -->
     <!-- Slim top loading indicator during background refetch -->
-    <div v-if="isFetching" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
+    <div v-if="isFetching || isRefreshing" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
       <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
     </div>
 
