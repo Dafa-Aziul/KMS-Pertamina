@@ -241,6 +241,56 @@ const isSubmitModalOpen = ref(false)
 const isDeleteAppModalOpen = ref(false)
 const isDeletingApp = ref(false)
 
+const sectionCompleteness = computed(() => {
+  const s = sectionsData.value || {}
+  const about = s.about
+  const info = s.information
+
+  const hasAbout = Boolean(
+    about?.overview?.trim() &&
+    about?.objective?.trim() &&
+    about?.target_user?.trim()
+  )
+
+  const hasInformation = Boolean(
+    info && (
+      info.status?.trim() ||
+      info.first_developed ||
+      info.last_updated ||
+      info.total_users?.trim() ||
+      info.developer?.trim()
+    )
+  )
+
+  const listItems = [
+    { key: 'about', tabId: 'about', label: '1. About', isComplete: hasAbout, hint: 'Overview, Objective & Target User' },
+    { key: 'information', tabId: 'information', label: '2. Information', isComplete: hasInformation, hint: 'Minimal 1 field terisi' },
+    { key: 'links', tabId: 'links', label: '3. Links', isComplete: (s.links?.length || 0) > 0, hint: 'Minimal 1 tautan' },
+    { key: 'roles', tabId: 'roles', label: '4. Roles', isComplete: (s.roles?.length || 0) > 0, hint: 'Minimal 1 role' },
+    { key: 'features', tabId: 'features', label: '5. Features', isComplete: (s.features?.length || 0) > 0, hint: 'Minimal 1 fitur' },
+    { key: 'architecture', tabId: 'architecture', label: '6. Architecture', isComplete: (s.architecture?.length || 0) > 0, hint: 'Minimal 1 layer arsitektur' },
+    { key: 'tech_stacks', tabId: 'tech_stacks', label: '7. Tech Stacks', isComplete: (s.tech_stacks?.length || 0) > 0, hint: 'Minimal 1 teknologi' },
+    { key: 'history', tabId: 'history', label: '8. History', isComplete: (s.history?.length || 0) > 0, hint: 'Minimal 1 riwayat' },
+    { key: 'team', tabId: 'team', label: '9. Team', isComplete: (s.team?.length || 0) > 0, hint: 'Minimal 1 anggota tim' },
+    { key: 'documents', tabId: 'documents', label: '10. Documents', isComplete: (s.documents?.length || 0) > 0, hint: 'Minimal 1 dokumen' },
+  ]
+
+  return listItems
+})
+
+const completedSectionsCount = computed(() =>
+  sectionCompleteness.value.filter((item) => item.isComplete).length
+)
+
+const isAllSectionsComplete = computed(() =>
+  Boolean(sectionsData.value) && completedSectionsCount.value === sectionCompleteness.value.length
+)
+
+const goToIncompleteSection = (tabId: string) => {
+  isSubmitModalOpen.value = false
+  activeTab.value = tabId
+}
+
 // -------------------------------------------------------------------
 // CRUD: SECTION EDIT MODAL (About, Information, Links, Tech Stacks, Arch)
 // -------------------------------------------------------------------
@@ -1212,7 +1262,7 @@ const handleSubmitScreen = async () => {
 // REVIEW & VERSIONING ACTIONS
 // -------------------------------------------------------------------
 const handleConfirmSubmitForReview = async () => {
-  if (!currentVersion.value) return
+  if (!currentVersion.value || !isAllSectionsComplete.value) return
 
   isSubmitting.value = true
   errorMessage.value = ''
@@ -2685,7 +2735,7 @@ onMounted(loadApp)
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
         @click.self="isSubmitModalOpen = false"
       >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
           <!-- Icon + Header -->
           <div class="flex items-start gap-4">
             <div class="w-12 h-12 rounded-2xl bg-blue-50 text-[#0066b3] border border-blue-100 flex items-center justify-center shrink-0">
@@ -2694,7 +2744,7 @@ onMounted(loadApp)
             <div>
               <h3 class="text-base font-bold text-slate-900">Ajukan Peninjauan Persetujuan</h3>
               <p class="text-xs text-slate-500 mt-1 leading-relaxed">
-                Apakah Anda yakin ingin mengajukan versi draf ini ke tahap peninjauan bertingkat?
+                Pastikan seluruh 10 seksi dokumentasi telah dilengkapi sebelum mengajukan versi ke tahap peninjauan.
               </p>
             </div>
           </div>
@@ -2707,7 +2757,7 @@ onMounted(loadApp)
             </div>
             <div class="flex justify-between items-center">
               <span class="text-slate-500 font-medium">Versi Diajukan:</span>
-              <span class="font-bold text-[#0066b3]">v{{ currentVersion?.version_number }} (DRAFT)</span>
+              <span class="font-bold text-[#0066b3]">v{{ currentVersion?.version_number }} ({{ currentVersion?.status }})</span>
             </div>
             <div class="flex justify-between items-center">
               <span class="text-slate-500 font-medium">Target Approval:</span>
@@ -2715,8 +2765,57 @@ onMounted(loadApp)
             </div>
           </div>
 
-          <!-- Warning Notice -->
-          <div class="mt-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-[#0066b3] leading-relaxed flex items-start gap-2">
+          <!-- 10-Section Completeness Checklist -->
+          <div class="mt-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-700">Kelengkapan Dokumentasi</span>
+              <span
+                class="text-[11px] font-bold px-2 py-0.5 rounded-md border"
+                :class="isAllSectionsComplete
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'"
+              >
+                {{ completedSectionsCount }} / {{ sectionCompleteness.length }} Lengkap
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <button
+                v-for="item in sectionCompleteness"
+                :key="item.key"
+                type="button"
+                @click="!item.isComplete && goToIncompleteSection(item.tabId)"
+                class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition text-xs"
+                :class="item.isComplete
+                  ? 'bg-emerald-50/50 border-emerald-200/70 text-slate-700 cursor-default'
+                  : 'bg-red-50/60 border-red-200 text-red-800 hover:bg-red-100/70 cursor-pointer'"
+                :title="item.isComplete ? `${item.label} sudah lengkap` : `Klik untuk melengkapi ${item.label}`"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 v-if="item.isComplete" class="w-4 h-4 text-emerald-600 shrink-0" />
+                  <XCircle v-else class="w-4 h-4 text-red-500 shrink-0" />
+                  <div class="min-w-0">
+                    <div class="font-semibold truncate">{{ item.label }}</div>
+                    <div v-if="!item.isComplete" class="text-[10px] text-red-600 truncate">{{ item.hint }}</div>
+                  </div>
+                </div>
+                <ChevronRight v-if="!item.isComplete" class="w-3.5 h-3.5 text-red-400 shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Incomplete / Ready Notice -->
+          <div
+            v-if="!isAllSectionsComplete"
+            class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 leading-relaxed flex items-start gap-2"
+          >
+            <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>Masih ada <strong>{{ sectionCompleteness.length - completedSectionsCount }} seksi</strong> yang belum lengkap. Klik seksi bertanda merah di atas untuk langsung melengkapinya.</span>
+          </div>
+          <div
+            v-else
+            class="mt-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-[#0066b3] leading-relaxed flex items-start gap-2"
+          >
             <ShieldCheck class="w-4 h-4 text-[#0066b3] shrink-0 mt-0.5" />
             <span>Setelah diajukan, status versi akan beralih ke <strong>IN_REVIEW</strong> dan seluruh seksi dokumentasi akan terkunci otomatis (<em>read-only</em>) hingga disetujui.</span>
           </div>
@@ -2733,9 +2832,9 @@ onMounted(loadApp)
             </button>
             <button
               type="button"
-              :disabled="isSubmitting"
+              :disabled="isSubmitting || !isAllSectionsComplete || isLoadingSections"
               @click="handleConfirmSubmitForReview"
-              class="px-4 py-2 rounded-xl bg-[#0066b3] hover:bg-[#005494] text-white text-xs font-bold shadow-md shadow-blue-600/20 transition cursor-pointer flex items-center gap-2 disabled:opacity-60"
+              class="px-4 py-2 rounded-xl bg-[#0066b3] hover:bg-[#005494] text-white text-xs font-bold shadow-md shadow-blue-600/20 transition cursor-pointer flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg v-if="isSubmitting" class="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
