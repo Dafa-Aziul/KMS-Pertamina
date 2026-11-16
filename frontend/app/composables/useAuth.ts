@@ -89,6 +89,17 @@ export function useAuth() {
     }
   }
 
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string
+  ) => {
+    return await fetchApi('/auth/change-password', {
+      method: 'PATCH',
+      body: { currentPassword, newPassword, confirmPassword },
+    })
+  }
+
   return {
     user,
     permissions,
@@ -98,5 +109,6 @@ export function useAuth() {
     fetchCurrentUser,
     login,
     logout,
+    changePassword,
   }
 }

@@ -5,7 +5,7 @@ import { env } from '@/config/env';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { AppError } from '@/utils/app-error';
 import { RbacMapper, AuthResponseDto } from '@/mappers';
-import { LoginInput } from '@/validations/auth.validation';
+import { LoginInput, ChangePasswordInput } from '@/validations/auth.validation';
 
 export class AuthService {
   static async login(input: LoginInput): Promise<AuthResponseDto> {
@@ -67,6 +67,40 @@ export class AuthService {
     }
 
     return RbacMapper.toAuthResponseDto(user);
+  }
+
+  static async changePassword(userId: string, input: ChangePasswordInput): Promise<void> {
+    const user = await prisma.users.findUnique({
+      where: { id: userId },
+      select: { id: true, password: true, status: true }
+    });
+
+    if (!user) {
+      throw AppError.notFound('USER_NOT_FOUND', 'Pengguna tidak ditemukan.');
+    }
+
+    if (user.status !== 'ACTIVE') {
+      throw AppError.forbidden('ACCOUNT_DEACTIVATED', 'Akun pengguna berstatus tidak aktif.');
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(input.currentPassword, user.password);
+    if (!isCurrentPasswordValid) {
+      throw AppError.badRequest('INVALID_CURRENT_PASSWORD', 'Password saat ini tidak sesuai.');
+    }
+
+    if (input.newPassword === input.currentPassword) {
+      throw AppError.badRequest(
+        'SAME_PASSWORD',
+        'Password baru tidak boleh sama dengan password saat ini.'
+      );
+    }
+
+    const hashedPassword = await bcrypt.hash(input.newPassword, 10);
+
+    await prisma.users.update({
+      where: { id: userId },
+      data: { password: hashedPassword }
+    });
   }
 }
 

@@ -7,8 +7,11 @@ import {
   ChevronDown,
   X,
   Trash2,
+  KeyRound,
+  CheckCircle2,
 } from 'lucide-vue-next'
 import HeaderSearch from '~/components/search/HeaderSearch.vue'
+import ChangePasswordModal from '~/components/auth/ChangePasswordModal.vue'
 import { resolveNotificationRoute } from '~/utils/notification-resolver'
 import { formatNotificationDropdownTimestamp } from '~/utils/format'
 import type { NotificationItem } from '~/composables/useNotifications'
@@ -31,8 +34,14 @@ const {
 
 const isNotifOpen = ref(false)
 const isProfileOpen = ref(false)
+const isChangePasswordOpen = ref(false)
+const passwordSuccessMessage = ref('')
+let successToastTimer: ReturnType<typeof setTimeout> | null = null
+
 const notifDropdownRef = ref<HTMLElement | null>(null)
 const notifBtnRef = ref<HTMLElement | null>(null)
+const profileDropdownRef = ref<HTMLElement | null>(null)
+const profileBtnRef = ref<HTMLElement | null>(null)
 
 const handleBeforeUnload = () => {
   closeSse()
@@ -49,6 +58,15 @@ const handleClickOutside = (e: MouseEvent) => {
   ) {
     isNotifOpen.value = false
   }
+  if (
+    isProfileOpen.value &&
+    profileDropdownRef.value &&
+    !profileDropdownRef.value.contains(target) &&
+    profileBtnRef.value &&
+    !profileBtnRef.value.contains(target)
+  ) {
+    isProfileOpen.value = false
+  }
 }
 
 onMounted(async () => {
@@ -61,8 +79,22 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
   document.removeEventListener('click', handleClickOutside)
+  if (successToastTimer) clearTimeout(successToastTimer)
   closeSse()
 })
+
+const openChangePasswordModal = () => {
+  isProfileOpen.value = false
+  isChangePasswordOpen.value = true
+}
+
+const handlePasswordChanged = (message: string) => {
+  passwordSuccessMessage.value = message
+  if (successToastTimer) clearTimeout(successToastTimer)
+  successToastTimer = setTimeout(() => {
+    passwordSuccessMessage.value = ''
+  }, 4000)
+}
 
 const toggleNotifications = async () => {
   isNotifOpen.value = !isNotifOpen.value
@@ -229,6 +261,7 @@ const goToAllNotifications = async () => {
       <div class="relative">
         <button
           v-if="user"
+          ref="profileBtnRef"
           @click="toggleProfile"
           class="flex items-center gap-2.5 rounded-full border border-slate-200/80 bg-white p-1 pr-3 shadow-2xs hover:bg-slate-50 transition cursor-pointer"
           aria-label="Menu Profil"
@@ -247,6 +280,7 @@ const goToAllNotifications = async () => {
         <!-- Profile Menu Dropdown -->
         <div
           v-if="isProfileOpen"
+          ref="profileDropdownRef"
           class="absolute right-0 top-14 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 animate-in fade-in zoom-in-95"
         >
           <div class="p-3 border-b border-slate-100 mb-1">
@@ -258,8 +292,17 @@ const goToAllNotifications = async () => {
           </div>
 
           <button
+            type="button"
+            @click="openChangePasswordModal"
+            class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-xl transition cursor-pointer mb-1"
+          >
+            <KeyRound class="w-4 h-4 text-slate-500" />
+            <span>Ganti Password</span>
+          </button>
+
+          <button
             @click="logout"
-            class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-xl transition"
+            class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-xl transition cursor-pointer"
           >
             <LogOut class="w-4 h-4" />
             <span>Keluar dari Akun</span>
@@ -267,6 +310,32 @@ const goToAllNotifications = async () => {
         </div>
       </div>
     </div>
+
+    <!-- Change Password Modal -->
+    <ChangePasswordModal
+      :is-open="isChangePasswordOpen"
+      @close="isChangePasswordOpen = false"
+      @success="handlePasswordChanged"
+    />
+
+    <!-- Password Changed Toast -->
+    <Teleport to="body">
+      <div
+        v-if="passwordSuccessMessage"
+        class="fixed top-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-xs font-semibold text-slate-800 shadow-lg animate-in fade-in"
+      >
+        <CheckCircle2 class="w-4 h-4 text-[#00a859] shrink-0" />
+        <span>{{ passwordSuccessMessage }}</span>
+        <button
+          type="button"
+          @click="passwordSuccessMessage = ''"
+          class="ml-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+          aria-label="Tutup notifikasi"
+        >
+          <X class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </Teleport>
   </header>
 </template>
 
