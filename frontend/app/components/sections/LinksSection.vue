@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link2, ExternalLink, Trash2 } from 'lucide-vue-next'
+import { Link2, ExternalLink, Trash2, Pencil } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 
 defineProps<{
@@ -9,6 +9,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete', link: any): void
+  (e: 'edit', link: any): void
 }>()
 </script>
 
@@ -45,16 +46,25 @@ const emit = defineEmits<{
           </div>
         </a>
 
-        <!-- Delete Button (Only in Draft Mode) -->
-        <button
-          v-if="editable"
-          type="button"
-          @click.stop="emit('delete', link)"
-          class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0 shadow-2xs"
-          title="Hapus tautan ini"
-        >
-          <Trash2 class="w-4 h-4" />
-        </button>
+        <!-- Action Buttons (Only in Editable Mode) -->
+        <div v-if="editable" class="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            @click.stop="emit('edit', link)"
+            class="p-2 rounded-xl text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shadow-2xs"
+            title="Sunting tautan ini"
+          >
+            <Pencil class="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            @click.stop="emit('delete', link)"
+            class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shadow-2xs"
+            title="Hapus tautan ini"
+          >
+            <Trash2 class="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <div class="pt-1">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Network, Layers, Trash2 } from 'lucide-vue-next'
+import { Network, Layers, Trash2, Pencil } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 
 defineProps<{
@@ -9,6 +9,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete', layer: any): void
+  (e: 'edit', layer: any): void
 }>()
 </script>
 
@@ -40,16 +41,25 @@ const emit = defineEmits<{
           </div>
         </div>
 
-        <!-- Delete Button (Only in Draft Mode) -->
-        <button
-          v-if="editable"
-          type="button"
-          @click="emit('delete', layer)"
-          class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0 shadow-2xs"
-          title="Hapus layer arsitektur ini"
-        >
-          <Trash2 class="w-4 h-4" />
-        </button>
+        <!-- Action Buttons (Only in Editable Mode) -->
+        <div v-if="editable" class="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            @click="emit('edit', layer)"
+            class="p-2 rounded-xl text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shrink-0 shadow-2xs"
+            title="Sunting layer arsitektur ini"
+          >
+            <Pencil class="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            @click="emit('delete', layer)"
+            class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0 shadow-2xs"
+            title="Hapus layer arsitektur ini"
+          >
+            <Trash2 class="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <p v-if="layer.description" class="mt-3 text-sm leading-relaxed text-slate-600">

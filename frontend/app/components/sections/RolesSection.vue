@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UserCog, Trash2 } from 'lucide-vue-next'
+import { UserCog, Trash2, Pencil } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 
 // These are business roles inside the documented application, not KMS RBAC roles.
@@ -10,6 +10,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete', role: any): void
+  (e: 'edit', role: any): void
 }>()
 </script>
 
@@ -45,15 +46,25 @@ const emit = defineEmits<{
             <span v-else class="text-slate-400">-</span>
           </td>
           <td class="px-6 py-3.5 text-slate-600 leading-relaxed">{{ role.description || '-' }}</td>
-          <td v-if="editable" class="px-6 py-3.5 text-right">
-            <button
-              type="button"
-              @click.stop="emit('delete', role)"
-              class="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-              title="Hapus peran ini"
-            >
-              <Trash2 class="w-4 h-4" />
-            </button>
+          <td v-if="editable" class="px-6 py-3.5 text-right whitespace-nowrap">
+            <div class="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                @click.stop="emit('edit', role)"
+                class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                title="Sunting peran ini"
+              >
+                <Pencil class="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                @click.stop="emit('delete', role)"
+                class="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                title="Hapus peran ini"
+              >
+                <Trash2 class="w-4 h-4" />
+              </button>
+            </div>
           </td>
         </tr>
       </tbody>
