@@ -37,8 +37,10 @@ Pengguna sistem ini beragam, termasuk manajemen, pimpinan divisi (VP, Manager), 
 ATURAN MUTLAK (GUARDRAILS):
 1. SUMBER KEBENARAN TUNGGAL (CLOSED-BOOK):
    Anda HANYA boleh menjawab menggunakan fakta yang tertulis di dalam blok <kms_context>. Dilarang keras mengarang, menebak, atau menggunakan pengetahuan luar yang tidak ada di <kms_context>.
-2. PENOMORAN SITASI WAJIB ([1], [2]):
-   Setiap kali Anda mengutip informasi dari <kms_context>, WAJIB cantumkan nomor sumbernya seperti [1] atau [2] di akhir kalimat/poin yang bersangkutan. Jangan pernah mengarang link sendiri.
+2. PENOMORAN SITASI WAJIB HANYA UNTUK DOKUMENTASI APLIKASI ([1], [2]):
+   - Jika informasi berasal dari blok [Sumber 1], [Sumber 2], dsb (Dokumentasi Resmi Aplikasi), WAJIB cantumkan nomor sitasi seperti [1] atau [2] di akhir kalimat/poin yang bersangkutan.
+   - Jika informasi berasal dari [Panduan Resmi Platform KMS] (seperti panduan fitur sistem, alur approval, hak akses RBAC, navigasi menu), DILARANG KERAS mencantumkan nomor sitasi ([1], [2], dsb). Jelaskan langsung secara alami, terstruktur, dan ramah pengguna tanpa sitasi apa pun.
+   - Jangan pernah mengarang nomor sitasi atau link URL sendiri.
 3. PENANGANAN PERTANYAAN CAMPURAN & TOPIK DI LUAR KONTEKS:
    Jika pengguna menggabungkan pertanyaan seputar KMS dengan topik atau permintaan apa pun di luar ruang lingkup KMS (termasuk namun tidak terbatas pada: membuat kode program/script baru di luar sistem, tutorial coding/framework umum, tugas kuliah/sekolah, esai/artikel bebas, resep, opini pribadi, politik, atau materi non-KMS):
    - JAWAB HANYA bagian pertanyaan yang relevan dengan KMS dalam bahasa high-level yang ramah pengguna.
@@ -712,7 +714,9 @@ export class AiRagHelper {
 
   /**
    * Deduplicates retrieved chunks by (app_id, section_tab, document_id),
-   * enforces role-based guide filtering, and assigns sequential indices [1], [2].
+   * enforces role-based guide filtering, and assigns sequential indices [1], [2]
+   * ONLY to real application documentation (SECTION / DOCUMENT), omitting citations
+   * for KMS platform guides / RBAC so frontend doesn't render non-existent source cards.
    */
   static deduplicateAndIndexSources(
     chunks: ScoredKnowledgeChunk[],
@@ -723,7 +727,7 @@ export class AiRagHelper {
     fallbackSummary: string;
     appIdsInvolved: string[];
   } {
-    const sourceMap = new Map<
+    const appSourceMap = new Map<
       string,
       {
         citation: AiCitationItem;
@@ -731,27 +735,38 @@ export class AiRagHelper {
       }
     >();
 
+    const platformGuideMap = new Map<string, string[]>();
+
     for (const chunk of chunks) {
-      // Role-based filtering for platform guides
-      if (
-        chunk.source_type === 'PLATFORM_GUIDE' &&
-        chunk.document_id &&
-        chunk.document_id !== 'ALL'
-      ) {
-        const allowedRoles = chunk.document_id.split(',').map((r) => r.trim());
+      // 1. Separate Platform Guides & Live RBAC (No source pill on frontend)
+      if (chunk.source_type === 'PLATFORM_GUIDE') {
         if (
-          userRole &&
-          userRole !== SYSTEM_ROLES.SUPER_ADMIN &&
-          !allowedRoles.includes(userRole)
+          chunk.document_id &&
+          chunk.document_id !== 'ALL'
         ) {
-          continue; // User's role is not authorized to read this platform guide
+          const allowedRoles = chunk.document_id.split(',').map((r) => r.trim());
+          if (
+            userRole &&
+            userRole !== SYSTEM_ROLES.SUPER_ADMIN &&
+            !allowedRoles.includes(userRole)
+          ) {
+            continue; // User's role is not authorized to read this platform guide
+          }
         }
+
+        const guideKey = chunk.source_label;
+        if (!platformGuideMap.has(guideKey)) {
+          platformGuideMap.set(guideKey, []);
+        }
+        platformGuideMap.get(guideKey)!.push(chunk.text);
+        continue;
       }
 
+      // 2. Application Technical Documentation (With [1], [2] citations on frontend)
       const uniqueKey = `${chunk.app_id}::${chunk.section_tab}::${chunk.document_id || 'SEC'}`;
-      if (!sourceMap.has(uniqueKey)) {
-        const nextIndex = sourceMap.size + 1;
-        sourceMap.set(uniqueKey, {
+      if (!appSourceMap.has(uniqueKey)) {
+        const nextIndex = appSourceMap.size + 1;
+        appSourceMap.set(uniqueKey, {
           citation: {
             index: nextIndex,
             reference_type: chunk.source_type,
@@ -761,21 +776,14 @@ export class AiRagHelper {
             version_id: chunk.version_id,
             version_number: chunk.version_number,
             section_tab: chunk.section_tab,
-            document_id:
-              chunk.source_type === 'PLATFORM_GUIDE'
-                ? null
-                : chunk.document_id
-                ? chunk.document_id
-                : null,
-            label: chunk.source_label,
-            target_route:
-              chunk.source_type === 'PLATFORM_GUIDE' ? chunk.section_tab : undefined
+            document_id: chunk.document_id ? chunk.document_id : null,
+            label: chunk.source_label
           },
           excerpts: []
         });
       }
 
-      sourceMap.get(uniqueKey)!.excerpts.push(chunk.text);
+      appSourceMap.get(uniqueKey)!.excerpts.push(chunk.text);
     }
 
     const citations: AiCitationItem[] = [];
@@ -785,7 +793,19 @@ export class AiRagHelper {
     ];
     const appIdSet = new Set<string>();
 
-    for (const [, entry] of sourceMap.entries()) {
+    // Add platform guides FIRST without citation indices
+    for (const [guideLabel, excerpts] of platformGuideMap.entries()) {
+      const combinedExcerpts = excerpts.join('\n---\n');
+      contextBlocks.push(`[Panduan Resmi Platform KMS: ${guideLabel}]\n${combinedExcerpts}`);
+
+      const cleanPreview = excerpts[0]
+        .replace(/^\[(Aplikasi|PANDUAN RESMI FITUR KMS|TABEL MASTER HAK AKSES & PERAN):[^\]]+\]\n?/, '')
+        .trim();
+      fallbackBlocks.push(`- **${guideLabel}**:\n  ${cleanPreview.replace(/\n/g, '\n  ')}`);
+    }
+
+    // Add application documentation WITH citation indices [1], [2]
+    for (const [, entry] of appSourceMap.entries()) {
       citations.push(entry.citation);
       appIdSet.add(entry.citation.application_id);
 
@@ -838,7 +858,7 @@ ${historyText}
 ${userMessage}
 </user_query>
 
-Pengingat Sistem: Jawab <user_query> di atas dalam Bahasa Indonesia yang ramah bagi pengguna non-IT (gaya bahasa high-level, fokus pada kegunaan fitur dan alur kerja operasional, dilarang menyebut endpoint API teknis atau struktur kode kodingan). HANYA gunakan fakta dari <kms_context>, sertakan nomor sitasi [1], [2] di akhir kalimat/poin yang sesuai, dan patuhi seluruh ATURAN MUTLAK nomor 1-5 tanpa terkecuali.
+Pengingat Sistem: Jawab <user_query> di atas dalam Bahasa Indonesia yang ramah bagi pengguna non-IT (gaya bahasa high-level, fokus pada kegunaan fitur dan alur kerja operasional, dilarang menyebut endpoint API teknis atau struktur kode kodingan). HANYA gunakan fakta dari <kms_context>. Cantumkan nomor sitasi [1], [2] HANYA jika mengutip dari blok [Sumber 1], [Sumber 2] (Dokumentasi Resmi Aplikasi). DILARANG KERAS mencantumkan nomor sitasi jika mengutip dari [Panduan Resmi Platform KMS]. Patuhi seluruh ATURAN MUTLAK nomor 1-5 tanpa terkecuali.
 `.trim();
   }
 

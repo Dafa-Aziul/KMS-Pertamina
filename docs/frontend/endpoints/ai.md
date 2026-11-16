@@ -63,17 +63,17 @@ Accept: text/event-stream
 
 Setiap baris event dikirim dengan format standar SSE `data: <JSON>\n\n`. Terdapat 4 jenis `type` paket data:
 
-#### A. Paket Event `sources` (Sitasi Rujukan)
-*Dikirim paling awal begitu pencarian dokumen di LanceDB selesai.*
+#### A. Paket Event `sources` (Sitasi Rujukan Dokumen Aplikasi)
+*Dikirim paling awal begitu pencarian dokumen di LanceDB selesai (hanya untuk dokumen teknis aplikasi resmi: `SECTION` dan `DOCUMENT`). Untuk pertanyaan seputar panduan fitur KMS dan RBAC, sistem mengosongkan sitasi (`citations: []`) sehingga tidak memunculkan kartu sumber).*
 
 ```json
-data: {"type":"sources","citations":[{"index":1,"reference_type":"SECTION","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"tech_stacks","document_id":null,"label":"Portal HC v1.0.0 — 7. Tech Stacks"},{"index":2,"reference_type":"DOCUMENT","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"documents","document_id":"doc-404","label":"SOP_Deployment.pdf"},{"index":3,"reference_type":"PLATFORM_GUIDE","project_id":"SYSTEM","application_id":"SYSTEM_KMS","application_name":"Panduan Resmi KMS","version_id":"SYSTEM","version_number":"1.0.0","section_tab":"/approvals","document_id":null,"label":"Panduan Fitur: Alur Persetujuan Berjenjang (Approval Workflow)","target_route":"/approvals"}]}
+data: {"type":"sources","citations":[{"index":1,"reference_type":"SECTION","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"features","document_id":null,"label":"Portal HC v1.0.0 — 5. Features"},{"index":2,"reference_type":"DOCUMENT","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"documents","document_id":"doc-404","label":"SOP_Deployment.pdf"}]}
 ```
 
 > **Catatan Navigasi Citasi Frontend:**
 > - Jika `reference_type === 'SECTION'`: Arahkan ke `/applications/:appId?tab=:section_tab`.
 > - Jika `reference_type === 'DOCUMENT'`: Arahkan ke `/applications/:appId?tab=documents` atau buka modal berkas `:document_id`.
-> - Jika `reference_type === 'PLATFORM_GUIDE'`: Arahkan langsung ke `citation.target_route` (misal: `/approvals` atau `/projects`) menggunakan `router.push(citation.target_route)` tanpa menutup widget chat!
+> - Panduan Fitur Platform KMS & RBAC tidak menghasilkan kartu sitasi dan dijelaskan langsung secara alami tanpa penomoran sitasi `[1]`, `[2]`.
 
 #### B. Paket Event `chunk` (Aliran Teks Kata per Kata)
 *Dikirim berulang kali saat AI sedang menghasilkan respon.*
