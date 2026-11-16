@@ -145,22 +145,41 @@ export class AiProvider {
       return;
     }
 
-    const responseStream = await client.models.generateContentStream({
-      model: env.AI_CHAT_MODEL,
-      contents: sandboxedPrompt,
-      config: {
-        systemInstruction,
-        temperature: 0.1
-      }
-    });
+    const modelsToTry = [env.AI_CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(
+      (m, idx, arr) => arr.indexOf(m) === idx
+    );
 
-    for await (const chunk of responseStream) {
-      if (abortSignal?.aborted) {
+    let streamSucceeded = false;
+
+    for (const model of modelsToTry) {
+      try {
+        const responseStream = await client.models.generateContentStream({
+          model,
+          contents: sandboxedPrompt,
+          config: {
+            systemInstruction,
+            temperature: 0.1
+          }
+        });
+
+        for await (const chunk of responseStream) {
+          if (abortSignal?.aborted) {
+            break;
+          }
+          if (chunk.text) {
+            yield chunk.text;
+          }
+        }
+        streamSucceeded = true;
         break;
+      } catch (streamErr) {
+        console.warn(`[AiProvider] Model '${model}' stream failed, attempting next fallback:`, streamErr);
       }
-      if (chunk.text) {
-        yield chunk.text;
-      }
+    }
+
+    if (!streamSucceeded) {
+      console.warn('[AiProvider] All chat models failed, serving fallback summary.');
+      yield fallbackSummary;
     }
   }
 }

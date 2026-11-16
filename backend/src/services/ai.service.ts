@@ -78,9 +78,11 @@ export class AiService {
     // Ensure platform guides are indexed in LanceDB
     if (!this.platformGuidesBootstrapped) {
       this.platformGuidesBootstrapped = true;
-      AiIngestionHelper.indexPlatformGuides().catch((err) =>
-        console.warn('[AiService] Failed to index platform guides:', err)
-      );
+      try {
+        await AiIngestionHelper.indexPlatformGuides();
+      } catch (err) {
+        console.warn('[AiService] Failed to index platform guides:', err);
+      }
     }
 
     try {
@@ -145,9 +147,29 @@ export class AiService {
         5
       );
 
-      const topScore = rawCandidates.length > 0 ? rawCandidates[0].score : 0;
+      // Hybrid Retrieval: Merge high-precision matched platform guides
+      const platformGuideChunks = AiRagHelper.findRelevantPlatformGuides(
+        enrichedQuery,
+        user.roleCode
+      );
+
+      // Combine candidates: platform guide chunks prioritized when relevant
+      const candidateMap = new Map<string, typeof rawCandidates[0]>();
+      for (const guideChunk of platformGuideChunks) {
+        candidateMap.set(guideChunk.source_label, guideChunk);
+      }
+      for (const rawChunk of rawCandidates) {
+        if (!candidateMap.has(rawChunk.source_label)) {
+          candidateMap.set(rawChunk.source_label, rawChunk);
+        }
+      }
+
+      const mergedCandidates = Array.from(candidateMap.values());
+      mergedCandidates.sort((a, b) => b.score - a.score);
+
+      const topScore = mergedCandidates.length > 0 ? mergedCandidates[0].score : 0;
       const threshold = AiRagHelper.getSimilarityThreshold();
-      const relevantChunks = rawCandidates.filter((c) => c.score >= threshold);
+      const relevantChunks = mergedCandidates.filter((c) => c.score >= threshold);
 
       // 6. Layer 1 Guardrail: Similarity Score Gate
       if (relevantChunks.length === 0) {

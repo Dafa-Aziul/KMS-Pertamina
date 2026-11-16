@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { prisma } from '@/config/database';
 import { env } from '@/config/env';
 import { SYSTEM_ROLES } from '@/constants/status';
@@ -31,7 +33,7 @@ ATURAN MUTLAK (GUARDRAILS):
 export class AiRagHelper {
   static getSimilarityThreshold(): number {
     const hasCloudKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim() !== '' && env.AI_PROVIDER === 'gemini');
-    return hasCloudKey ? 0.55 : 0.15;
+    return hasCloudKey ? 0.40 : 0.15;
   }
 
   /**
@@ -118,6 +120,205 @@ export class AiRagHelper {
     }
 
     return `${lastUserTurn.content} — ${trimmed}`;
+  }
+
+  private static platformGuidesCache: Array<{
+    title: string;
+    allowedRoles: string[];
+    targetRoute: string;
+    content: string;
+    keywords: string[];
+  }> | null = null;
+
+  private static loadPlatformGuides() {
+    if (this.platformGuidesCache) {
+      return this.platformGuidesCache;
+    }
+
+    const candidateDirs = [
+      path.resolve(process.cwd(), 'docs/platform-guide'),
+      path.resolve(process.cwd(), '../docs/platform-guide')
+    ];
+    const guideDir = candidateDirs.find((d) => fs.existsSync(d));
+    if (!guideDir) {
+      return [];
+    }
+
+    const files = fs.readdirSync(guideDir).filter((f) => f.endsWith('.md'));
+    const guides = [];
+
+    for (const file of files) {
+      const fullPath = path.join(guideDir, file);
+      const raw = fs.readFileSync(fullPath, 'utf-8');
+
+      const match = raw.match(/^---\s*([\s\S]*?)\s*---\s*([\s\S]*)$/);
+      let title = path.basename(file, '.md').replace(/^\d+-/, '').replace(/-/g, ' ');
+      let allowedRoles = ['ALL'];
+      let targetRoute = '/';
+      let body = raw;
+
+      if (match) {
+        const yamlContent = match[1];
+        body = match[2].trim();
+
+        const titleMatch = yamlContent.match(/title:\s*["']?([^"'\n\r]+)["']?/);
+        if (titleMatch) title = titleMatch[1].trim();
+
+        const routeMatch = yamlContent.match(/target_route:\s*["']?([^"'\n\r]+)["']?/);
+        if (routeMatch) targetRoute = routeMatch[1].trim();
+
+        const rolesMatch = yamlContent.match(/allowed_roles:\s*\[(.*?)\]/);
+        if (rolesMatch) {
+          allowedRoles = rolesMatch[1]
+            .split(',')
+            .map((r) => r.replace(/["'\s]/g, ''))
+            .filter(Boolean);
+        }
+      }
+
+      const titleWords = title.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+      const fileWords = file.toLowerCase().replace('.md', '').split(/[-_]/).filter((w) => w.length >= 3);
+      const keywords = Array.from(new Set([...titleWords, ...fileWords]));
+
+      guides.push({
+        title,
+        allowedRoles,
+        targetRoute,
+        content: body,
+        keywords
+      });
+    }
+
+    this.platformGuidesCache = guides;
+    return guides;
+  }
+
+  /**
+   * Performs high-precision hybrid matching on official KMS platform guides
+   * so questions about KMS features, SOP, and workflows ALWAYS receive immediate, authoritative context.
+   */
+  static findRelevantPlatformGuides(
+    query: string,
+    userRole?: string
+  ): ScoredKnowledgeChunk[] {
+    const guides = this.loadPlatformGuides();
+    if (guides.length === 0) return [];
+
+    const lowerQuery = query.toLowerCase();
+    const queryTokens = lowerQuery
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 3);
+
+    const scoredGuides: Array<{
+      guide: {
+        title: string;
+        allowedRoles: string[];
+        targetRoute: string;
+        content: string;
+        keywords: string[];
+      };
+      score: number;
+    }> = [];
+
+    const isGeneralFeatureQuery =
+      lowerQuery.includes('fitur') ||
+      lowerQuery.includes('fungsi') ||
+      lowerQuery.includes('apa saja') ||
+      lowerQuery.includes('kemampuan') ||
+      lowerQuery.includes('modul') ||
+      lowerQuery.includes('bisa apa') ||
+      lowerQuery.includes('panduan') ||
+      lowerQuery.includes('tatacara') ||
+      lowerQuery.includes('tata cara');
+
+    for (const guide of guides) {
+      // Role access check
+      if (guide.allowedRoles[0] !== 'ALL') {
+        if (
+          userRole &&
+          userRole !== SYSTEM_ROLES.SUPER_ADMIN &&
+          !guide.allowedRoles.includes(userRole)
+        ) {
+          continue;
+        }
+      }
+
+      let score = 0;
+
+      // General feature questions get max boost on 00-ikhtisar-fitur-kms
+      if (isGeneralFeatureQuery && guide.title.includes('Ikhtisar')) {
+        score += 0.95;
+      }
+
+      // Check keyword overlap
+      for (const token of queryTokens) {
+        if (guide.keywords.some((k) => k.includes(token) || token.includes(k))) {
+          score += 0.25;
+        }
+        if (guide.title.toLowerCase().includes(token)) {
+          score += 0.35;
+        }
+      }
+
+      // Specific concept bonuses
+      if (lowerQuery.includes('approv') || lowerQuery.includes('setuju') || lowerQuery.includes('tolak')) {
+        if (guide.title.includes('Persetujuan')) score += 0.8;
+      }
+      if (lowerQuery.includes('clon') || lowerQuery.includes('versi') || lowerQuery.includes('add version')) {
+        if (guide.title.includes('Versi')) score += 0.8;
+      }
+      if (lowerQuery.includes('proyek') || lowerQuery.includes('project') || lowerQuery.includes('aplikasi') || lowerQuery.includes('pic')) {
+        if (guide.title.includes('Proyek')) score += 0.7;
+      }
+      if (lowerQuery.includes('seksi') || lowerQuery.includes('10 seksi') || lowerQuery.includes('dokumen') || lowerQuery.includes('upload')) {
+        if (guide.title.includes('10 Seksi') || guide.title.includes('Dokumentasi')) score += 0.7;
+      }
+      if (lowerQuery.includes('role') || lowerQuery.includes('hak akses') || lowerQuery.includes('rbac') || lowerQuery.includes('user')) {
+        if (guide.title.includes('Role') || guide.title.includes('Hak Akses')) score += 0.8;
+      }
+      if (lowerQuery.includes('notifikasi') || lowerQuery.includes('lonceng') || lowerQuery.includes('bell') || lowerQuery.includes('sse')) {
+        if (guide.title.includes('Notifikasi')) score += 0.8;
+      }
+      if (lowerQuery.includes('mindmap') || lowerQuery.includes('search') || lowerQuery.includes('cari') || lowerQuery.includes('omnibox')) {
+        if (guide.title.includes('Navigasi') || guide.title.includes('Mindmap')) score += 0.8;
+      }
+      if (lowerQuery.includes('login') || lowerQuery.includes('masuk') || lowerQuery.includes('logout') || lowerQuery.includes('password') || lowerQuery.includes('profil')) {
+        if (guide.title.includes('Autentikasi')) score += 0.8;
+      }
+
+      if (score >= 0.4) {
+        scoredGuides.push({ guide, score: Math.min(score, 0.98) });
+      }
+    }
+
+    scoredGuides.sort((a, b) => b.score - a.score);
+
+    const topMatches = scoredGuides.slice(0, 2);
+    const resultChunks: ScoredKnowledgeChunk[] = [];
+
+    for (const match of topMatches) {
+      const excerpt = match.guide.content.slice(0, 1400).trim();
+      const contextualizedText = `[PANDUAN RESMI FITUR KMS: ${match.guide.title} | Target Route: ${match.guide.targetRoute} | Izin Akses: ${match.guide.allowedRoles.join(', ')}]\n${excerpt}`;
+
+      resultChunks.push({
+        id: `guide-${match.guide.targetRoute.replace(/[^a-zA-Z0-9]/g, '')}`,
+        vector: [],
+        text: contextualizedText,
+        project_id: 'SYSTEM',
+        app_id: 'SYSTEM_KMS',
+        app_name: 'Panduan Resmi KMS',
+        version_id: 'SYSTEM',
+        version_number: '1.0.0',
+        source_type: 'PLATFORM_GUIDE',
+        section_tab: match.guide.targetRoute,
+        document_id: match.guide.allowedRoles.join(','),
+        source_label: match.guide.title,
+        score: match.score
+      });
+    }
+
+    return resultChunks;
   }
 
   /**
