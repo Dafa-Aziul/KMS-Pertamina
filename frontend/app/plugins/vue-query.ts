@@ -20,7 +20,13 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   if (import.meta.server) {
     nuxtApp.hooks.hook('app:rendered', () => {
-      nuxtApp.payload.vueQueryState = dehydrate(queryClient)
+      try {
+        nuxtApp.payload.vueQueryState = dehydrate(queryClient, {
+          shouldDehydrateQuery: (query) => query.state.status === 'success',
+        })
+      } catch {
+        // Prevent dev server crash on non-serializable states
+      }
     })
   }
 

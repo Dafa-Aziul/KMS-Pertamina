@@ -17,6 +17,7 @@ import {
 import EmptyState from '~/components/ui/EmptyState.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
 import CardGridSkeleton from '~/components/skeletons/CardGridSkeleton.vue'
+import AppPagination from '~/components/ui/AppPagination.vue'
 import { assetUrl } from '~/composables/useApi'
 
 const { fetchApi } = useApi()

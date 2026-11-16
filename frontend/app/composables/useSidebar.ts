@@ -1,3 +1,5 @@
+import { getCurrentInstance } from 'vue'
+
 /**
  * KMS Pertamina - Centralized Sidebar State Composable
  * Manages Desktop Collapse/Expand & Mobile Drawer state
@@ -22,7 +24,7 @@ export function useSidebar() {
   const isMobileOpen = useState<boolean>('kms_sidebar_mobile_open_state', () => false)
 
   // Client-side initialization to sync with localStorage if needed
-  if (import.meta.client) {
+  if (import.meta.client && getCurrentInstance()) {
     onMounted(() => {
       try {
         const local = localStorage.getItem('kms_sidebar_collapsed')
@@ -39,15 +41,19 @@ export function useSidebar() {
     })
 
     // Auto-close mobile drawer when navigating to a new route
-    const route = useRoute()
-    watch(
-      () => route.fullPath,
-      () => {
-        if (isMobileOpen.value) {
-          isMobileOpen.value = false
+    try {
+      const route = useRoute()
+      watch(
+        () => route.fullPath,
+        () => {
+          if (isMobileOpen.value) {
+            isMobileOpen.value = false
+          }
         }
-      }
-    )
+      )
+    } catch {
+      // Ignore if outside router context
+    }
   }
 
   const toggleCollapse = () => {
