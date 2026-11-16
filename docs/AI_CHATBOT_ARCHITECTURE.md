@@ -8,13 +8,16 @@
 
 ## 1. Overview Sistem & Latar Belakang
 
-Fitur **KMS AI Knowledge Assistant** adalah asisten cerdas berbasis **Hybrid RAG (Retrieval-Augmented Generation)** yang dirancang untuk menjawab pertanyaan teknis maupun bisnis seputar dokumentasi sistem aplikasi di lingkungan enterprise Pertamina.
+Fitur **KMS AI Knowledge Assistant** adalah asisten cerdas berbasis **Hybrid RAG (Retrieval-Augmented Generation)** yang dirancang untuk menjawab:
+1. **Pertanyaan Teknis & Arsitektur Aplikasi:** Berdasarkan dokumentasi sistem aplikasi berstatus `PUBLISHED` di lingkungan KMS.
+2. **Tata Cara Penggunaan Fitur KMS (How-To / SOP):** Berdasarkan panduan resmi fitur platform KMS (`docs/platform-guide/*.md`), seperti cara melakukan persetujuan (approval), manajemen proyek, kloning versi (`addVersion`), upload berkas dokumen, dan hak akses.
+3. **Interaksi Percakapan Sederhana (Conversational Pleasantries):** Merespons sapaan ramah ("halo", "selamat pagi"), ucapan terima kasih, dan identitas asisten secara instan (0 ms, hemat kuota token) tanpa memicu penolakan out-of-context.
 
 Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang ketat:
-1. **Hybrid Knowledge Source:** Menjawab data terstruktur dari tabel MySQL (10 Seksi Dokumentasi) **sekaligus** mengekstrak teks mendalam dari berkas lampiran fisik (`.pdf`, `.docx`, `.txt`, `.md`).
-2. **Strict Zero-Trust RBAC:** Pengguna **hanya** dapat memperoleh jawaban dari aplikasi yang menjadi hak akses resminya di KMS (mengikuti hierarki `ResourceScopeHelper`).
-3. **Immutability Principle (Hanya Versi `PUBLISHED`):** Pengetahuan AI hanya bersumber dari versi yang sah dan telah disetujui pimpinan (*published*). Draf atau versi yang sedang ditinjau tidak pernah di-index.
-4. **Interactive Deep-Linked Citations (`[1]`, `[2]`):** Setiap klaim jawaban menyertakan kartu sumber rujukan yang dapat diklik untuk berpindah langsung ke tab seksi atau dokumen terkait di frontend.
+1. **Dual Knowledge Base:** Menjawab data terstruktur dari tabel MySQL (10 Seksi Dokumentasi) dan teks berkas lampiran (`.pdf`, `.docx`) aplikasi berstatus PUBLISHED, **serta** panduan resmi fitur KMS (`SYSTEM_KMS`).
+2. **Strict Zero-Trust RBAC & Role-Scoped Guides:** Pengguna **hanya** dapat memperoleh jawaban dari aplikasi yang menjadi hak akses resminya di KMS (mengikuti hierarki `ResourceScopeHelper`). Panduan fitur sensitif (misal: manajemen role) difilter agar hanya dapat dilihat oleh peran yang berwenang (misal: Super Admin).
+3. **Immutability Principle (Hanya Versi `PUBLISHED`):** Pengetahuan AI aplikasi hanya bersumber dari versi yang sah dan telah disetujui pimpinan (*published*). Draf atau versi yang sedang ditinjau tidak pernah di-index.
+4. **Interactive Deep-Linked Citations (`[1]`, `[2]`):** Setiap klaim jawaban menyertakan kartu sumber rujukan yang dapat diklik untuk berpindah langsung ke tab seksi, dokumen, atau rute fitur terkait (`target_route`).
 5. **Real-Time Token Streaming (SSE):** Aliran kata demi kata menggunakan Server-Sent Events tanpa membebani browser dengan polling atau overhead WebSocket.
 
 ---
@@ -92,8 +95,8 @@ Vektor disimpan di direktori lokal `./storage/vectors` menggunakan Apache Arrow 
 | `app_name` | `VARCHAR(150)` | Nama aplikasi untuk tampilan kartu sitasi. |
 | `version_id` | `VARCHAR(36)` | UUID versi `PUBLISHED` aktif. |
 | `version_number` | `VARCHAR(30)` | Label versi (contoh: `"1.0.0"`). |
-| `source_type` | `'SECTION' \| 'DOCUMENT'` | Membedakan data tabel seksi vs berkas lampiran. |
-| `section_tab` | `VARCHAR(50)` | Kunci tab: `'about' \| 'information' \| 'links' \| 'roles' \| 'features' \| 'architecture' \| 'tech_stacks' \| 'history' \| 'team' \| 'documents'`. |
+| `source_type` | `'SECTION' \| 'DOCUMENT' \| 'PLATFORM_GUIDE'` | Membedakan data tabel seksi vs berkas lampiran vs panduan resmi fitur KMS. |
+| `section_tab` | `VARCHAR(50)` | Kunci tab (`'about' \| ... \| 'documents'`) atau target rute (`/approvals`, `/projects`, dll) jika `PLATFORM_GUIDE`. |
 | `document_id` | `VARCHAR(36)` | UUID berkas dokumen jika berasal dari Section 10 (kosong `''` jika seksi tabel). |
 | `source_label` | `VARCHAR(200)` | Label manusiawi untuk tombol sitasi (misal: `"Portal HC — 7. Tech Stacks"`). |
 

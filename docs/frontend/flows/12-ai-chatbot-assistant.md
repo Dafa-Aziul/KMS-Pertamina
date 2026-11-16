@@ -75,7 +75,7 @@ import { useRouter } from 'vue-router';
 
 export interface AiCitationDto {
   index: number;
-  reference_type: 'SECTION' | 'DOCUMENT';
+  reference_type: 'SECTION' | 'DOCUMENT' | 'PLATFORM_GUIDE';
   project_id: string;
   application_id: string;
   application_name: string;
@@ -84,6 +84,7 @@ export interface AiCitationDto {
   section_tab: string;
   document_id: string | null;
   label: string;
+  target_route?: string;
 }
 
 export interface ChatMessage {
@@ -262,7 +263,14 @@ export function useAiChat() {
 
   // 6. Router Redirect saat kartu sitasi diklik
   const handleCitationClick = async (cite: AiCitationDto) => {
-    // Alihkan halaman ke detail aplikasi & buka tab terkait
+    // 1. Jika sitasi adalah panduan resmi platform KMS (PLATFORM_GUIDE):
+    if (cite.reference_type === 'PLATFORM_GUIDE') {
+      const destination = cite.target_route || cite.section_tab || '/';
+      await router.push(destination);
+      return;
+    }
+
+    // 2. Alihkan halaman ke detail aplikasi & buka tab terkait
     await router.push({
       path: `/applications/${cite.application_id}`,
       query: {

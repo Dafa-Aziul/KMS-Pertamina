@@ -15,9 +15,10 @@ export type SseFrameWriter = (payload: Record<string, unknown>) => void;
 
 export class AiService {
   private static isBootstrapping = false;
+  private static platformGuidesBootstrapped = false;
 
   /**
-   * Ensures LanceDB is hydrated with active PUBLISHED versions if the vector store is brand new.
+   * Ensures LanceDB is hydrated with active PUBLISHED versions and platform guides if brand new.
    */
   private static async ensureVectorStoreBootstrapped(): Promise<void> {
     const exists = await VectorStore.hasKnowledgeTable();
@@ -25,6 +26,8 @@ export class AiService {
 
     this.isBootstrapping = true;
     try {
+      await AiIngestionHelper.indexPlatformGuides();
+
       const publishedVersions = await prisma.application_versions.findMany({
         where: { status: VERSION_STATUS.PUBLISHED, is_active: true },
         select: { id: true }
@@ -52,6 +55,33 @@ export class AiService {
     const startTime = Date.now();
     const userMessage = input.message.trim();
     const history = input.history || [];
+
+    // 0. Handle simple conversational pleasantries (greetings, thanks, identity)
+    const conversationalReply = AiRagHelper.detectSimpleConversation(userMessage);
+    if (conversationalReply) {
+      writeFrame({ type: 'sources', citations: [] });
+      writeFrame({ type: 'chunk', text: conversationalReply });
+      writeFrame({ type: 'done', used_indices: [], cached: false });
+
+      AiAuditLogger.log({
+        user_id: user.userId,
+        query: userMessage,
+        status: 'ANSWERED',
+        top_score: 1.0,
+        citations_count: 0,
+        cached: false,
+        latency_ms: Date.now() - startTime
+      });
+      return;
+    }
+
+    // Ensure platform guides are indexed in LanceDB
+    if (!this.platformGuidesBootstrapped) {
+      this.platformGuidesBootstrapped = true;
+      AiIngestionHelper.indexPlatformGuides().catch((err) =>
+        console.warn('[AiService] Failed to index platform guides:', err)
+      );
+    }
 
     try {
       // 1. Resolve RBAC-scoped application IDs
@@ -145,7 +175,7 @@ export class AiService {
         formattedContext,
         fallbackSummary,
         appIdsInvolved
-      } = AiRagHelper.deduplicateAndIndexSources(relevantChunks);
+      } = AiRagHelper.deduplicateAndIndexSources(relevantChunks, user.roleCode);
 
       // Emit citations immediately so Frontend can render source pills right away
       writeFrame({ type: 'sources', citations });
@@ -227,12 +257,15 @@ export class AiService {
   }
 
   /**
-   * Enqueues all active PUBLISHED versions across the system for vector indexing.
+   * Enqueues all active PUBLISHED versions across the system for vector indexing,
+   * and synchronizes official platform guides into LanceDB.
    */
   static async reindexAllPublished() {
+    await AiIngestionHelper.indexPlatformGuides();
     const queueResult = await AiIngestionQueue.enqueuePublishedVersions();
     return {
       ...queueResult,
+      platform_guides_reindexed: true,
       queue_status: AiIngestionQueue.getStatus()
     };
   }

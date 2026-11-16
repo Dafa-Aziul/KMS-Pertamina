@@ -67,8 +67,13 @@ Setiap baris event dikirim dengan format standar SSE `data: <JSON>\n\n`. Terdapa
 *Dikirim paling awal begitu pencarian dokumen di LanceDB selesai.*
 
 ```json
-data: {"type":"sources","citations":[{"index":1,"reference_type":"SECTION","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"tech_stacks","document_id":null,"label":"Portal HC v1.0.0 — 7. Tech Stacks"},{"index":2,"reference_type":"DOCUMENT","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"documents","document_id":"doc-404","label":"SOP_Deployment.pdf"}]}
+data: {"type":"sources","citations":[{"index":1,"reference_type":"SECTION","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"tech_stacks","document_id":null,"label":"Portal HC v1.0.0 — 7. Tech Stacks"},{"index":2,"reference_type":"DOCUMENT","project_id":"p-101","application_id":"app-202","application_name":"Portal HC","version_id":"ver-303","version_number":"1.0.0","section_tab":"documents","document_id":"doc-404","label":"SOP_Deployment.pdf"},{"index":3,"reference_type":"PLATFORM_GUIDE","project_id":"SYSTEM","application_id":"SYSTEM_KMS","application_name":"Panduan Resmi KMS","version_id":"SYSTEM","version_number":"1.0.0","section_tab":"/approvals","document_id":null,"label":"Panduan Fitur: Alur Persetujuan Berjenjang (Approval Workflow)","target_route":"/approvals"}]}
 ```
+
+> **Catatan Navigasi Citasi Frontend:**
+> - Jika `reference_type === 'SECTION'`: Arahkan ke `/applications/:appId?tab=:section_tab`.
+> - Jika `reference_type === 'DOCUMENT'`: Arahkan ke `/applications/:appId?tab=documents` atau buka modal berkas `:document_id`.
+> - Jika `reference_type === 'PLATFORM_GUIDE'`: Arahkan langsung ke `citation.target_route` (misal: `/approvals` atau `/projects`) menggunakan `router.push(citation.target_route)` tanpa menutup widget chat!
 
 #### B. Paket Event `chunk` (Aliran Teks Kata per Kata)
 *Dikirim berulang kali saat AI sedang menghasilkan respon.*
@@ -101,6 +106,8 @@ data: {"type":"error","message":"Layanan AI sedang sibuk atau mengalami gangguan
 
 | Skenario | Respon AI | Log Audit Status |
 |---|---|---|
+| **Sapaan & Percakapan Santai Ringan** ("halo", "makasih", "kamu siapa", "tes") | Menjawab ramah secara instan (0 ms, hemat kuota token): memperkenalkan peran sebagai asisten KMS atau membalas salam/terima kasih. | `ANSWERED` |
+| **Pertanyaan Tata Cara Penggunaan Fitur KMS (How-To / SOP)** | Menjawab langkah-langkah navigasi menu atau alur operasional KMS (misal: approval, cloning versi, buat proyek) dengan rujukan `PLATFORM_GUIDE`. | `ANSWERED` |
 | **User belum di-assign ke aplikasi mana pun** (`allowedAppIds = []`) | *"Maaf, akun Anda saat ini belum ditugaskan ke aplikasi atau proyek mana pun di dalam KMS..."* | `NO_ACCESS` |
 | **Pertanyaan di luar KMS / Tidak relevan** (Skor Cosine `< 0.55`) | *"Maaf, saya tidak menemukan informasi yang relevan pada dokumentasi aplikasi berstatus PUBLISHED yang Anda miliki aksesnya..."* | `KNOWLEDGE_GAP` / `BLOCKED_OOT` |
 | **Pertanyaan Campuran (KMS + Topik di Luar Konteks)** | Menjawab **HANYA** bagian pertanyaan KMS secara akurat, dan **menolak secara tegas namun sopan** seluruh topik/permintaan di luar KMS (seperti permintaan membuat kode program baru, tugas luar/kuliah, esai, pengetahuan umum, resep, atau obrolan santai non-KMS). | `ANSWERED` |

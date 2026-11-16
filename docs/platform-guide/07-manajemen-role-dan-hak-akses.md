@@ -1,0 +1,51 @@
+---
+title: "Panduan Fitur: Manajemen Pengguna, Role, dan Hak Akses (RBAC)"
+allowed_roles: ["SUPER_ADMIN"]
+target_route: "/admin/roles"
+---
+
+# Panduan Fitur: Manajemen Pengguna, Role, dan Hak Akses (RBAC)
+
+## 1. Arsitektur 2-Tier Dynamic RBAC
+KMS mengimplementasikan sistem kontrol akses berbasis peran dinamis dua tingkat (*2-Tier Dynamic RBAC*):
+1. **Tier 1 — Master Roles (Peran Utama)**:
+   - Peran bawaan sistem yang terstandarisasi: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, dan `ROLE_DEVELOPER`.
+   - Administrator juga dapat mendefinisikan peran kustom tambahan (misalnya: `ROLE_INTERN`, `ROLE_AUDITOR`).
+2. **Tier 2 — Granular Permissions (Izin Aksi Berbutir Halus / PBAC)**:
+   - Izin aksi eksplisit yang dipetakan ke role (misal: `projects:create`, `projects:update`, `applications:delete`, `approvals:approve`, `roles:manage`).
+   - Setiap endpoint backend dilindungi oleh middleware `requirePermission()` yang memeriksa izin aksi spesifik.
+
+## 2. In-Memory PermissionCache (0 ms Action Guard)
+Untuk mencegah overhead kueri database berulang pada setiap panggilan API:
+- Seluruh pemetaan role dan izin aksi dimuat ke dalam cache memori server (`PermissionCache`).
+- Pengecekan izin aksi berlangsung dalam waktu **0 milidetik**.
+- Saat administrator membuat atau memperbarui role, sistem secara otomatis me-refresh cache (`PermissionCache.refresh()`) segera setelah transaksi database berhasil di-commit.
+
+## 3. Tata Cara Mengelola Role dan Hak Akses
+Fitur ini khusus diperuntukkan bagi pengguna dengan peran **Super Admin**:
+1. Masuk ke menu **"Admin Panel"** -> **"Role Management"** (`/admin/roles`).
+2. **Membuat Role Baru**:
+   - Klik tombol **"+ Tambah Role Baru"**.
+   - Masukkan kode peran unik (misal: `ROLE_TECH_WRITER`) dan nama tampilan peran.
+   - Pada matriks izin akses, centang izin-izin aksi yang ingin Anda berikan untuk peran tersebut (dikelompokkan per modul: Projects, Applications, Versions, Sections, Approvals, Users, Roles).
+   - Klik **"Simpan Role"** (`POST /roles`).
+3. **Mengedit Role**:
+   - Klik tombol edit pada baris role yang ingin dimodifikasi (`PUT /roles/:roleId`).
+   - Perbarui nama peran atau sesuaikan centang izin aksi granular yang diinginkan.
+   - Klik **"Simpan Perubahan"**. Sistem akan memperbarui database dan menyegarkan cache memori secara instan.
+
+## 4. Mekanisme Contextual PIC Engine
+KMS memiliki logika cerdas untuk memberdayakan Lead Developer aplikasi:
+- Meskipun seorang pengguna hanya memiliki peran dasar `ROLE_DEVELOPER`, jika ia ditugaskan sebagai **PIC (Person in Charge)** pada suatu aplikasi (`applications.pic_id === user.userId`), sistem secara kontekstual memberikan hak penuh (`req.isContextualPic = true`) untuk mengedit 10 seksi versi DRAFT dan mengajukan review pada aplikasi tersebut.
+- Pengguna lain yang bukan PIC aplikasi tersebut hanya memiliki hak baca (*read-only*).
+
+## 5. Tata Cara Mengelola Pengguna dan Status Akun
+1. Buka menu **"Admin Panel"** -> **"User Management"** (`/admin/users`).
+2. **Menambah Pengguna Baru**:
+   - Klik **"+ Tambah Pengguna"** (`POST /users`).
+   - Isi NIK, Nama Lengkap, Email Korporat, Username, dan Password awal.
+   - Pilih Master Role yang ditetapkan. Pengguna baru secara otomatis berstatus **ACTIVE**.
+3. **Mengubah Status Akun (Aktif / Non-Aktif)**:
+   - Klik tombol edit pada pengguna yang bersangkutan (`PUT /users/:userId`).
+   - Anda dapat mengubah informasi akun, mengganti role, atau mengubah status akun menjadi **INACTIVE (Non-Aktif)** jika karyawan cuti, mutasi, atau mengundurkan diri.
+   - Mengubah status ke INACTIVE akan langsung memutus sesi kerja pengguna tersebut di seluruh sistem secara seketika (*0 ms revocation*).

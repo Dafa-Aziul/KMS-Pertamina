@@ -2,7 +2,7 @@ import crypto from 'crypto';
 
 export interface AiCitationItem {
   index: number;
-  reference_type: 'SECTION' | 'DOCUMENT';
+  reference_type: 'SECTION' | 'DOCUMENT' | 'PLATFORM_GUIDE';
   project_id: string;
   application_id: string;
   application_name: string;
@@ -11,6 +11,7 @@ export interface AiCitationItem {
   section_tab: string;
   document_id: string | null;
   label: string;
+  target_route?: string;
 }
 
 export interface CachedAiResponse {
