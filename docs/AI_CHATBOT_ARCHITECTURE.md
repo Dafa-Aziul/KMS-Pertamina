@@ -126,8 +126,13 @@ flowchart TD
 
 Untuk mencegah kebocoran data, halusinasi, dan perintah di luar konteks (*jailbreak* / *coding request*):
 
-1. **Lapis 1: Cosine Similarity Gate (`>= 0.55`)**
-   - Jika pertanyaan user memiliki skor kemiripan tertinggi `< 0.55` dengan seluruh dokumen KMS yang diizinkan, backend **langsung mengembalikan pesan penolakan sopan tanpa memanggil API LLM**. Menghemat 100% token generasi.
+1. **Lapis 1: Similarity Score Gate & Contextual Application Fallbacks**
+   - Jika pertanyaan user memiliki skor kemiripan tertinggi di bawah ambang batas (threshold), backend **langsung mengembalikan pesan penjelasan kontekstual tanpa memanggil API LLM (menghemat 100% token generasi)**:
+     - **Inkuiri Langsung ("aplikasi saya apa saja?", "daftar aplikasi saya")**: Merespon instan (0 ms) daftar aplikasi dan memisahkan mana yang siap ditanyakan (`PUBLISHED`) dan yang masih dalam proses (`DRAFT` / `IN_REVIEW`).
+     - **User belum ditugaskan ke aplikasi apa pun**: Menginformasikan secara sopan bahwa akun belum memiliki penugasan aplikasi di KMS.
+     - **Aplikasi terdaftar namun belum ada versi `PUBLISHED`**: Menjelaskan secara transparan bahwa aplikasi user masih dalam tahap DRAFT/IN_REVIEW dan Asisten KMS hanya melayani dokumentasi dari versi PUBLISHED yang sah.
+     - **Pertanyaan menyebut aplikasi spesifik yang belum dipublikasikan**: Memberitahukan langsung bahwa aplikasi yang disebut masih dalam tahap pengembangan.
+     - **Pertanyaan tidak ditemukan pada aplikasi PUBLISHED**: Mengarahkan user dengan menyebutkan nama-nama aplikasi PUBLISHED yang dapat diaksesnya.
 2. **Lapis 2: Closed-Book & Out-of-Scope Guardrails**
    - AI hanya diperbolehkan menjawab berdasarkan blok `<kms_context>`.
    - Jika user mencampur pertanyaan KMS dengan permintaan membuat script/kodingan baru, tugas luar/kuliah, esai, resep, atau obrolan non-KMS lainnya, AI menjawab bagian KMS-nya saja dan menolak secara tegas namun sopan seluruh topik di luar konteks KMS.
@@ -163,7 +168,7 @@ Tambahkan variabel berikut pada file `backend/.env`:
 GEMINI_API_KEY="AIzaSy..."                        # Google AI Studio API Key
 AI_PROVIDER="gemini"                              # 'gemini' atau 'local'
 AI_EMBEDDING_MODEL="gemini-embedding-001"         # Model Embedding 768 dimensi
-AI_CHAT_MODEL="gemini-2.5-flash"                  # Model Chat LLM
+AI_CHAT_MODEL="gemini-3.8-flash"                  # Model Chat LLM
 VECTOR_STORAGE_PATH="./storage/vectors"           # Lokasi penyimpanan database LanceDB
 AI_AUDIT_LOG_PATH="./storage/logs/ai-audit.jsonl" # Berkas log audit query & knowledge gap
 ```

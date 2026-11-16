@@ -2,11 +2,21 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/config/database';
 import { env } from '@/config/env';
-import { SYSTEM_ROLES } from '@/constants/status';
+import { SYSTEM_ROLES, VERSION_STATUS } from '@/constants/status';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { AiCitationItem } from '@/utils/ai-cache';
 import { ScoredKnowledgeChunk } from '@/utils/vector-store';
+
+export interface UserAppContext {
+  hasAssignedApps: boolean;
+  hasPublishedApps: boolean;
+  assignedAppCount: number;
+  publishedAppCount: number;
+  assignedAppNames: string[];
+  publishedAppNames: string[];
+  unpublishedAppNames: string[];
+}
 
 export const KMS_SYSTEM_PROMPT = `
 Anda adalah Asisten AI Resmi untuk Enterprise Knowledge Management System (KMS).
@@ -82,6 +92,191 @@ export class AiRagHelper {
     }
 
     return null;
+  }
+
+  /**
+   * Retrieves the user's application assignment and publication status in KMS.
+   */
+  static async getUserApplicationContext(user: UserSession): Promise<UserAppContext> {
+    const scopeWhere = ResourceScopeHelper.buildApplicationScopeWhere(user);
+    const apps = await prisma.applications.findMany({
+      where: scopeWhere,
+      select: {
+        id: true,
+        application_name: true,
+        versions: {
+          where: {
+            status: VERSION_STATUS.PUBLISHED,
+            is_active: true
+          },
+          select: {
+            id: true,
+            version_number: true
+          }
+        }
+      },
+      orderBy: { application_name: 'asc' }
+    });
+
+    const assignedAppCount = apps.length;
+    const hasAssignedApps = assignedAppCount > 0;
+
+    const publishedApps = apps.filter((a) => a.versions.length > 0);
+    const publishedAppCount = publishedApps.length;
+    const hasPublishedApps = publishedAppCount > 0;
+
+    const assignedAppNames = apps.map((a) => a.application_name);
+    const publishedAppNames = publishedApps.map((a) => a.application_name);
+    const unpublishedAppNames = apps
+      .filter((a) => a.versions.length === 0)
+      .map((a) => a.application_name);
+
+    return {
+      hasAssignedApps,
+      hasPublishedApps,
+      assignedAppCount,
+      publishedAppCount,
+      assignedAppNames,
+      publishedAppNames,
+      unpublishedAppNames
+    };
+  }
+
+  /**
+   * Checks whether the user is directly asking about what applications they have access to or are assigned to.
+   */
+  static isUserApplicationsInquiry(message: string): boolean {
+    const trimmed = message.trim();
+    if (!trimmed || trimmed.length > 100) return false;
+
+    const cleaned = trimmed
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const directPatterns = [
+      /^(daftar|list|tampilkan|lihat|sebutkan|cek)\s+(daftar\s+)?(aplikasi|app|apps)(\s+(saya|ku|milik saya|di kms|yang ada di kms|tersedia))?(\s+(brok|bro|kak|min|admin|asisten))?$/,
+      /^(aplikasi|app|apps)\s+(saya|ku|milik saya)(\s+(apa saja|apa aja|apa sajakah|apa))?(\s+(brok|bro|kak|min))?$/,
+      /^(aplikasi|app|apps)\s+(apa saja|apa aja|yang mana saja)\s*(yang)?\s*(ada|bisa saya akses|diassign ke saya|milik saya|saya punya|saya handle|terdaftar|tersedia)?(\s+(brok|bro|kak|min))?$/,
+      /^(apa saja|apa aja)\s+(aplikasi|app|apps)(\s+(saya|ku|yang saya (punya|miliki|akses|handle|pegang)|yang diassign ke saya|yang terdaftar|di kms))?(\s+(brok|bro|kak|min))?$/,
+      /^(ada\s+)?(aplikasi|app|apps)\s+apa\s+(saja|aja)(\s+(di kms|untuk saya|tersedia))?(\s+(brok|bro|kak|min))?$/,
+      /^(apakah\s+)?(saya punya aplikasi|ada aplikasi yang diassign ke saya|ada aplikasi yang ditugaskan ke saya|saya ada aplikasi apa aja|saya punya akses aplikasi apa saja)$/
+    ];
+
+    return directPatterns.some((pattern) => pattern.test(cleaned));
+  }
+
+  /**
+   * Constructs an immediate response listing the user's accessible applications and their publication status.
+   */
+  static buildUserApplicationsResponse(appContext: UserAppContext, user: UserSession): string {
+    const isSuperOrVp =
+      user.roleCode === SYSTEM_ROLES.SUPER_ADMIN || user.roleCode === SYSTEM_ROLES.VP;
+
+    if (!appContext.hasAssignedApps) {
+      if (isSuperOrVp) {
+        return 'Saat ini belum ada aplikasi yang terdaftar di sistem KMS. Anda dapat membuat proyek dan mendaftarkan aplikasi baru melalui menu Proyek & Aplikasi.';
+      }
+      return 'Akun Anda saat ini belum memiliki penugasan atau akses ke aplikasi mana pun di KMS. Silakan hubungi Team Leader, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi terkait.';
+    }
+
+    const lines: string[] = [];
+
+    if (isSuperOrVp) {
+      lines.push('Sebagai Pengelola Sistem (VP / Super Admin), berikut adalah ringkasan status seluruh aplikasi di KMS:');
+    } else {
+      lines.push('Berikut adalah daftar aplikasi di KMS yang terhubung dengan akun Anda:');
+    }
+    lines.push('');
+
+    if (appContext.hasPublishedApps) {
+      lines.push('**Aplikasi Siap Ditanyakan (Dokumentasi PUBLISHED):**');
+      for (const name of appContext.publishedAppNames) {
+        lines.push(`- **${name}** (Tersedia untuk ditanyakan ke Asisten AI)`);
+      }
+      lines.push('');
+      lines.push('*Anda dapat menanyakan detail fitur, arsitektur, tech stack, API, atau dokumen resmi dari aplikasi di atas.*');
+    } else {
+      lines.push('Saat ini **belum ada aplikasi yang berstatus PUBLISHED** (seluruh aplikasi masih dalam tahap pengembangan/DRAFT atau peninjauan/IN_REVIEW).');
+    }
+
+    if (appContext.unpublishedAppNames.length > 0) {
+      lines.push('');
+      lines.push('**Aplikasi Dalam Pengembangan / Review (Belum PUBLISHED):**');
+      for (const name of appContext.unpublishedAppNames) {
+        lines.push(`- *${name}* (Versi aktif belum dipublikasikan)`);
+      }
+      lines.push('');
+      lines.push('*Catatan: Asisten KMS hanya dapat menjawab dokumentasi teknis dari aplikasi yang versinya telah berstatus PUBLISHED.*');
+    }
+
+    return lines.join('\n').trim();
+  }
+
+  /**
+   * Constructs a contextual fallback message when similarity search returns no match.
+   * Clearly distinguishes between:
+   * 1. Specific unpublished app queried
+   * 2. User not assigned to any apps
+   * 3. No applications in KMS are in PUBLISHED status yet
+   * 4. User has published apps, but query had no match
+   */
+  static async buildFallbackNoMatchResponse(
+    appContext: UserAppContext,
+    user: UserSession,
+    userMessage: string
+  ): Promise<string> {
+    const isSuperOrVp =
+      user.roleCode === SYSTEM_ROLES.SUPER_ADMIN || user.roleCode === SYSTEM_ROLES.VP;
+    const lowerMsg = userMessage.toLowerCase();
+
+    // 1. Check if user asked about a specific unpublished app they are assigned to
+    const matchedUnpublished = appContext.unpublishedAppNames.find((name) =>
+      lowerMsg.includes(name.toLowerCase())
+    );
+    if (matchedUnpublished) {
+      return `Dokumentasi untuk aplikasi **${matchedUnpublished}** saat ini belum berstatus PUBLISHED (masih dalam tahap pengembangan/DRAFT atau peninjauan/IN_REVIEW). Asisten KMS hanya dapat memberikan informasi teknis dari versi aplikasi yang telah resmi disetujui dan dipublikasikan.`;
+    }
+
+    // 2. User has no assigned applications at all
+    if (!appContext.hasAssignedApps) {
+      if (isSuperOrVp) {
+        return 'Saat ini belum ada aplikasi yang terdaftar di KMS. Silakan daftarkan proyek dan aplikasi baru terlebih dahulu melalui menu Proyek & Aplikasi.';
+      }
+
+      // Check if the query mentioned an application that actually exists in KMS but user lacks access to
+      try {
+        const otherApp = await prisma.applications.findFirst({
+          where: {
+            application_name: {
+              contains: userMessage.trim().slice(0, 30)
+            }
+          },
+          select: { application_name: true }
+        });
+
+        if (otherApp) {
+          return `Akun Anda saat ini belum ditugaskan ke aplikasi **${otherApp.application_name}**. Silakan hubungi Team Leader, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi tersebut agar dapat mengakses dokumentasinya.`;
+        }
+      } catch {
+        // Graceful fallback if database lookup fails
+      }
+
+      return 'Maaf, akun Anda saat ini belum ditugaskan ke aplikasi mana pun di dalam KMS, dan pertanyaan Anda tidak merujuk pada tata cara penggunaan fitur platform KMS. Silakan hubungi Team Leader, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi terkait.';
+    }
+
+    // 3. User has assigned applications, but none of them are PUBLISHED yet
+    if (!appContext.hasPublishedApps) {
+      const appList = appContext.assignedAppNames.slice(0, 5).map((n) => `**${n}**`).join(', ');
+      const suffix = appContext.assignedAppNames.length > 5 ? ' dan lainnya' : '';
+      return `Saat ini belum ada dokumentasi aplikasi yang berstatus PUBLISHED di KMS (aplikasi Anda seperti ${appList}${suffix} masih berada dalam tahap DRAFT atau IN_REVIEW). Asisten KMS hanya dapat menjawab detail teknis dari versi aplikasi yang telah resmi disetujui dan dipublikasikan.`;
+    }
+
+    // 4. User has PUBLISHED applications, but the query didn't match anything
+    const publishedList = appContext.publishedAppNames.slice(0, 5).map((n) => `**${n}**`).join(', ');
+    const moreSuffix = appContext.publishedAppNames.length > 5 ? ' dan lainnya' : '';
+    return `Maaf, saya tidak menemukan informasi yang relevan pada dokumentasi aplikasi berstatus PUBLISHED yang dapat Anda akses (${publishedList}${moreSuffix}) maupun pada panduan resmi fitur KMS. Pastikan pertanyaan Anda berkaitan dengan arsitektur, fitur aplikasi, API, atau tata cara penggunaan KMS.`;
   }
 
   /**

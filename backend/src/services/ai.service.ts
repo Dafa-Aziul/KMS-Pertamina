@@ -75,6 +75,27 @@ export class AiService {
       return;
     }
 
+    // 0b. Handle direct inquiries about accessible / assigned applications
+    if (AiRagHelper.isUserApplicationsInquiry(userMessage)) {
+      const appContext = await AiRagHelper.getUserApplicationContext(user);
+      const appListReply = AiRagHelper.buildUserApplicationsResponse(appContext, user);
+
+      writeFrame({ type: 'sources', citations: [] });
+      writeFrame({ type: 'chunk', text: appListReply });
+      writeFrame({ type: 'done', used_indices: [], cached: false });
+
+      AiAuditLogger.log({
+        user_id: user.userId,
+        query: userMessage,
+        status: 'ANSWERED',
+        top_score: 1.0,
+        citations_count: 0,
+        cached: false,
+        latency_ms: Date.now() - startTime
+      });
+      return;
+    }
+
     // Ensure platform guides are indexed in LanceDB
     if (!this.platformGuidesBootstrapped) {
       this.platformGuidesBootstrapped = true;
@@ -88,25 +109,6 @@ export class AiService {
     try {
       // 1. Resolve RBAC-scoped application IDs
       const allowedAppIds = await AiRagHelper.resolveAllowedApplicationIds(user);
-
-      if (Array.isArray(allowedAppIds) && allowedAppIds.length === 0) {
-        const noAccessMsg =
-          'Maaf, akun Anda saat ini belum ditugaskan ke aplikasi atau proyek mana pun di dalam KMS, sehingga saya belum dapat mengakses dokumentasi untuk Anda.';
-        writeFrame({ type: 'sources', citations: [] });
-        writeFrame({ type: 'chunk', text: noAccessMsg });
-        writeFrame({ type: 'done', used_indices: [] });
-
-        AiAuditLogger.log({
-          user_id: user.userId,
-          query: userMessage,
-          status: 'NO_ACCESS',
-          top_score: 0,
-          citations_count: 0,
-          cached: false,
-          latency_ms: Date.now() - startTime
-        });
-        return;
-      }
 
       // 2. Ensure vector store is bootstrapped on first run
       await this.ensureVectorStoreBootstrapped();
@@ -173,8 +175,12 @@ export class AiService {
 
       // 6. Layer 1 Guardrail: Similarity Score Gate
       if (relevantChunks.length === 0) {
-        const fallbackMsg =
-          'Maaf, saya tidak menemukan informasi yang relevan pada dokumentasi aplikasi berstatus PUBLISHED yang Anda miliki aksesnya. Pastikan pertanyaan Anda berkaitan dengan aplikasi, arsitektur, fitur, atau dokumen resmi di KMS.';
+        const appContext = await AiRagHelper.getUserApplicationContext(user);
+        const fallbackMsg = await AiRagHelper.buildFallbackNoMatchResponse(
+          appContext,
+          user,
+          userMessage
+        );
         writeFrame({ type: 'sources', citations: [] });
         writeFrame({ type: 'chunk', text: fallbackMsg });
         writeFrame({ type: 'done', used_indices: [] });
