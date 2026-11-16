@@ -15,6 +15,33 @@ import {
 } from '@/validations/application.validation';
 
 export class ApplicationService {
+  /**
+   * Ensures all target user IDs exist and are ACTIVE before assigning them as PIC or team members.
+   */
+  private static async validateActiveUsers(userIds: string[], roleLabel: string): Promise<void> {
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+
+    const users = await prisma.users.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, name: true, status: true }
+    });
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    for (const id of uniqueIds) {
+      const found = userMap.get(id);
+      if (!found) {
+        throw AppError.notFound('USER_NOT_FOUND', `${roleLabel} yang dipilih tidak ditemukan.`);
+      }
+      if (found.status !== 'ACTIVE') {
+        throw AppError.badRequest(
+          'USER_INACTIVE',
+          `${roleLabel} (${found.name}) berstatus tidak aktif dan tidak dapat ditugaskan.`
+        );
+      }
+    }
+  }
+
   static async listApplications(
     user: UserSession,
     pagination: PaginationParams,
@@ -169,10 +196,7 @@ export class ApplicationService {
       }
     }
 
-    const picUser = await prisma.users.findUnique({ where: { id: input.pic_id } });
-    if (!picUser) {
-      throw AppError.notFound('USER_NOT_FOUND', 'User yang dipilih sebagai PIC Utama tidak ditemukan.');
-    }
+    await this.validateActiveUsers([input.pic_id], 'User PIC Utama');
 
     const appId = preGeneratedAppId || crypto.randomUUID();
     const imageUrl = iconFilename
@@ -262,10 +286,7 @@ export class ApplicationService {
     }
 
     if (input.pic_id && input.pic_id !== existing.pic_id) {
-      const picExists = await prisma.users.findUnique({ where: { id: input.pic_id } });
-      if (!picExists) {
-        throw AppError.notFound('USER_NOT_FOUND', 'User PIC baru tidak ditemukan.');
-      }
+      await this.validateActiveUsers([input.pic_id], 'User PIC baru');
     }
 
     const newImageUrl = iconFilename
@@ -386,6 +407,8 @@ export class ApplicationService {
     if (!app) {
       throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
     }
+
+    await this.validateActiveUsers(input.user_ids, 'Anggota tim');
 
     const assignments = input.user_ids.map((userId) => ({
       application_id: appId,

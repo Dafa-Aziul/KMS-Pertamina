@@ -164,7 +164,7 @@ export class AiService {
 
       // Dynamic Live RBAC Context: Inject latest database roles & permissions when asking about authorization
       if (isRbacInquiry) {
-        const liveRbacChunk = await AiRagHelper.getLiveRbacContext();
+        const liveRbacChunk = await AiRagHelper.getLiveRbacContext(user);
         if (liveRbacChunk) {
           candidateMap.set(liveRbacChunk.source_label, liveRbacChunk);
         }

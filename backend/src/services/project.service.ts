@@ -16,18 +16,20 @@ import {
 
 export class ProjectService {
   /**
-   * Ensures Team Leader, Manager, and Vice President on a project are distinct users
-   * to preserve multi-tier approval segregation of duties.
+   * Ensures Team Leader, Manager, and Vice President on a project are distinct,
+   * existing, and ACTIVE users to preserve multi-tier approval integrity.
    */
-  private static validateDistinctLeadership(
+  private static async validateLeadershipAssignments(
     teamLeaderId?: string | null,
     managerId?: string | null,
     vpId?: string | null
-  ): void {
+  ): Promise<void> {
     const assignments: Array<{ label: string; userId: string }> = [];
     if (teamLeaderId) assignments.push({ label: 'Team Leader', userId: teamLeaderId });
     if (managerId) assignments.push({ label: 'Manager', userId: managerId });
     if (vpId) assignments.push({ label: 'Vice President', userId: vpId });
+
+    if (assignments.length === 0) return;
 
     const seen = new Map<string, string>();
     for (const item of assignments) {
@@ -39,6 +41,26 @@ export class ProjectService {
         );
       }
       seen.set(item.userId, item.label);
+    }
+
+    const uniqueIds = Array.from(seen.keys());
+    const users = await prisma.users.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, name: true, status: true }
+    });
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    for (const item of assignments) {
+      const found = userMap.get(item.userId);
+      if (!found) {
+        throw AppError.notFound('USER_NOT_FOUND', `${item.label} yang dipilih tidak ditemukan.`);
+      }
+      if (found.status !== 'ACTIVE') {
+        throw AppError.badRequest(
+          'USER_INACTIVE',
+          `${item.label} (${found.name}) berstatus tidak aktif dan tidak dapat ditugaskan.`
+        );
+      }
     }
   }
 
@@ -143,7 +165,7 @@ export class ProjectService {
       );
     }
 
-    this.validateDistinctLeadership(input.team_leader_id, input.manager_id, input.vp_id);
+    await this.validateLeadershipAssignments(input.team_leader_id, input.manager_id, input.vp_id);
 
     const projectId = preGeneratedProjectId || crypto.randomUUID();
     const imageUrl = imageFilename
@@ -221,7 +243,7 @@ export class ProjectService {
       input.manager_id !== undefined ? input.manager_id : existing.manager_id;
     const effectiveVpId = input.vp_id !== undefined ? input.vp_id : existing.vp_id;
 
-    this.validateDistinctLeadership(effectiveTeamLeaderId, effectiveManagerId, effectiveVpId);
+    await this.validateLeadershipAssignments(effectiveTeamLeaderId, effectiveManagerId, effectiveVpId);
 
     const newImageUrl = imageFilename
       ? `/storage/public/projects/${projectId}/images/${imageFilename}`

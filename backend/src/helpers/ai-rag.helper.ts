@@ -637,9 +637,12 @@ export class AiRagHelper {
       return true;
     }
 
-    // 3. "Apakah (role) bisa/dapat/berhak..."
+    // 3. "Apakah (saya/role) bisa/dapat/berhak..."
     if (
-      /apakah\s+(super admin|vp|manager|team leader|developer|pic|intern|user|pengguna)\s+(bisa|dapat|berhak|boleh|punya izin)/.test(
+      /apakah\s+(saya|aku|gue|gw|super admin|vp|manager|team leader|developer|pic|intern|user|pengguna)\s+(bisa|dapat|berhak|boleh|punya izin)/.test(
+        cleaned
+      ) ||
+      /(saya|aku|gue|gw)\s+(bisa|dapat|berhak|boleh)\s+(apa|melakukan|membuat|mengedit|menghapus|approve|menyetujui)/.test(
         cleaned
       )
     ) {
@@ -653,7 +656,7 @@ export class AiRagHelper {
    * Fetches all active roles and their granular permissions live from the database,
    * translating raw permission codes into human-readable functional capabilities.
    */
-  static async getLiveRbacContext(): Promise<ScoredKnowledgeChunk | null> {
+  static async getLiveRbacContext(currentUser?: UserSession): Promise<ScoredKnowledgeChunk | null> {
     try {
       const roles = await prisma.roles.findMany({
         include: {
@@ -666,11 +669,16 @@ export class AiRagHelper {
 
       if (roles.length === 0) return null;
 
+      const currentUserLine = currentUser
+        ? `Pengguna yang sedang bertanya saat ini: ${currentUser.name} (peran aktif: ${currentUser.roleCode}).`
+        : '';
+
       const lines: string[] = [
         'ATURAN PRIORITAS TERTINGGI (SUMBER KEBENARAN LIVE RBAC):',
         'Data di bawah ini dibaca secara REAL-TIME dari tabel master roles dan role_permissions di database KMS saat ini.',
         'Untuk menjawab pertanyaan tentang peran mana atau siapa saja yang boleh/dapat melakukan suatu aksi (seperti membuat proyek, membuat aplikasi, menyetujui versi, mengelola user, dll.), WAJIB HANYA menyebutkan peran yang benar-benar memiliki kewenangan tersebut pada daftar di bawah ini.',
         'Jika ada panduan statis lain yang menyebut daftar peran secara umum (misalnya untuk akses baca panduan), JANGAN gunakan daftar tersebut untuk menentukan izin aksi — ikuti HANYA daftar kewenangan live di bawah ini.',
+        ...(currentUserLine ? ['', currentUserLine] : []),
         '',
         'Daftar Peran (Roles) & Kewenangan Aktif di Database KMS:'
       ];
