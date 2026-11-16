@@ -133,8 +133,14 @@ Untuk mencegah kebocoran data, halusinasi, dan perintah di luar konteks (*jailbr
      - **Aplikasi terdaftar namun belum ada versi `PUBLISHED`**: Menjelaskan secara transparan bahwa aplikasi user masih dalam tahap DRAFT/IN_REVIEW dan Asisten KMS hanya melayani dokumentasi dari versi PUBLISHED yang sah.
      - **Pertanyaan menyebut aplikasi spesifik yang belum dipublikasikan**: Memberitahukan langsung bahwa aplikasi yang disebut masih dalam tahap pengembangan.
      - **Pertanyaan tidak ditemukan pada aplikasi PUBLISHED**: Mengarahkan user dengan menyebutkan nama-nama aplikasi PUBLISHED yang dapat diaksesnya.
-2. **Lapis 2: Closed-Book & Out-of-Scope Guardrails**
+2. **Lapis 2: Closed-Book, High-Level Tone & Out-of-Scope Guardrails**
    - AI hanya diperbolehkan menjawab berdasarkan blok `<kms_context>`.
+   - **Gaya Bahasa High-Level & Ramah Non-IT (Mandatory)**:
+     - Larangan menyebutkan endpoint API internal (misal `GET /api/v1/...`), kode program/script, atau skema kueri database.
+     - Fokus pada **kegunaan dan manfaat fitur** bagi pekerjaan operasional sehari-hari.
+     - Penjelasan aplikasi disusun dengan pendekatan **alur kerja operasional nyata (workflow-driven)**: siapa yang menggunakan, langkah prosesnya, dan hasil akhirnya.
+     - Istilah teknologi diterjemahkan menjadi **manfaat operasional & keandalan** (misal: sistem berbasis web, data tersimpan terpusat dan aman).
+     - Panduan SOP disajikan dalam **langkah praktis berurutan** dengan nama menu yang jelas.
    - Jika user mencampur pertanyaan KMS dengan permintaan membuat script/kodingan baru, tugas luar/kuliah, esai, resep, atau obrolan non-KMS lainnya, AI menjawab bagian KMS-nya saja dan menolak secara tegas namun sopan seluruh topik di luar konteks KMS.
    - Larangan mutlak (*Strict Negative Constraint*): Asisten dilarang bertindak sebagai general assistant, pembuat cerita/esai, atau *coding assistant* untuk kode baru di luar dokumentasi resmi.
 3. **Lapis 3: XML Sandboxing & Sandwich Defense**
