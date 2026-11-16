@@ -4,12 +4,13 @@ import { queryKeys } from '~/constants/queryKeys'
 
 export function useApprovalQueries() {
   const { fetchApi } = useApi()
+  const { user } = useAuth()
   const queryClient = useQueryClient()
   const globalPendingCount = useState<number>('global_pending_approvals_count', () => 0)
 
   const usePendingApprovals = (mode: Ref<'my_turn' | 'all_in_review'>) => {
     return useQuery({
-      queryKey: computed(() => queryKeys.approvals.pending(mode.value)),
+      queryKey: computed(() => queryKeys.approvals.pending(mode.value, user.value?.id)),
       queryFn: async () => {
         const res = await fetchApi<any>(`/approvals/pending?mode=${mode.value}`)
         const items = Array.isArray(res.data) ? res.data : (res.data?.items || [])
@@ -18,7 +19,6 @@ export function useApprovalQueries() {
         }
         return items
       },
-      placeholderData: keepPreviousData,
     })
   }
 

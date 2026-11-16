@@ -12,6 +12,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit2,
+  Layers,
+  Sparkles,
+  Check,
+  Loader2,
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
@@ -85,6 +89,7 @@ const editUser = ref({
   id: '',
   name: '',
   email: '',
+  password: '',
   job_title: '',
   role_id: '',
   function_id: '',
@@ -95,6 +100,7 @@ const openEditUser = (u: any) => {
     id: u.id,
     name: u.name || '',
     email: u.email || '',
+    password: '',
     job_title: u.job_title || '',
     role_id: u.role_id || (rolesOptions.value.find(r => r.role_code === u.role)?.id || ''),
     function_id: u.function_id || (functionsOptions.value.find(f => f.name === u.division)?.id || ''),
@@ -113,15 +119,20 @@ const handleUpdateUser = async () => {
   successMessage.value = ''
 
   try {
+    const payload: any = {
+      name: editUser.value.name.trim(),
+      email: editUser.value.email.trim(),
+      job_title: editUser.value.job_title.trim() || undefined,
+      role_id: editUser.value.role_id,
+      function_id: editUser.value.function_id || null,
+    }
+    if (editUser.value.password?.trim()) {
+      payload.password = editUser.value.password.trim()
+    }
+
     const res = await fetchApi<any>(`/users/${editUser.value.id}`, {
       method: 'PUT',
-      body: {
-        name: editUser.value.name.trim(),
-        email: editUser.value.email.trim(),
-        job_title: editUser.value.job_title.trim() || undefined,
-        role_id: editUser.value.role_id,
-        function_id: editUser.value.function_id || null,
-      },
+      body: payload,
     })
     successMessage.value = res.message || 'Data pengguna berhasil diperbarui.'
     showEditModal.value = false
@@ -130,6 +141,105 @@ const handleUpdateUser = async () => {
     errorMessage.value = err.message || 'Gagal memperbarui pengguna.'
   } finally {
     isUpdating.value = false
+  }
+}
+
+// -------------------------------------------------------------------
+// Manage Assigned Applications (Application Scoping)
+// -------------------------------------------------------------------
+const showAssignAppsModal = ref(false)
+const selectedUserForApps = ref<any>(null)
+const userAssignedAppIds = ref<string[]>([])
+const allApplicationsList = ref<any[]>([])
+const isLoadingUserApps = ref(false)
+const isSavingUserApps = ref(false)
+const appSearchQuery = ref('')
+const assignAppsError = ref('')
+
+const openManageUserApps = async (u: any) => {
+  selectedUserForApps.value = u
+  showAssignAppsModal.value = true
+  isLoadingUserApps.value = true
+  assignAppsError.value = ''
+  appSearchQuery.value = ''
+
+  try {
+    const [userRes, appsRes] = await Promise.all([
+      fetchApi<any>(`/users/${u.id}`),
+      fetchApi<any[]>('/applications', { query: { limit: 200 } }),
+    ])
+    allApplicationsList.value = appsRes.data || []
+    const assigned = userRes.data?.assigned_applications || []
+    userAssignedAppIds.value = assigned.map((a: any) => a.application_id || a.id)
+  } catch (err: any) {
+    assignAppsError.value = err.message || 'Gagal memuat daftar aplikasi.'
+  } finally {
+    isLoadingUserApps.value = false
+  }
+}
+
+const toggleAppSelection = (appId: string) => {
+  const idx = userAssignedAppIds.value.indexOf(appId)
+  if (idx > -1) {
+    userAssignedAppIds.value.splice(idx, 1)
+  } else {
+    userAssignedAppIds.value.push(appId)
+  }
+}
+
+const selectAllApps = () => {
+  userAssignedAppIds.value = allApplicationsList.value.map((a) => a.id)
+}
+
+const deselectAllApps = () => {
+  userAssignedAppIds.value = []
+}
+
+const filteredAppsList = computed(() => {
+  const q = appSearchQuery.value.trim().toLowerCase()
+  if (!q) return allApplicationsList.value
+  return allApplicationsList.value.filter((app: any) => {
+    const nameMatch = app.application_name?.toLowerCase().includes(q)
+    const projMatch = app.project_name?.toLowerCase().includes(q) || app.project?.project_name?.toLowerCase().includes(q)
+    return nameMatch || projMatch
+  })
+})
+
+const handleSaveUserApps = async () => {
+  if (!selectedUserForApps.value) return
+  isSavingUserApps.value = true
+  assignAppsError.value = ''
+  try {
+    const res = await fetchApi<any>(`/users/${selectedUserForApps.value.id}/applications`, {
+      method: 'POST',
+      body: {
+        application_ids: userAssignedAppIds.value,
+      },
+    })
+    successMessage.value = res.message || 'Penugasan aplikasi pengguna berhasil disimpan.'
+    showAssignAppsModal.value = false
+  } catch (err: any) {
+    assignAppsError.value = err.message || 'Gagal menyimpan penugasan aplikasi pengguna.'
+  } finally {
+    isSavingUserApps.value = false
+  }
+}
+
+// -------------------------------------------------------------------
+// Global AI Knowledge Sync (Admin Reindex All)
+// -------------------------------------------------------------------
+const isReindexingAllAi = ref(false)
+const handleReindexAllAi = async () => {
+  isReindexingAllAi.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const res = await fetchApi<any>('/ai/reindex', { method: 'POST' })
+    successMessage.value = res.message || 'Sinkronisasi seluruh aplikasi terpublikasi ke AI berhasil dijadwalkan!'
+  } catch (err: any) {
+    errorMessage.value = err.message || 'Gagal menjadwalkan sinkronisasi AI seluruh sistem.'
+  } finally {
+    isReindexingAllAi.value = false
   }
 }
 
@@ -228,6 +338,16 @@ onMounted(() => {
       </div>
 
       <div class="flex items-center gap-2">
+        <button
+          type="button"
+          :disabled="isReindexingAllAi"
+          @click="handleReindexAllAi"
+          class="button button-secondary text-xs shadow-xs"
+          title="Jadwalkan sinkronisasi seluruh dokumentasi terpublikasi ke memori AI Assistant (RAG)"
+        >
+          <Sparkles class="h-3.5 w-3.5 text-amber-500" :class="{ 'animate-spin': isReindexingAllAi }" />
+          <span>{{ isReindexingAllAi ? 'Menyinkronkan AI...' : 'Sinkronkan Semua AI' }}</span>
+        </button>
         <button
           @click="showCreateModal = true"
           class="button button-primary text-xs shadow-sm"
@@ -367,7 +487,15 @@ onMounted(() => {
               </td>
 
               <td class="px-5 py-3.5 text-right whitespace-nowrap">
-                <div class="inline-flex items-center gap-2.5">
+                <div class="inline-flex items-center gap-2">
+                  <button
+                    @click="openManageUserApps(u)"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs"
+                    title="Kelola Penugasan Aplikasi Pengguna"
+                  >
+                    <Layers class="h-3 w-3 text-[#0066b3]" />
+                    <span>Aplikasi</span>
+                  </button>
                   <button
                     @click="openEditUser(u)"
                     class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs"
@@ -378,7 +506,7 @@ onMounted(() => {
                   </button>
                   <button
                     @click="toggleUserStatus(u)"
-                    class="text-xs font-semibold underline transition"
+                    class="text-xs font-semibold underline transition ml-1"
                     :class="u.status === 'ACTIVE' || u.is_active ? 'text-red-600 hover:text-red-800' : 'text-emerald-600 hover:text-emerald-800'"
                   >
                     {{ u.status === 'ACTIVE' || u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
@@ -555,6 +683,20 @@ onMounted(() => {
             </div>
 
             <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Kata Sandi Baru <span class="text-slate-400 font-normal">(Opsional)</span>
+              </label>
+              <input
+                v-model="editUser.password"
+                type="password"
+                minlength="6"
+                placeholder="Kosongkan jika tidak ingin mengubah kata sandi"
+                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+              />
+              <p class="text-[10px] text-slate-400 mt-0.5">Isi hanya jika ingin mengubah atau mereset kata sandi akun ini (min. 6 karakter).</p>
+            </div>
+
+            <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Jabatan / Job Title</label>
               <input
                 v-model="editUser.job_title"
@@ -606,6 +748,154 @@ onMounted(() => {
               </button>
             </div>
           </form>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Manage User Applications Scoping Modal -->
+    <Teleport to="body">
+      <div
+        v-if="showAssignAppsModal"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="showAssignAppsModal = false"
+      >
+        <div class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95">
+          <!-- Modal Header -->
+          <div class="flex items-start justify-between pb-4 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-blue-50 text-[#0066b3] flex items-center justify-center shrink-0">
+                <Layers class="w-4 h-4" />
+              </div>
+              <div>
+                <h3 class="text-base font-bold text-slate-800">
+                  Penugasan Aplikasi: {{ selectedUserForApps?.name }}
+                </h3>
+                <p class="text-xs text-slate-400">
+                  {{ selectedUserForApps?.email }} • Role: {{ selectedUserForApps?.role_name || selectedUserForApps?.role }}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="showAssignAppsModal = false"
+              class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- Description & Search Toolbar -->
+          <div class="pt-4 space-y-3">
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Pilih aplikasi yang dapat diakses oleh pengguna ini dalam skema <strong>Assignment-Driven Scoping</strong>. Pengguna akan secara otomatis melihat proyek induk dan aplikasi yang ditugaskan.
+            </p>
+
+            <div class="flex items-center gap-2">
+              <label class="flex h-9 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/50 px-3 text-xs focus-within:border-[#0066b3] focus-within:bg-white">
+                <Search class="h-3.5 w-3.5 text-slate-400" />
+                <input
+                  v-model="appSearchQuery"
+                  type="search"
+                  placeholder="Cari nama aplikasi atau proyek..."
+                  class="w-full bg-transparent outline-none text-xs text-slate-800 placeholder:text-slate-400"
+                />
+              </label>
+
+              <button
+                type="button"
+                @click="selectAllApps"
+                class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              >
+                Pilih Semua
+              </button>
+              <button
+                type="button"
+                @click="deselectAllApps"
+                class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              >
+                Kosongkan
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] text-slate-500 font-semibold px-1">
+              <span>{{ userAssignedAppIds.length }} aplikasi dipilih dari total {{ allApplicationsList.length }} aplikasi</span>
+            </div>
+          </div>
+
+          <!-- Error Alert -->
+          <div v-if="assignAppsError" class="mt-2 p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+            {{ assignAppsError }}
+          </div>
+
+          <!-- Applications List Area -->
+          <div class="my-3 flex-1 overflow-y-auto min-h-[220px] max-h-[360px] border border-slate-100 rounded-xl divide-y divide-slate-100">
+            <div v-if="isLoadingUserApps" class="p-8 text-center text-xs text-slate-400">
+              <Loader2 class="w-6 h-6 animate-spin text-[#0066b3] mx-auto mb-2" />
+              <span>Memuat data aplikasi...</span>
+            </div>
+
+            <div v-else-if="!filteredAppsList.length" class="p-8 text-center text-xs text-slate-400">
+              Tidak ada aplikasi yang sesuai dengan pencarian.
+            </div>
+
+            <div
+              v-else
+              v-for="app in filteredAppsList"
+              :key="app.id"
+              @click="toggleAppSelection(app.id)"
+              class="flex items-center justify-between p-3 hover:bg-blue-50/40 cursor-pointer transition select-none"
+              :class="{ 'bg-blue-50/20': userAssignedAppIds.includes(app.id) }"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <input
+                  type="checkbox"
+                  :checked="userAssignedAppIds.includes(app.id)"
+                  @click.stop="toggleAppSelection(app.id)"
+                  class="rounded text-[#0066b3] focus:ring-[#0066b3] h-4 w-4 border-slate-300 cursor-pointer"
+                />
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <p class="text-xs font-bold text-slate-800 truncate">{{ app.application_name }}</p>
+                    <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600">
+                      {{ app.application_type || 'WEB' }}
+                    </span>
+                  </div>
+                  <p class="text-[11px] text-slate-400 truncate">
+                    Proyek: <span class="text-slate-600 font-medium">{{ app.project_name || app.project?.project_name || '-' }}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div class="shrink-0 flex items-center gap-2">
+                <span
+                  v-if="userAssignedAppIds.includes(app.id)"
+                  class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-[#0066b3]"
+                >
+                  Ditugaskan
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              class="button button-secondary text-xs cursor-pointer"
+              @click="showAssignAppsModal = false"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              :disabled="isSavingUserApps"
+              @click="handleSaveUserApps"
+              class="button button-primary text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Loader2 v-if="isSavingUserApps" class="w-3.5 h-3.5 animate-spin" />
+              <span>{{ isSavingUserApps ? 'Menyimpan Penugasan...' : 'Simpan Penugasan' }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>

@@ -43,3 +43,49 @@ export const APPROVAL_TIER_LABELS: Record<string, string> = {
   VP: 'VP',
 }
 
+export function formatNotificationDateGroup(dateStr?: string | null): string {
+  if (!dateStr) return 'TANGGAL LAINNYA'
+  const d = new Date(dateStr)
+  if (Number.isNaN(d.getTime())) return 'TANGGAL LAINNYA'
+  return d
+    .toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })
+    .toUpperCase()
+}
+
+export function formatNotificationTime(dateStr?: string | null): string {
+  if (!dateStr) return '-'
+  const d = new Date(dateStr)
+  if (Number.isNaN(d.getTime())) return '-'
+  return d
+    .toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    .replace('.', ':')
+}
+
+export function formatNotificationDropdownTimestamp(dateStr?: string | null): string {
+  if (!dateStr) return '-'
+  const d = new Date(dateStr)
+  if (Number.isNaN(d.getTime())) return '-'
+  const datePart = d.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+  const timePart = d
+    .toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    .replace('.', ':')
+  return `${datePart} | ${timePart}`
+}
+
+

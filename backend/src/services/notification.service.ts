@@ -3,9 +3,11 @@ import { AppError } from '@/utils/app-error';
 import { SseManager } from '@/utils/sse-manager';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { NotificationMapper } from '@/mappers';
+import { NotificationHelper } from '@/helpers/notification.helper';
 
 export class NotificationService {
   static async getUnreadCount(userId: string): Promise<number> {
+    await NotificationHelper.syncPendingApprovalNotifications(userId);
     return await prisma.notifications.count({
       where: { user_id: userId, is_read: false, deleted_at: null }
     });
@@ -16,6 +18,7 @@ export class NotificationService {
     pagination: PaginationParams,
     options?: { unreadOnly?: boolean; type?: string }
   ) {
+    await NotificationHelper.syncPendingApprovalNotifications(userId);
     const where: any = { user_id: userId, deleted_at: null };
 
     if (options?.unreadOnly) {

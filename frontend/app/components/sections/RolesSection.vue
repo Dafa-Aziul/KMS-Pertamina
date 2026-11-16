@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { UserCog } from 'lucide-vue-next'
+import { UserCog, Trash2 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 
 // These are business roles inside the documented application, not KMS RBAC roles.
-defineProps<{ roles: any[] }>()
+defineProps<{
+  roles: any[]
+  editable?: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'delete', role: any): void
+}>()
 </script>
 
 <template>
@@ -20,6 +27,7 @@ defineProps<{ roles: any[] }>()
           <th class="px-6 py-3.5">Role</th>
           <th class="px-6 py-3.5">Level Akses</th>
           <th class="px-6 py-3.5">Deskripsi</th>
+          <th v-if="editable" class="px-6 py-3.5 text-right w-20">Aksi</th>
         </tr>
       </thead>
       <tbody>
@@ -36,10 +44,19 @@ defineProps<{ roles: any[] }>()
             </span>
             <span v-else class="text-slate-400">-</span>
           </td>
-          <td class="px-6 py-3.5 text-slate-600">{{ role.description || '-' }}</td>
+          <td class="px-6 py-3.5 text-slate-600 leading-relaxed">{{ role.description || '-' }}</td>
+          <td v-if="editable" class="px-6 py-3.5 text-right">
+            <button
+              type="button"
+              @click.stop="emit('delete', role)"
+              class="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+              title="Hapus peran ini"
+            >
+              <Trash2 class="w-4 h-4" />
+            </button>
+          </td>
         </tr>
       </tbody>
     </table>
   </div>
 </template>
-
