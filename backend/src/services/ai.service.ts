@@ -115,10 +115,11 @@ export class AiService {
 
       // 3. Rewrite short follow-up queries using last conversation turn
       const enrichedQuery = AiRagHelper.rewriteFollowUpQuery(userMessage, history);
+      const isRbacInquiry = AiRagHelper.isRbacOrPermissionInquiry(enrichedQuery);
 
-      // 4. Check RBAC-scoped LRU cache
+      // 4. Check RBAC-scoped LRU cache (bypassed for live RBAC queries so DB role changes reflect immediately)
       const cacheKey = AiQueryCache.buildKey(enrichedQuery, allowedAppIds);
-      const cachedHit = AiQueryCache.get(cacheKey);
+      const cachedHit = isRbacInquiry ? null : AiQueryCache.get(cacheKey);
 
       if (cachedHit) {
         writeFrame({ type: 'sources', citations: cachedHit.citations });
@@ -162,7 +163,7 @@ export class AiService {
       }
 
       // Dynamic Live RBAC Context: Inject latest database roles & permissions when asking about authorization
-      if (AiRagHelper.isRbacOrPermissionInquiry(enrichedQuery)) {
+      if (isRbacInquiry) {
         const liveRbacChunk = await AiRagHelper.getLiveRbacContext();
         if (liveRbacChunk) {
           candidateMap.set(liveRbacChunk.source_label, liveRbacChunk);
@@ -249,12 +250,14 @@ export class AiService {
           usedIndices.includes(c.index)
         );
 
-        AiQueryCache.set(cacheKey, {
-          answer: accumulatedAnswer,
-          citations: filteredCitations.length > 0 ? filteredCitations : citations,
-          topScore,
-          appIdsInvolved
-        });
+        if (!isRbacInquiry) {
+          AiQueryCache.set(cacheKey, {
+            answer: accumulatedAnswer,
+            citations: filteredCitations.length > 0 ? filteredCitations : citations,
+            topScore,
+            appIdsInvolved
+          });
+        }
 
         writeFrame({
           type: 'done',

@@ -15,6 +15,33 @@ import {
 } from '@/validations/project.validation';
 
 export class ProjectService {
+  /**
+   * Ensures Team Leader, Manager, and Vice President on a project are distinct users
+   * to preserve multi-tier approval segregation of duties.
+   */
+  private static validateDistinctLeadership(
+    teamLeaderId?: string | null,
+    managerId?: string | null,
+    vpId?: string | null
+  ): void {
+    const assignments: Array<{ label: string; userId: string }> = [];
+    if (teamLeaderId) assignments.push({ label: 'Team Leader', userId: teamLeaderId });
+    if (managerId) assignments.push({ label: 'Manager', userId: managerId });
+    if (vpId) assignments.push({ label: 'Vice President', userId: vpId });
+
+    const seen = new Map<string, string>();
+    for (const item of assignments) {
+      const existingRole = seen.get(item.userId);
+      if (existingRole) {
+        throw AppError.badRequest(
+          'DUPLICATE_PROJECT_LEADERSHIP',
+          `${existingRole} dan ${item.label} tidak boleh diisi oleh pengguna yang sama.`
+        );
+      }
+      seen.set(item.userId, item.label);
+    }
+  }
+
   static async listProjects(user: UserSession, pagination: PaginationParams, filterFunctionId?: string) {
     const where: any = ResourceScopeHelper.buildProjectScopeWhere(user);
     if (filterFunctionId) {
@@ -116,6 +143,8 @@ export class ProjectService {
       );
     }
 
+    this.validateDistinctLeadership(input.team_leader_id, input.manager_id, input.vp_id);
+
     const projectId = preGeneratedProjectId || crypto.randomUUID();
     const imageUrl = imageFilename
       ? `/storage/public/projects/${projectId}/images/${imageFilename}`
@@ -185,6 +214,14 @@ export class ProjectService {
     if (!existing) {
       throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
     }
+
+    const effectiveTeamLeaderId =
+      input.team_leader_id !== undefined ? input.team_leader_id : existing.team_leader_id;
+    const effectiveManagerId =
+      input.manager_id !== undefined ? input.manager_id : existing.manager_id;
+    const effectiveVpId = input.vp_id !== undefined ? input.vp_id : existing.vp_id;
+
+    this.validateDistinctLeadership(effectiveTeamLeaderId, effectiveManagerId, effectiveVpId);
 
     const newImageUrl = imageFilename
       ? `/storage/public/projects/${projectId}/images/${imageFilename}`

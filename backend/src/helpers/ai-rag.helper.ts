@@ -628,9 +628,10 @@ export class AiRagHelper {
       return true;
     }
 
-    // 2. "Siapa yang (bisa/dapat/berhak/berwenang/boleh)..."
+    // 2. "Siapa (saja) yang (bisa/dapat/berhak/berwenang/boleh)..."
     if (
-      /siapa\s+(yang\s+)?(bisa|dapat|berhak|berwenang|boleh|punya akses)/.test(cleaned) ||
+      /siapa\s+(saja\s+)?(yang\s+)?(bisa|dapat|berhak|berwenang|boleh|punya akses|memiliki akses)/.test(cleaned) ||
+      /(role|peran)\s+(mana|apa)\s+(saja\s+)?(yang\s+)?(bisa|dapat|berhak|berwenang|boleh)/.test(cleaned) ||
       /(bisa|dapat|berhak|berwenang|boleh)\s+(dilakukan|dibuat|diakses|diapprove)\s+oleh\s+siapa/.test(cleaned)
     ) {
       return true;
@@ -666,7 +667,12 @@ export class AiRagHelper {
       if (roles.length === 0) return null;
 
       const lines: string[] = [
-        'Berikut adalah data master kewenangan dan hak akses (RBAC) resmi yang saat ini berlaku di database KMS:'
+        'ATURAN PRIORITAS TERTINGGI (SUMBER KEBENARAN LIVE RBAC):',
+        'Data di bawah ini dibaca secara REAL-TIME dari tabel master roles dan role_permissions di database KMS saat ini.',
+        'Untuk menjawab pertanyaan tentang peran mana atau siapa saja yang boleh/dapat melakukan suatu aksi (seperti membuat proyek, membuat aplikasi, menyetujui versi, mengelola user, dll.), WAJIB HANYA menyebutkan peran yang benar-benar memiliki kewenangan tersebut pada daftar di bawah ini.',
+        'Jika ada panduan statis lain yang menyebut daftar peran secara umum (misalnya untuk akses baca panduan), JANGAN gunakan daftar tersebut untuk menentukan izin aksi — ikuti HANYA daftar kewenangan live di bawah ini.',
+        '',
+        'Daftar Peran (Roles) & Kewenangan Aktif di Database KMS:'
       ];
 
       for (const r of roles) {
@@ -688,6 +694,11 @@ export class AiRagHelper {
           lines.push('  *Kewenangan Fungsional:* Belum ada hak akses khusus yang dipetakan.');
         }
       }
+
+      lines.push('');
+      lines.push(
+        '- **Catatan Khusus PIC (Person in Charge) Aplikasi**: Pengguna yang ditunjuk sebagai PIC pada suatu aplikasi secara kontekstual berhak mengedit 10 seksi dokumentasi versi DRAFT dan mengajukan review untuk aplikasi yang dipimpinnya tersebut.'
+      );
 
       const rbacSummary = lines.join('\n');
 
