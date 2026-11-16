@@ -23,13 +23,17 @@ const sessionNotice = ref('')
 const isSubmitting = ref(false)
 const isSuccess = ref(false)
 
-const { user, login } = useAuth()
+const { user, isChecking, login } = useAuth()
 
-onMounted(() => {
-  if (user.value) {
-    navigateTo('/')
-  }
-})
+watch(
+  [user, isChecking],
+  ([currentUser, checking]) => {
+    if (!checking && currentUser) {
+      navigateTo('/', { replace: true })
+    }
+  },
+  { immediate: true }
+)
 
 const handleLogin = async () => {
   // Prevent duplicate concurrent submissions or repeated clicks
