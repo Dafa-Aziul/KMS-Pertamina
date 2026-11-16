@@ -18,7 +18,10 @@ const envSchema = z.object({
   AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
   AI_CHAT_MODEL: z.string().default('gemini-3.8-flash'),
   VECTOR_STORAGE_PATH: z.string().default('./storage/vectors'),
-  AI_AUDIT_LOG_PATH: z.string().default('./storage/logs/ai-audit.jsonl')
+  AI_AUDIT_LOG_PATH: z.string().default('./storage/logs/ai-audit.jsonl'),
+  RATE_LIMIT_ENABLED: z
+    .preprocess((val) => (val === undefined ? true : val !== 'false' && val !== false), z.boolean())
+    .default(true)
 });
 
 const parsed = envSchema.safeParse(process.env);

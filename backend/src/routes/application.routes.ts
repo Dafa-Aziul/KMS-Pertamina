@@ -7,6 +7,12 @@ import { authGuard } from '@/middlewares/auth.middleware';
 import { requirePermission } from '@/middlewares/permission.middleware';
 import { requireResourceAccess } from '@/middlewares/resource.middleware';
 import { uploadImage } from '@/middlewares/upload.middleware';
+import {
+  searchComputeLimiter,
+  standardReadLimiter,
+  standardWriteLimiter,
+  uploadHeavyLimiter
+} from '@/middlewares/rate-limit.middleware';
 import { PERMISSIONS } from '@/constants/permissions';
 
 const router = Router();
@@ -25,12 +31,14 @@ router.use(authGuard);
 
 router.get(
   '/',
+  standardReadLimiter,
   requirePermission(PERMISSIONS.APPLICATION_VIEW),
   ApplicationController.list
 );
 
 router.post(
   '/',
+  uploadHeavyLimiter,
   requirePermission(PERMISSIONS.APPLICATION_CREATE),
   prepareAppIdForUpload,
   uploadImage('app-icon').single('icon'),
@@ -39,6 +47,7 @@ router.post(
 
 router.get(
   '/:appId',
+  standardReadLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.APPLICATION_VIEW),
   ApplicationController.getById
@@ -46,6 +55,7 @@ router.get(
 
 router.put(
   '/:appId',
+  uploadHeavyLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.APPLICATION_UPDATE),
   uploadImage('app-icon').single('icon'),
@@ -54,6 +64,7 @@ router.put(
 
 router.delete(
   '/:appId',
+  standardWriteLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.APPLICATION_DELETE),
   ApplicationController.delete
@@ -61,6 +72,7 @@ router.delete(
 
 router.post(
   '/:appId/users',
+  standardWriteLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.APPLICATION_ASSIGN_USER),
   ApplicationController.assignUsers
@@ -68,6 +80,7 @@ router.post(
 
 router.delete(
   '/:appId/users/:userId',
+  standardWriteLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.APPLICATION_ASSIGN_USER),
   ApplicationController.removeUser
@@ -75,6 +88,7 @@ router.delete(
 
 router.get(
   '/:appId/mindmap',
+  searchComputeLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.APPLICATION_VIEW),
   MindmapController.getMindmap
@@ -84,6 +98,7 @@ router.get(
 
 router.get(
   '/:appId/versions',
+  standardReadLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.VERSION_VIEW),
   ApplicationController.listVersions
@@ -91,6 +106,7 @@ router.get(
 
 router.get(
   '/:appId/versions/:versionId',
+  standardReadLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.VERSION_VIEW),
   ApplicationController.getVersionById
@@ -98,6 +114,7 @@ router.get(
 
 router.post(
   '/:appId/versions',
+  uploadHeavyLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.VERSION_CREATE),
   ApplicationController.addVersion
@@ -105,6 +122,7 @@ router.post(
 
 router.post(
   '/:appId/versions/:versionId/submit',
+  uploadHeavyLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.VERSION_SUBMIT),
   ApplicationController.submitVersion
@@ -112,6 +130,7 @@ router.post(
 
 router.delete(
   '/:appId/versions/:versionId',
+  standardWriteLimiter,
   requireResourceAccess('application'),
   requirePermission(PERMISSIONS.VERSION_DELETE),
   ApplicationController.deleteVersion
