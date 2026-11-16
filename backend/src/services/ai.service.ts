@@ -160,6 +160,15 @@ export class AiService {
       for (const guideChunk of platformGuideChunks) {
         candidateMap.set(guideChunk.source_label, guideChunk);
       }
+
+      // Dynamic Live RBAC Context: Inject latest database roles & permissions when asking about authorization
+      if (AiRagHelper.isRbacOrPermissionInquiry(enrichedQuery)) {
+        const liveRbacChunk = await AiRagHelper.getLiveRbacContext();
+        if (liveRbacChunk) {
+          candidateMap.set(liveRbacChunk.source_label, liveRbacChunk);
+        }
+      }
+
       for (const rawChunk of rawCandidates) {
         if (!candidateMap.has(rawChunk.source_label)) {
           candidateMap.set(rawChunk.source_label, rawChunk);

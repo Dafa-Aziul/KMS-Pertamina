@@ -14,6 +14,8 @@ KMS menstrukturkan repositori dokumentasi ke dalam tingkatan hierarkis sebagai b
 4. **Application Version**: Wadah snapshot versi dokumentasi (Draft -> Review -> Published).
 
 ## 2. Tata Cara Membuat Proyek Baru
+Kewenangan Akses: Fitur pembuatan proyek baru diperuntukkan bagi pengguna dengan peran **Super Administrator** dan **Department Manager** (memiliki izin `PROJECT_CREATE`). Peran Team Leader, Developer, dan VP dapat melihat dan mengelola aplikasi di dalam proyek yang ditugaskan kepada mereka.
+
 Untuk membuat proyek baru di KMS:
 1. Navigasikan ke menu **"Projects"** (`/projects`) pada sidebar navigasi.
 2. Klik tombol **"+ Buat Proyek Baru"** di sudut kanan atas tabel atau daftar proyek.
@@ -34,6 +36,8 @@ Untuk membuat proyek baru di KMS:
 4. Klik **"Simpan Perubahan"** (`PUT /projects/:projectId`).
 
 ## 4. Tata Cara Menambahkan Aplikasi Baru
+Kewenangan Akses: Penambahan aplikasi baru dapat dilakukan oleh **Department Manager**, **Team Leader**, dan **Super Administrator** (memiliki izin `APPLICATION_CREATE`).
+
 Setiap aplikasi bernaung di bawah satu proyek tertentu:
 1. Masuk ke halaman detail proyek yang bersangkutan, atau buka menu **"Applications"** (`/applications`).
 2. Klik tombol **"+ Tambah Aplikasi Baru"**.

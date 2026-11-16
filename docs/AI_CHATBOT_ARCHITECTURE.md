@@ -54,9 +54,10 @@ Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang k
 │ • Contextual Query Rewriter            │ │ • Trigger saat Versi PUBLISHED    │
 │ • RBAC-Scoped LRU Cache (TTL 15 menit) │ │ • In-Memory Sequential FIFO Queue │
 │ • Cosine Similarity Search (Top-K = 5) │ │ • Serializer 10 Seksi Database    │
-│ • Similarity Gate (Score >= 0.55)      │ │ • Document Parser (unpdf/mammoth) │
-│ • Deduplikasi Sumber & Indexing [1],[2]│ │ • Text Chunker (600 chars, 80 ovl)│
-│ • 3-Layer Prompt Guardrails            │ │ • Delete-Then-Insert per app_id   │
+│ • Dynamic Live RBAC Context Injection  │ │ • Document Parser (unpdf/mammoth) │
+│ • Similarity Gate (Score >= 0.55)      │ │ • Text Chunker (600 chars, 80 ovl)│
+│ • Deduplikasi Sumber & Indexing [1],[2]│ │ • Delete-Then-Insert per app_id   │
+│ • 3-Layer Prompt Guardrails            │ │                                   │
 └──────────────────┬─────────────────────┘ └───────────────┬───────────────────┘
                    │                                       │
                    └───────────────────┬───────────────────┘

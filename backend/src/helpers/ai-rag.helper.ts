@@ -578,7 +578,7 @@ export class AiRagHelper {
 
     for (const match of topMatches) {
       const excerpt = match.guide.content.slice(0, 1400).trim();
-      const contextualizedText = `[PANDUAN RESMI FITUR KMS: ${match.guide.title} | Target Route: ${match.guide.targetRoute} | Izin Akses: ${match.guide.allowedRoles.join(', ')}]\n${excerpt}`;
+      const contextualizedText = `[PANDUAN RESMI FITUR KMS: ${match.guide.title} | Navigasi Menu: ${match.guide.targetRoute}]\n${excerpt}`;
 
       resultChunks.push({
         id: `guide-${match.guide.targetRoute.replace(/[^a-zA-Z0-9]/g, '')}`,
@@ -598,6 +598,116 @@ export class AiRagHelper {
     }
 
     return resultChunks;
+  }
+
+  /**
+   * Checks whether the user's query asks about roles, permissions, or who is authorized to perform an action.
+   */
+  static isRbacOrPermissionInquiry(message: string): boolean {
+    const cleaned = message
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // 1. Explicit role / permission / RBAC terms
+    if (
+      cleaned.includes('hak akses') ||
+      cleaned.includes('kewenangan') ||
+      cleaned.includes('wewenang') ||
+      cleaned.includes('izin') ||
+      cleaned.includes('permission') ||
+      cleaned.includes('daftar role') ||
+      cleaned.includes('role apa') ||
+      cleaned.includes('peran apa') ||
+      cleaned.includes('tabel rbac') ||
+      cleaned.includes('rbac')
+    ) {
+      return true;
+    }
+
+    // 2. "Siapa yang (bisa/dapat/berhak/berwenang/boleh)..."
+    if (
+      /siapa\s+(yang\s+)?(bisa|dapat|berhak|berwenang|boleh|punya akses)/.test(cleaned) ||
+      /(bisa|dapat|berhak|berwenang|boleh)\s+(dilakukan|dibuat|diakses|diapprove)\s+oleh\s+siapa/.test(cleaned)
+    ) {
+      return true;
+    }
+
+    // 3. "Apakah (role) bisa/dapat/berhak..."
+    if (
+      /apakah\s+(super admin|vp|manager|team leader|developer|pic|intern|user|pengguna)\s+(bisa|dapat|berhak|boleh|punya izin)/.test(
+        cleaned
+      )
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Fetches all active roles and their granular permissions live from the database,
+   * translating raw permission codes into human-readable functional capabilities.
+   */
+  static async getLiveRbacContext(): Promise<ScoredKnowledgeChunk | null> {
+    try {
+      const roles = await prisma.roles.findMany({
+        include: {
+          role_permissions: {
+            include: { permission: true }
+          }
+        },
+        orderBy: { created_at: 'asc' }
+      });
+
+      if (roles.length === 0) return null;
+
+      const lines: string[] = [
+        'Berikut adalah data master kewenangan dan hak akses (RBAC) resmi yang saat ini berlaku di database KMS:'
+      ];
+
+      for (const r of roles) {
+        const perms = r.role_permissions.map((rp) => rp.permission).filter(Boolean);
+        const permDescriptions = perms.map((p) => p.description || p.permission_name);
+
+        lines.push('');
+        lines.push(`- **${r.role_name} (${r.role_code})**:`);
+        if (r.description) {
+          lines.push(`  *Deskripsi:* ${r.description}`);
+        }
+        if (r.role_code === 'ROLE_SUPER_ADMIN') {
+          lines.push(
+            '  *Kewenangan Fungsional:* Memiliki hak akses penuh (Super Administrator) untuk mengelola seluruh proyek, aplikasi, pengguna, peran, dan konfigurasi sistem.'
+          );
+        } else if (permDescriptions.length > 0) {
+          lines.push(`  *Kewenangan Fungsional:* ${permDescriptions.join(', ')}.`);
+        } else {
+          lines.push('  *Kewenangan Fungsional:* Belum ada hak akses khusus yang dipetakan.');
+        }
+      }
+
+      const rbacSummary = lines.join('\n');
+
+      return {
+        id: 'live-rbac-matrix',
+        vector: [],
+        text: `[TABEL MASTER HAK AKSES & PERAN (RBAC) TERBARU KMS DARI DATABASE]\n${rbacSummary}`,
+        project_id: 'SYSTEM',
+        app_id: 'SYSTEM_KMS',
+        app_name: 'Master Hak Akses KMS',
+        version_id: 'SYSTEM',
+        version_number: '1.0.0',
+        source_type: 'PLATFORM_GUIDE',
+        section_tab: '/admin/roles',
+        document_id: 'ALL',
+        source_label: 'Master Hak Akses & Peran KMS (Live Database)',
+        score: 1.0
+      };
+    } catch (err) {
+      console.warn('[AiRagHelper] Failed to query live RBAC context:', err);
+      return null;
+    }
   }
 
   /**
