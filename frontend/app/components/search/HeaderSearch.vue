@@ -310,10 +310,10 @@ onUnmounted(() => {
 
 <template>
   <div ref="containerRef" class="relative w-72 sm:w-96 lg:w-[460px]">
-    <!-- Search Bar Input (Anchor) -->
+    <!-- Search Bar Input (Anchor - PREMCO Uniform h-10 Style) -->
     <div
-      class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white border transition duration-150 shadow-[0_4px_16px_rgba(23,70,111,0.06)]"
-      :class="isOpen ? 'border-[#0066b3] ring-4 ring-blue-500/10' : 'border-[#eaf1f6] hover:border-slate-300'"
+      class="flex items-center gap-2.5 h-10 px-3.5 rounded-xl bg-white border transition duration-150 shadow-2xs"
+      :class="isOpen ? 'border-[#0066b3] ring-4 ring-blue-500/10' : 'border-slate-200/80 hover:border-slate-300'"
     >
       <Search class="w-4 h-4 text-[#0066b3] shrink-0" />
       
@@ -322,7 +322,7 @@ onUnmounted(() => {
         v-model="query"
         type="text"
         placeholder="Cari apa saja di KMS..."
-        class="w-full bg-transparent border-0 outline-none text-xs text-slate-800 placeholder:text-slate-400 font-medium"
+        class="w-full bg-transparent border-0 outline-none text-sm text-slate-800 placeholder:text-slate-400 font-medium"
         @focus="onFocus"
         @keydown="handleKey"
       />

@@ -13,7 +13,7 @@ export interface KmsKnowledgeChunkRecord {
   app_name: string;
   version_id: string;
   version_number: string;
-  source_type: 'SECTION' | 'DOCUMENT';
+  source_type: 'SECTION' | 'DOCUMENT' | 'PLATFORM_GUIDE';
   section_tab: string;
   document_id: string;
   source_label: string;
@@ -131,7 +131,7 @@ export class VectorStore {
         app_name: String(row.app_name),
         version_id: String(row.version_id),
         version_number: String(row.version_number),
-        source_type: row.source_type === 'DOCUMENT' ? 'DOCUMENT' : 'SECTION',
+        source_type: (row.source_type as 'SECTION' | 'DOCUMENT' | 'PLATFORM_GUIDE') || 'SECTION',
         section_tab: String(row.section_tab),
         document_id: String(row.document_id || ''),
         source_label: String(row.source_label),

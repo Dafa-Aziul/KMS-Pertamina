@@ -32,6 +32,8 @@ export interface ApprovableAppScope {
     team_leader_id: string | null;
     manager_id: string | null;
     vp_id: string | null;
+    vp?: { id: string; role?: { role_code: string } | null } | null;
+    manager?: { id: string; role?: { role_code: string } | null } | null;
   };
 }
 
@@ -95,17 +97,37 @@ export class ApprovalHelper {
     }
 
     if (pendingTier === APPROVAL_TIER.MANAGER) {
+      // 1. Direct assignment match
+      if (app.project.manager_id === user.userId) {
+        return true;
+      }
+      // 2. If a specific Manager is assigned and it's another user, respect that assignment
+      if (app.project.manager_id && app.project.manager?.role?.role_code === SYSTEM_ROLES.MANAGER) {
+        return false;
+      }
+      // 3. Fallback: Function-level Manager authority
       return (
-        app.project.manager_id === user.userId ||
+        (user.roleCode === SYSTEM_ROLES.MANAGER ||
+          PermissionCache.hasPermission(user.roleId, PERMISSIONS.APPROVAL_ACTION_MGR)) &&
         app.project.function_id === user.functionId
       );
     }
 
     if (pendingTier === APPROVAL_TIER.VP) {
-      if (app.project.vp_id && app.project.vp_id !== user.userId && user.roleCode !== SYSTEM_ROLES.VP) {
+      // 1. Direct assignment match
+      if (app.project.vp_id === user.userId) {
+        return true;
+      }
+      // 2. If a specific VP is assigned and it's another user, respect that assignment
+      if (app.project.vp_id && app.project.vp?.role?.role_code === SYSTEM_ROLES.VP) {
         return false;
       }
-      return true;
+      // 3. Fallback: Function-level VP authority
+      return (
+        (user.roleCode === SYSTEM_ROLES.VP ||
+          PermissionCache.hasPermission(user.roleId, PERMISSIONS.APPROVAL_ACTION_VP)) &&
+        app.project.function_id === user.functionId
+      );
     }
 
     return false;
@@ -125,7 +147,7 @@ export class ApprovalHelper {
     if (!hasPerm) {
       throw AppError.forbidden(
         'FORBIDDEN_TIER_PERMISSION',
-        'Akses ditolak. Anda tidak memiliki wewenang pada tahap persetujuan ini.'
+        `Akses ditolak. Anda tidak memiliki izin persetujuan pada tahap '${pendingTier}'.`
       );
     }
 
@@ -142,10 +164,16 @@ export class ApprovalHelper {
       if (pendingTier === APPROVAL_TIER.MANAGER) {
         throw AppError.forbidden(
           'FORBIDDEN_RESOURCE',
-          'Aplikasi ini tidak berada di bawah divisi atau wewenang manajerial Anda.'
+          'Anda tidak terdaftar sebagai Manager yang berwenang untuk proyek atau divisi ini.'
         );
       }
-      throw AppError.forbidden('FORBIDDEN_RESOURCE', 'Anda bukan VP yang ditugaskan pada proyek ini.');
+      if (pendingTier === APPROVAL_TIER.VP) {
+        throw AppError.forbidden(
+          'FORBIDDEN_RESOURCE',
+          'Anda tidak terdaftar sebagai Vice President (VP) yang berwenang untuk proyek atau divisi ini.'
+        );
+      }
+      throw AppError.forbidden('FORBIDDEN_RESOURCE', 'Akses persetujuan ditolak.');
     }
   }
 }

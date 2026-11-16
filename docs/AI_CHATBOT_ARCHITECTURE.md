@@ -8,13 +8,16 @@
 
 ## 1. Overview Sistem & Latar Belakang
 
-Fitur **KMS AI Knowledge Assistant** adalah asisten cerdas berbasis **Hybrid RAG (Retrieval-Augmented Generation)** yang dirancang untuk menjawab pertanyaan teknis maupun bisnis seputar dokumentasi sistem aplikasi di lingkungan enterprise Pertamina.
+Fitur **KMS AI Knowledge Assistant** adalah asisten cerdas berbasis **Hybrid RAG (Retrieval-Augmented Generation)** yang dirancang untuk menjawab:
+1. **Pertanyaan Teknis & Arsitektur Aplikasi:** Berdasarkan dokumentasi sistem aplikasi berstatus `PUBLISHED` di lingkungan KMS.
+2. **Tata Cara Penggunaan Fitur KMS (How-To / SOP):** Berdasarkan panduan resmi fitur platform KMS (`docs/platform-guide/*.md`), seperti cara melakukan persetujuan (approval), manajemen proyek, kloning versi (`addVersion`), upload berkas dokumen, dan hak akses.
+3. **Interaksi Percakapan Sederhana (Conversational Pleasantries):** Merespons sapaan ramah ("halo", "selamat pagi"), ucapan terima kasih, dan identitas asisten secara instan (0 ms, hemat kuota token) tanpa memicu penolakan out-of-context.
 
 Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang ketat:
-1. **Hybrid Knowledge Source:** Menjawab data terstruktur dari tabel MySQL (10 Seksi Dokumentasi) **sekaligus** mengekstrak teks mendalam dari berkas lampiran fisik (`.pdf`, `.docx`, `.txt`, `.md`).
-2. **Strict Zero-Trust RBAC:** Pengguna **hanya** dapat memperoleh jawaban dari aplikasi yang menjadi hak akses resminya di KMS (mengikuti hierarki `ResourceScopeHelper`).
-3. **Immutability Principle (Hanya Versi `PUBLISHED`):** Pengetahuan AI hanya bersumber dari versi yang sah dan telah disetujui pimpinan (*published*). Draf atau versi yang sedang ditinjau tidak pernah di-index.
-4. **Interactive Deep-Linked Citations (`[1]`, `[2]`):** Setiap klaim jawaban menyertakan kartu sumber rujukan yang dapat diklik untuk berpindah langsung ke tab seksi atau dokumen terkait di frontend.
+1. **Dual Knowledge Base:** Menjawab data terstruktur dari tabel MySQL (10 Seksi Dokumentasi) dan teks berkas lampiran (`.pdf`, `.docx`) aplikasi berstatus PUBLISHED, **serta** panduan resmi fitur KMS (`SYSTEM_KMS`).
+2. **Strict Zero-Trust RBAC & Role-Scoped Guides:** Pengguna **hanya** dapat memperoleh jawaban dari aplikasi yang menjadi hak akses resminya di KMS (mengikuti hierarki `ResourceScopeHelper`). Panduan fitur sensitif (misal: manajemen role) difilter agar hanya dapat dilihat oleh peran yang berwenang (misal: Super Admin).
+3. **Immutability Principle (Hanya Versi `PUBLISHED`):** Pengetahuan AI aplikasi hanya bersumber dari versi yang sah dan telah disetujui pimpinan (*published*). Draf atau versi yang sedang ditinjau tidak pernah di-index.
+4. **Interactive Deep-Linked Citations (`[1]`, `[2]`):** Setiap klaim jawaban menyertakan kartu sumber rujukan yang dapat diklik untuk berpindah langsung ke tab seksi, dokumen, atau rute fitur terkait (`target_route`).
 5. **Real-Time Token Streaming (SSE):** Aliran kata demi kata menggunakan Server-Sent Events tanpa membebani browser dengan polling atau overhead WebSocket.
 
 ---
@@ -51,9 +54,10 @@ Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang k
 │ • Contextual Query Rewriter            │ │ • Trigger saat Versi PUBLISHED    │
 │ • RBAC-Scoped LRU Cache (TTL 15 menit) │ │ • In-Memory Sequential FIFO Queue │
 │ • Cosine Similarity Search (Top-K = 5) │ │ • Serializer 10 Seksi Database    │
-│ • Similarity Gate (Score >= 0.55)      │ │ • Document Parser (unpdf/mammoth) │
-│ • Deduplikasi Sumber & Indexing [1],[2]│ │ • Text Chunker (600 chars, 80 ovl)│
-│ • 3-Layer Prompt Guardrails            │ │ • Delete-Then-Insert per app_id   │
+│ • Dynamic Live RBAC Context Injection  │ │ • Document Parser (unpdf/mammoth) │
+│ • Similarity Gate (Score >= 0.55)      │ │ • Text Chunker (600 chars, 80 ovl)│
+│ • Deduplikasi Sumber & Indexing [1],[2]│ │ • Delete-Then-Insert per app_id   │
+│ • 3-Layer Prompt Guardrails            │ │                                   │
 └──────────────────┬─────────────────────┘ └───────────────┬───────────────────┘
                    │                                       │
                    └───────────────────┬───────────────────┘
@@ -92,8 +96,8 @@ Vektor disimpan di direktori lokal `./storage/vectors` menggunakan Apache Arrow 
 | `app_name` | `VARCHAR(150)` | Nama aplikasi untuk tampilan kartu sitasi. |
 | `version_id` | `VARCHAR(36)` | UUID versi `PUBLISHED` aktif. |
 | `version_number` | `VARCHAR(30)` | Label versi (contoh: `"1.0.0"`). |
-| `source_type` | `'SECTION' \| 'DOCUMENT'` | Membedakan data tabel seksi vs berkas lampiran. |
-| `section_tab` | `VARCHAR(50)` | Kunci tab: `'about' \| 'information' \| 'links' \| 'roles' \| 'features' \| 'architecture' \| 'tech_stacks' \| 'history' \| 'team' \| 'documents'`. |
+| `source_type` | `'SECTION' \| 'DOCUMENT' \| 'PLATFORM_GUIDE'` | Membedakan data tabel seksi vs berkas lampiran vs panduan resmi fitur KMS. |
+| `section_tab` | `VARCHAR(50)` | Kunci tab (`'about' \| ... \| 'documents'`) atau target rute (`/approvals`, `/projects`, dll) jika `PLATFORM_GUIDE`. |
 | `document_id` | `VARCHAR(36)` | UUID berkas dokumen jika berasal dari Section 10 (kosong `''` jika seksi tabel). |
 | `source_label` | `VARCHAR(200)` | Label manusiawi untuk tombol sitasi (misal: `"Portal HC — 7. Tech Stacks"`). |
 
@@ -123,10 +127,21 @@ flowchart TD
 
 Untuk mencegah kebocoran data, halusinasi, dan perintah di luar konteks (*jailbreak* / *coding request*):
 
-1. **Lapis 1: Cosine Similarity Gate (`>= 0.55`)**
-   - Jika pertanyaan user memiliki skor kemiripan tertinggi `< 0.55` dengan seluruh dokumen KMS yang diizinkan, backend **langsung mengembalikan pesan penolakan sopan tanpa memanggil API LLM**. Menghemat 100% token generasi.
-2. **Lapis 2: Closed-Book & Out-of-Scope Guardrails**
+1. **Lapis 1: Similarity Score Gate & Contextual Application Fallbacks**
+   - Jika pertanyaan user memiliki skor kemiripan tertinggi di bawah ambang batas (threshold), backend **langsung mengembalikan pesan penjelasan kontekstual tanpa memanggil API LLM (menghemat 100% token generasi)**:
+     - **Inkuiri Langsung ("aplikasi saya apa saja?", "daftar aplikasi saya")**: Merespon instan (0 ms) daftar aplikasi dan memisahkan mana yang siap ditanyakan (`PUBLISHED`) dan yang masih dalam proses (`DRAFT` / `IN_REVIEW`).
+     - **User belum ditugaskan ke aplikasi apa pun**: Menginformasikan secara sopan bahwa akun belum memiliki penugasan aplikasi di KMS.
+     - **Aplikasi terdaftar namun belum ada versi `PUBLISHED`**: Menjelaskan secara transparan bahwa aplikasi user masih dalam tahap DRAFT/IN_REVIEW dan Asisten KMS hanya melayani dokumentasi dari versi PUBLISHED yang sah.
+     - **Pertanyaan menyebut aplikasi spesifik yang belum dipublikasikan**: Memberitahukan langsung bahwa aplikasi yang disebut masih dalam tahap pengembangan.
+     - **Pertanyaan tidak ditemukan pada aplikasi PUBLISHED**: Mengarahkan user dengan menyebutkan nama-nama aplikasi PUBLISHED yang dapat diaksesnya.
+2. **Lapis 2: Closed-Book, High-Level Tone & Out-of-Scope Guardrails**
    - AI hanya diperbolehkan menjawab berdasarkan blok `<kms_context>`.
+   - **Gaya Bahasa High-Level & Ramah Non-IT (Mandatory)**:
+     - Larangan menyebutkan endpoint API internal (misal `GET /api/v1/...`), kode program/script, atau skema kueri database.
+     - Fokus pada **kegunaan dan manfaat fitur** bagi pekerjaan operasional sehari-hari.
+     - Penjelasan aplikasi disusun dengan pendekatan **alur kerja operasional nyata (workflow-driven)**: siapa yang menggunakan, langkah prosesnya, dan hasil akhirnya.
+     - Istilah teknologi diterjemahkan menjadi **manfaat operasional & keandalan** (misal: sistem berbasis web, data tersimpan terpusat dan aman).
+     - Panduan SOP disajikan dalam **langkah praktis berurutan** dengan nama menu yang jelas.
    - Jika user mencampur pertanyaan KMS dengan permintaan membuat script/kodingan baru, tugas luar/kuliah, esai, resep, atau obrolan non-KMS lainnya, AI menjawab bagian KMS-nya saja dan menolak secara tegas namun sopan seluruh topik di luar konteks KMS.
    - Larangan mutlak (*Strict Negative Constraint*): Asisten dilarang bertindak sebagai general assistant, pembuat cerita/esai, atau *coding assistant* untuk kode baru di luar dokumentasi resmi.
 3. **Lapis 3: XML Sandboxing & Sandwich Defense**
@@ -160,7 +175,7 @@ Tambahkan variabel berikut pada file `backend/.env`:
 GEMINI_API_KEY="AIzaSy..."                        # Google AI Studio API Key
 AI_PROVIDER="gemini"                              # 'gemini' atau 'local'
 AI_EMBEDDING_MODEL="gemini-embedding-001"         # Model Embedding 768 dimensi
-AI_CHAT_MODEL="gemini-2.5-flash"                  # Model Chat LLM
+AI_CHAT_MODEL="gemini-3.8-flash"                  # Model Chat LLM
 VECTOR_STORAGE_PATH="./storage/vectors"           # Lokasi penyimpanan database LanceDB
 AI_AUDIT_LOG_PATH="./storage/logs/ai-audit.jsonl" # Berkas log audit query & knowledge gap
 ```

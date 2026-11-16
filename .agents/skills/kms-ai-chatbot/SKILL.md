@@ -76,13 +76,15 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
 
 ## 2. Core Architectural Rules (The 9 Golden AI Rules)
 
-1. **Hybrid Knowledge Source (Published Only)**:
-   - Only versions with status `PUBLISHED` (`is_active = true`) are indexed into LanceDB.
+1. **Hybrid Knowledge Source (Published Applications & Official Platform Guides)**:
+   - Only application versions with status `PUBLISHED` (`is_active = true`) are indexed into LanceDB.
    - `DRAFT`, `IN_REVIEW`, and `REJECTED` versions are **never** indexed to prevent unverified or volatile drafts from polluting corporate AI answers and wasting embedding tokens.
    - Both **Database Structured Data** (Project/App metadata + Sections 1–9) and **Unstructured Document Files** (Section 10 `.pdf`, `.docx`, `.txt`, `.md`) are serialized, chunked, and embedded.
+   - **KMS Platform Feature Guides** (`docs/platform-guide/*.md`) are indexed into LanceDB under `app_id = 'SYSTEM_KMS'`, allowing the AI Assistant to answer SOP and how-to questions about KMS features (Approval workflow, cloning, project management, 10 sections, documents, RBAC, etc.) while strictly forbidding external non-KMS tutorials.
+   - **Simple Conversational Pleasantries**: Friendly greetings (e.g. "halo", "selamat pagi"), thanks ("terima kasih"), and bot identity/status queries are answered cordially and immediately (0 ms, zero token waste) without triggering out-of-context blocks.
 2. **Embedded LanceDB & Delete-Then-Insert Lifecycle**:
    - Uses `@lancedb/lancedb` embedded directly inside the Node.js process (`./storage/vectors`). No external Docker container is required.
-   - Whenever a new version transitions to `PUBLISHED`, the ingestion worker **MUST** first execute `await table.delete("app_id = '<appId>'")` to purge stale vectors from previous versions before inserting the new version's chunks.
+   - Whenever a new version transitions to `PUBLISHED`, the ingestion worker **MUST** first execute `await table.delete("app_id = '<appId>'")` to purge stale vectors from previous versions before inserting the new version's chunks. Platform guides under `app_id = 'SYSTEM_KMS'` are similarly synced via `replaceAppChunks`.
 3. **Non-Blocking Sequential Ingestion Queue (`AiIngestionQueue`)**:
    - Triggered asynchronously (*fire-and-forget* after Prisma transaction commit) when the final approval tier publishes a version in `ApprovalService`, or manually via `POST /api/v1/ai/reindex`.
    - Jobs are processed **one application at a time (concurrency = 1)** via an in-memory FIFO queue with job deduplication and a 500 ms cooldown between jobs to prevent memory spikes during PDF parsing and avoid `HTTP 429` API rate limits.
@@ -123,10 +125,10 @@ Stored in `./storage/vectors/kms.lance` via `@lancedb/lancedb`:
 | **`app_name`** | `string` | Human-readable application name for citation pills. |
 | **`version_id`** | `string (UUID)` | Active `PUBLISHED` version UUID for deep-linking (`versions/:versionId`). |
 | **`version_number`** | `string` | SemVer string (e.g., `"1.0.0"`). |
-| **`source_type`** | `'SECTION' \| 'DOCUMENT'` | Distinguishes database section tables from extracted file attachments. |
-| **`section_tab`** | `string` | Frontend tab key matching `pages/applications/[id].vue`: `'about' \| 'information' \| 'links' \| 'roles' \| 'features' \| 'architecture' \| 'tech_stacks' \| 'history' \| 'team' \| 'documents'`. |
-| **`document_id`** | `string (UUID) \| ''` | Populated with `application_documents.id` when `source_type === 'DOCUMENT'` (empty string `''` when `'SECTION'`). |
-| **`source_label`** | `string` | Display label for the citation card (e.g., `"Portal HC v1.0.0 — Technology Stack"` or `"SOP_Deployment.pdf"`). |
+| **`source_type`** | `'SECTION' \| 'DOCUMENT' \| 'PLATFORM_GUIDE'` | Distinguishes database section tables, extracted file attachments, and official KMS platform feature guides (`docs/platform-guide/*.md`). |
+| **`section_tab`** | `string` | Frontend tab key or target route: `'about' \| 'information' \| 'links' \| 'roles' \| 'features' \| 'architecture' \| 'tech_stacks' \| 'history' \| 'team' \| 'documents'` (or target route `/approvals`, `/projects`, etc. when `PLATFORM_GUIDE`). |
+| **`document_id`** | `string (UUID) \| ''` | Populated with `application_documents.id` when `source_type === 'DOCUMENT'`, or role permissions string (e.g. `'ALL'` or `'SUPER_ADMIN,VP,MANAGER,TEAM_LEADER'`) when `'PLATFORM_GUIDE'`. |
+| **`source_label`** | `string` | Display label for the citation card (e.g., `"Portal HC v1.0.0 — Technology Stack"`, `"SOP_Deployment.pdf"`, or `"Panduan Fitur: Alur Persetujuan (Approval)"`). |
 
 ---
 

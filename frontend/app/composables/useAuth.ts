@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/vue-query'
+
 export interface AuthUser {
   id: string
   name: string
@@ -5,6 +7,7 @@ export interface AuthUser {
   role: string
   role_name: string
   division: string
+  function_id?: string
   job_title: string
   status: string
   is_active: boolean
@@ -16,6 +19,10 @@ export function useAuth() {
   const isChecking = useState<boolean>('auth_checking', () => true)
 
   const { fetchApi } = useApi()
+  let queryClient: any = null
+  try {
+    queryClient = useQueryClient()
+  } catch {}
 
   const isSuperAdmin = computed(() => {
     return user.value?.role === 'ROLE_SUPER_ADMIN' || permissions.value.includes('*')
@@ -54,6 +61,9 @@ export function useAuth() {
     if (res.success && res.data) {
       user.value = res.data.user
       permissions.value = res.data.permissions || []
+      try {
+        queryClient?.clear()
+      } catch {}
     }
     return res
   }
@@ -72,8 +82,22 @@ export function useAuth() {
     } finally {
       user.value = null
       permissions.value = []
+      try {
+        queryClient?.clear()
+      } catch {}
       navigateTo('/login')
     }
+  }
+
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string
+  ) => {
+    return await fetchApi('/auth/change-password', {
+      method: 'PATCH',
+      body: { currentPassword, newPassword, confirmPassword },
+    })
   }
 
   return {
@@ -85,5 +109,6 @@ export function useAuth() {
     fetchCurrentUser,
     login,
     logout,
+    changePassword,
   }
 }

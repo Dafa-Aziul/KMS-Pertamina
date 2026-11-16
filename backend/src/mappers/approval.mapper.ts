@@ -47,9 +47,16 @@ export class ApprovalMapper {
         id: v.application.id,
         application_name: v.application.application_name,
         image_url: v.application.image_url,
+        pic_id: v.application.pic_id ?? null,
         project_id: v.application.project_id,
         project_name: v.application.project.project_name,
-        division: v.application.project.function?.name ?? null
+        division: v.application.project.function?.name ?? null,
+        function_id: v.application.project.function_id ?? null,
+        team_leader_id: v.application.project.team_leader_id ?? null,
+        manager_id: v.application.project.manager_id ?? null,
+        vp_id: v.application.project.vp_id ?? null,
+        vp_role_code: v.application.project.vp?.role?.role_code ?? null,
+        manager_role_code: v.application.project.manager?.role?.role_code ?? null
       },
       approval_progress: {
         approval_tier_target: v.application.approval_tier_target,

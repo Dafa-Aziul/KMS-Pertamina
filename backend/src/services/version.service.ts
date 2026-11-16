@@ -220,6 +220,8 @@ export class VersionService {
         );
       }
 
+      await VersionHelper.verifyAllSectionsComplete(versionId, tx);
+
       const wasRejectedBefore = version.status === VERSION_STATUS.REJECTED;
 
       const integrity = await computeVersionSnapshotIntegrity(tx, versionId);

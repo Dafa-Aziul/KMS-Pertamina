@@ -142,10 +142,10 @@ const selectPersona = (userEmail: string, userPass: string) => {
               </div>
             </Transition>
 
-            <!-- Form Fields -->
+            <!-- Form Fields (PREMCO Character) -->
             <form @submit.prevent="handleLogin" class="space-y-4">
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                <label class="block text-sm font-semibold text-slate-700 mb-1.5">
                   Email
                 </label>
                 <div class="relative flex items-center">
@@ -156,13 +156,13 @@ const selectPersona = (userEmail: string, userPass: string) => {
                     required
                     :disabled="isSubmitting || isSuccess"
                     placeholder="nama@kms.local"
-                    class="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-xs font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400 disabled:opacity-75 disabled:bg-slate-100"
+                    class="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-sm font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400 disabled:opacity-75 disabled:bg-slate-100"
                   />
                 </div>
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                <label class="block text-sm font-semibold text-slate-700 mb-1.5">
                   Kata Sandi
                 </label>
                 <div class="relative flex items-center">
@@ -173,7 +173,7 @@ const selectPersona = (userEmail: string, userPass: string) => {
                     required
                     :disabled="isSubmitting || isSuccess"
                     placeholder="Masukkan password"
-                    class="w-full h-11 pl-10 pr-11 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-xs font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 font-mono disabled:opacity-75 disabled:bg-slate-100"
+                    class="w-full h-11 pl-10 pr-11 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-sm font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 font-mono disabled:opacity-75 disabled:bg-slate-100"
                   />
                   <button
                     type="button"
@@ -195,12 +195,12 @@ const selectPersona = (userEmail: string, userPass: string) => {
                     v-model="rememberMe"
                     type="checkbox"
                     :disabled="isSubmitting || isSuccess"
-                    class="rounded text-[#0066b3] focus:ring-[#0066b3] w-3.5 h-3.5 disabled:opacity-50"
+                    class="rounded text-[#0066b3] focus:ring-[#0066b3] w-4 h-4 disabled:opacity-50"
                   />
-                  <span class="text-[11px] font-semibold">Ingat saya</span>
+                  <span class="text-xs font-semibold">Ingat saya</span>
                 </label>
 
-                <span class="text-[11px] font-semibold text-[#0066b3] hover:underline cursor-pointer">
+                <span class="text-xs font-semibold text-[#0066b3] hover:underline cursor-pointer">
                   Lupa password?
                 </span>
               </div>
@@ -209,7 +209,7 @@ const selectPersona = (userEmail: string, userPass: string) => {
               <button
                 type="submit"
                 :disabled="isSubmitting || isSuccess"
-                class="w-full mt-2 h-11 px-4 rounded-xl text-white font-bold text-xs shadow-md transition-all duration-200 flex items-center justify-center gap-2 select-none"
+                class="w-full mt-2 h-11 px-4 rounded-xl text-white font-bold text-sm shadow-md transition-all duration-200 flex items-center justify-center gap-2 select-none"
                 :class="[
                   isSuccess
                     ? 'bg-emerald-600 hover:bg-emerald-600 shadow-emerald-600/20 cursor-default'

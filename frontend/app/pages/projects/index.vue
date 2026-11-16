@@ -6,6 +6,7 @@ import {
   Users,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ArrowUpRight,
   Plus,
   Pencil,
@@ -15,6 +16,8 @@ import {
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
+import CardGridSkeleton from '~/components/skeletons/CardGridSkeleton.vue'
+import AppPagination from '~/components/ui/AppPagination.vue'
 import { assetUrl } from '~/composables/useApi'
 
 const { fetchApi } = useApi()
@@ -294,26 +297,32 @@ onMounted(() => {
       <button class="font-bold text-slate-400 hover:text-slate-600" @click="formSuccess = ''">✕</button>
     </div>
 
-    <!-- Toolbar -->
-    <div class="mb-5 flex flex-col gap-3 sm:flex-row">
-      <label class="flex h-11 flex-1 items-center gap-3 rounded-xl border border-[#eaf1f6] bg-white px-4 shadow-[0_6px_22px_rgba(23,70,111,0.07)] focus-within:border-[#8bbbe8] focus-within:ring-4 focus-within:ring-blue-500/10">
-        <Search class="h-4 w-4 shrink-0 text-[#0066b3]" />
+    <!-- Toolbar (Compact & Inline ala PREMCO) -->
+    <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div class="relative flex-1">
+        <div class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+          <Search class="h-4 w-4 text-[#0066b3]" />
+        </div>
         <input
           v-model="search"
           type="search"
-          placeholder="Cari nama atau deskripsi proyek"
-          class="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+          placeholder="Cari nama atau deskripsi proyek..."
+          class="h-10 w-full rounded-xl border border-slate-200/80 bg-white pl-10 pr-4 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#0066b3] focus:ring-4 focus:ring-blue-500/10"
         />
-      </label>
+      </div>
 
-      <select
-        v-if="canFilterByFunction"
-        v-model="functionId"
-        class="h-11 rounded-xl border border-[#eaf1f6] bg-white px-3 text-sm text-slate-700 shadow-[0_6px_22px_rgba(23,70,111,0.07)] outline-none focus:border-[#8bbbe8] sm:w-64"
-      >
-        <option value="">Semua divisi</option>
-        <option v-for="fn in functions" :key="fn.id" :value="fn.id">{{ fn.name }}</option>
-      </select>
+      <div v-if="canFilterByFunction" class="relative shrink-0 sm:w-64">
+        <select
+          v-model="functionId"
+          class="h-10 w-full appearance-none rounded-xl border border-slate-200/80 bg-white pl-3.5 pr-8 text-sm text-slate-700 shadow-2xs outline-none transition focus:border-[#0066b3] focus:ring-4 focus:ring-blue-500/10"
+        >
+          <option value="">Semua Divisi / Fungsi</option>
+          <option v-for="fn in functions" :key="fn.id" :value="fn.id">{{ fn.name }}</option>
+        </select>
+        <div class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+          <ChevronDown class="h-4 w-4" />
+        </div>
+      </div>
     </div>
 
     <!-- Error -->
@@ -328,21 +337,7 @@ onMounted(() => {
     </div>
 
     <!-- Loading skeleton (Only when there are no projects loaded yet) -->
-    <div v-if="isLoading && !projects.length" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <div v-for="i in 6" :key="i" class="h-52 animate-pulse rounded-2xl border border-[#eaf1f6] bg-white p-5">
-        <div class="flex gap-3">
-          <div class="h-10 w-10 rounded-xl bg-slate-100"></div>
-          <div class="flex-1 space-y-2">
-            <div class="h-3 w-2/3 rounded bg-slate-100"></div>
-            <div class="h-3 w-1/3 rounded bg-slate-100"></div>
-          </div>
-        </div>
-        <div class="mt-5 space-y-2">
-          <div class="h-3 rounded bg-slate-100"></div>
-          <div class="h-3 w-4/5 rounded bg-slate-100"></div>
-        </div>
-      </div>
-    </div>
+    <CardGridSkeleton v-if="isLoading && !projects.length" :count="6" />
 
     <!-- Empty -->
     <div v-else-if="!projects.length && !errorMessage && !isLoading" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
@@ -441,29 +436,15 @@ onMounted(() => {
       </NuxtLink>
     </div>
 
-    <!-- Pagination -->
-    <div
-      v-if="meta && meta.total_pages > 1"
-      class="mt-6 flex items-center justify-between text-xs text-slate-500"
-    >
-      <span>Halaman {{ meta.page }} dari {{ meta.total_pages }} · {{ meta.total_items }} proyek</span>
-      <div class="flex gap-2">
-        <button
-          :disabled="!meta.has_prev"
-          class="button button-secondary"
-          @click="goToPage(page - 1)"
-        >
-          <ChevronLeft class="h-3.5 w-3.5" /> Sebelumnya
-        </button>
-        <button
-          :disabled="!meta.has_next"
-          class="button button-secondary"
-          @click="goToPage(page + 1)"
-        >
-          Berikutnya <ChevronRight class="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
+    <!-- Pagination (PREMCO Smart Jump-to-Page Style) -->
+    <AppPagination
+      v-if="meta"
+      :current-page="meta.page"
+      :total-pages="meta.total_pages"
+      :total-items="meta.total_items"
+      :disabled="isLoading"
+      @change-page="goToPage"
+    />
 
     <!-- Modal Tambah Proyek Baru -->
     <Teleport to="body">

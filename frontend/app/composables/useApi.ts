@@ -1,16 +1,24 @@
 export const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1'
 
+let cachedApiBaseUrl: string | null = null
+
 /**
  * Mendapatkan API Base URL secara dinamis dari Nuxt RuntimeConfig
  * Mendukung override via environment variable NUXT_PUBLIC_API_BASE
  */
 export function getApiBaseUrl(): string {
+  if (cachedApiBaseUrl) return cachedApiBaseUrl
   try {
     const config = useRuntimeConfig()
-    return (config.public?.apiBase as string) || DEFAULT_API_BASE_URL
+    const base = (config.public?.apiBase as string) || DEFAULT_API_BASE_URL
+    if (base) {
+      cachedApiBaseUrl = base
+      return base
+    }
   } catch {
-    return DEFAULT_API_BASE_URL
+    // fallback
   }
+  return DEFAULT_API_BASE_URL
 }
 
 export const API_BASE_URL = DEFAULT_API_BASE_URL
@@ -62,13 +70,23 @@ export function useApi() {
     const method = opts.method || 'GET'
 
     try {
+      const headers: Record<string, string> = { ...opts.headers }
+      if (import.meta.server) {
+        try {
+          const reqHeaders = useRequestHeaders(['cookie'])
+          if (reqHeaders?.cookie) {
+            headers.cookie = reqHeaders.cookie
+          }
+        } catch {
+          // ignore
+        }
+      }
+
       const response = await $fetch<ApiResponse<T>>(url, {
         method,
         body: opts.body,
         query: opts.query,
-        headers: {
-          ...opts.headers,
-        },
+        headers,
         credentials: 'include', // WAJIB untuk mengirim & menerima HttpOnly cookie kms_token
       })
 
@@ -94,8 +112,8 @@ export function useApi() {
       // Deteksi error gateway / proxy (502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout)
       const isGatewayError = status === 502 || status === 503 || status === 504
 
-      // Always log technical error to developer console (F12) for debugging
-      if (isDev) {
+      // Always log technical error to developer console (F12) for debugging, except expected 401 when not logged in
+      if (isDev && status !== 401) {
         console.error('[KMS API Error]', {
           method,
           endpoint: path,

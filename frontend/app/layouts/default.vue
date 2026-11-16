@@ -24,14 +24,8 @@ watch(isChecking, (val) => {
 </script>
 
 <template>
-  <div v-if="isChecking" class="min-h-screen flex items-center justify-center bg-[#F3F6FA]">
-    <div class="text-center">
-      <div class="inline-block w-8 h-8 border-4 border-[#0066b3] border-t-transparent rounded-full animate-spin mb-3"></div>
-      <p class="text-xs font-semibold text-slate-500">Memverifikasi sesi keamanan KMS...</p>
-    </div>
-  </div>
-
-  <div v-else-if="user" class="shell min-h-screen bg-[#F3F6FA]" :class="{ 'shell-collapsed': isCollapsed }">
+  <!-- Permanent App Shell: Sidebar, Navbar, and Workspace NEVER unmount on page refresh -->
+  <div class="shell min-h-screen bg-[#F3F6FA]" :class="{ 'shell-collapsed': isCollapsed }">
     <!-- Mobile Menu Button (Hamburger toggle for screens <= 880px) -->
     <button
       type="button"
@@ -52,15 +46,15 @@ watch(isChecking, (val) => {
       aria-hidden="true"
     ></div>
 
-    <!-- Fixed Navy Sidebar -->
+    <!-- Fixed Navy Sidebar (Always Visible & Fixed) -->
     <Sidebar />
 
-    <!-- Main Workspace -->
+    <!-- Main Workspace (Always Visible & In Place) -->
     <div class="workspace" :class="{ 'workspace-collapsed': isCollapsed }">
-      <!-- Topbar Header with Integrated Browser-Style Search Bar -->
+      <!-- Topbar Header with Search Bar (Always Visible & In Place) -->
       <Header />
 
-      <!-- Page Content View -->
+      <!-- Page Content View (Dynamic contents refresh inside) -->
       <main>
         <slot />
       </main>

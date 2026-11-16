@@ -15,9 +15,10 @@ export type SseFrameWriter = (payload: Record<string, unknown>) => void;
 
 export class AiService {
   private static isBootstrapping = false;
+  private static platformGuidesBootstrapped = false;
 
   /**
-   * Ensures LanceDB is hydrated with active PUBLISHED versions if the vector store is brand new.
+   * Ensures LanceDB is hydrated with active PUBLISHED versions and platform guides if brand new.
    */
   private static async ensureVectorStoreBootstrapped(): Promise<void> {
     const exists = await VectorStore.hasKnowledgeTable();
@@ -25,6 +26,8 @@ export class AiService {
 
     this.isBootstrapping = true;
     try {
+      await AiIngestionHelper.indexPlatformGuides();
+
       const publishedVersions = await prisma.application_versions.findMany({
         where: { status: VERSION_STATUS.PUBLISHED, is_active: true },
         select: { id: true }
@@ -53,28 +56,59 @@ export class AiService {
     const userMessage = input.message.trim();
     const history = input.history || [];
 
+    // 0. Handle simple conversational pleasantries (greetings, thanks, identity)
+    const conversationalReply = AiRagHelper.detectSimpleConversation(userMessage);
+    if (conversationalReply) {
+      writeFrame({ type: 'sources', citations: [] });
+      writeFrame({ type: 'chunk', text: conversationalReply });
+      writeFrame({ type: 'done', used_indices: [], cached: false });
+
+      AiAuditLogger.log({
+        user_id: user.userId,
+        query: userMessage,
+        status: 'ANSWERED',
+        top_score: 1.0,
+        citations_count: 0,
+        cached: false,
+        latency_ms: Date.now() - startTime
+      });
+      return;
+    }
+
+    // 0b. Handle direct inquiries about accessible / assigned applications
+    if (AiRagHelper.isUserApplicationsInquiry(userMessage)) {
+      const appContext = await AiRagHelper.getUserApplicationContext(user);
+      const appListReply = AiRagHelper.buildUserApplicationsResponse(appContext, user);
+
+      writeFrame({ type: 'sources', citations: [] });
+      writeFrame({ type: 'chunk', text: appListReply });
+      writeFrame({ type: 'done', used_indices: [], cached: false });
+
+      AiAuditLogger.log({
+        user_id: user.userId,
+        query: userMessage,
+        status: 'ANSWERED',
+        top_score: 1.0,
+        citations_count: 0,
+        cached: false,
+        latency_ms: Date.now() - startTime
+      });
+      return;
+    }
+
+    // Ensure platform guides are indexed in LanceDB
+    if (!this.platformGuidesBootstrapped) {
+      this.platformGuidesBootstrapped = true;
+      try {
+        await AiIngestionHelper.indexPlatformGuides();
+      } catch (err) {
+        console.warn('[AiService] Failed to index platform guides:', err);
+      }
+    }
+
     try {
       // 1. Resolve RBAC-scoped application IDs
       const allowedAppIds = await AiRagHelper.resolveAllowedApplicationIds(user);
-
-      if (Array.isArray(allowedAppIds) && allowedAppIds.length === 0) {
-        const noAccessMsg =
-          'Maaf, akun Anda saat ini belum ditugaskan ke aplikasi atau proyek mana pun di dalam KMS, sehingga saya belum dapat mengakses dokumentasi untuk Anda.';
-        writeFrame({ type: 'sources', citations: [] });
-        writeFrame({ type: 'chunk', text: noAccessMsg });
-        writeFrame({ type: 'done', used_indices: [] });
-
-        AiAuditLogger.log({
-          user_id: user.userId,
-          query: userMessage,
-          status: 'NO_ACCESS',
-          top_score: 0,
-          citations_count: 0,
-          cached: false,
-          latency_ms: Date.now() - startTime
-        });
-        return;
-      }
 
       // 2. Ensure vector store is bootstrapped on first run
       await this.ensureVectorStoreBootstrapped();
@@ -115,14 +149,47 @@ export class AiService {
         5
       );
 
-      const topScore = rawCandidates.length > 0 ? rawCandidates[0].score : 0;
+      // Hybrid Retrieval: Merge high-precision matched platform guides
+      const platformGuideChunks = AiRagHelper.findRelevantPlatformGuides(
+        enrichedQuery,
+        user.roleCode
+      );
+
+      // Combine candidates: platform guide chunks prioritized when relevant
+      const candidateMap = new Map<string, typeof rawCandidates[0]>();
+      for (const guideChunk of platformGuideChunks) {
+        candidateMap.set(guideChunk.source_label, guideChunk);
+      }
+
+      // Dynamic Live RBAC Context: Inject latest database roles & permissions when asking about authorization
+      if (AiRagHelper.isRbacOrPermissionInquiry(enrichedQuery)) {
+        const liveRbacChunk = await AiRagHelper.getLiveRbacContext();
+        if (liveRbacChunk) {
+          candidateMap.set(liveRbacChunk.source_label, liveRbacChunk);
+        }
+      }
+
+      for (const rawChunk of rawCandidates) {
+        if (!candidateMap.has(rawChunk.source_label)) {
+          candidateMap.set(rawChunk.source_label, rawChunk);
+        }
+      }
+
+      const mergedCandidates = Array.from(candidateMap.values());
+      mergedCandidates.sort((a, b) => b.score - a.score);
+
+      const topScore = mergedCandidates.length > 0 ? mergedCandidates[0].score : 0;
       const threshold = AiRagHelper.getSimilarityThreshold();
-      const relevantChunks = rawCandidates.filter((c) => c.score >= threshold);
+      const relevantChunks = mergedCandidates.filter((c) => c.score >= threshold);
 
       // 6. Layer 1 Guardrail: Similarity Score Gate
       if (relevantChunks.length === 0) {
-        const fallbackMsg =
-          'Maaf, saya tidak menemukan informasi yang relevan pada dokumentasi aplikasi berstatus PUBLISHED yang Anda miliki aksesnya. Pastikan pertanyaan Anda berkaitan dengan aplikasi, arsitektur, fitur, atau dokumen resmi di KMS.';
+        const appContext = await AiRagHelper.getUserApplicationContext(user);
+        const fallbackMsg = await AiRagHelper.buildFallbackNoMatchResponse(
+          appContext,
+          user,
+          userMessage
+        );
         writeFrame({ type: 'sources', citations: [] });
         writeFrame({ type: 'chunk', text: fallbackMsg });
         writeFrame({ type: 'done', used_indices: [] });
@@ -145,7 +212,7 @@ export class AiService {
         formattedContext,
         fallbackSummary,
         appIdsInvolved
-      } = AiRagHelper.deduplicateAndIndexSources(relevantChunks);
+      } = AiRagHelper.deduplicateAndIndexSources(relevantChunks, user.roleCode);
 
       // Emit citations immediately so Frontend can render source pills right away
       writeFrame({ type: 'sources', citations });
@@ -227,12 +294,15 @@ export class AiService {
   }
 
   /**
-   * Enqueues all active PUBLISHED versions across the system for vector indexing.
+   * Enqueues all active PUBLISHED versions across the system for vector indexing,
+   * and synchronizes official platform guides into LanceDB.
    */
   static async reindexAllPublished() {
+    await AiIngestionHelper.indexPlatformGuides();
     const queueResult = await AiIngestionQueue.enqueuePublishedVersions();
     return {
       ...queueResult,
+      platform_guides_reindexed: true,
       queue_status: AiIngestionQueue.getStatus()
     };
   }

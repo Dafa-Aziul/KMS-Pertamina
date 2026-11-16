@@ -1284,6 +1284,35 @@ export const swaggerSpec = {
         }
       }
     },
+    '/auth/change-password': {
+      patch: {
+        tags: ['1. Authentication'],
+        summary: '[Auth Guard] Ubah password pengguna yang sedang login',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['currentPassword', 'newPassword', 'confirmPassword'],
+                properties: {
+                  currentPassword: { type: 'string', example: 'OldPassword123!' },
+                  newPassword: { type: 'string', example: 'NewPassword123!' },
+                  confirmPassword: { type: 'string', example: 'NewPassword123!' }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          200: okResponse('Password berhasil diperbarui.', { type: 'object', nullable: true, example: null }),
+          400: commonErrorResponses[400],
+          401: commonErrorResponses[401],
+          403: commonErrorResponses[403],
+          422: commonErrorResponses[422]
+        }
+      }
+    },
 
     // 2. Dashboard, notifications (SSE), & global search
     '/dashboard/summary': {
@@ -2615,7 +2644,8 @@ export const swaggerSpec = {
         },
         responses: {
           200: {
-            description: 'Aliran event SSE (`sources`, `chunk`, `done`, `error`).',
+            description:
+              'Aliran event SSE (`sources`, `chunk`, `done`, `error`). Mendukung dokumentasi teknis aplikasi berstatus Published, panduan fitur platform KMS (`PLATFORM_GUIDE`), serta sapaan percakapan ringan.',
             content: {
               'text/event-stream': {
                 schema: {

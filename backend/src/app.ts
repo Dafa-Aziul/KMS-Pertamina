@@ -5,7 +5,6 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
 import swaggerUi from 'swagger-ui-express';
 import { env } from '@/config/env';
 import { swaggerSpec } from '@/config/swagger';
@@ -67,20 +66,6 @@ if (env.NODE_ENV !== 'test') {
     })
   );
 }
-
-// Rate limiter (1000 requests per 15 minutes)
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 1000,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Rate limit exceeded. Too many requests from this IP.',
-    error: 'RATE_LIMIT_EXCEEDED'
-  }
-});
-app.use(apiLimiter);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));

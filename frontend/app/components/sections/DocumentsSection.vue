@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { FileText, Download, ShieldCheck, Hash, Eye, AlertCircle } from 'lucide-vue-next'
+import { FileText, Download, ShieldCheck, Trash2, AlertCircle } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import { getApiBaseUrl } from '~/composables/useApi'
+import { formatFileSize, formatDate } from '~/utils/format'
 
 const props = defineProps<{
   appId: string
   versionId: string
   documents: any[]
+  editable?: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'delete', doc: any): void
 }>()
 
 const route = useRoute()
@@ -69,36 +75,36 @@ const downloadDoc = async (doc: any) => {
     <div
       v-for="doc in documents"
       :key="doc.id"
-      class="flex flex-col justify-between gap-4 rounded-xl border p-4.5 shadow-xs transition sm:flex-row sm:items-center"
+      class="flex flex-col justify-between gap-4 rounded-2xl border p-5 shadow-2xs transition sm:flex-row sm:items-center"
       :class="[
         doc.id === highlightDocId
           ? 'border-[#0066b3] bg-blue-50/30 ring-2 ring-[#0066b3]/30'
-          : 'border-[#eaf1f6] bg-white hover:border-blue-300'
+          : 'border-slate-200/80 bg-white hover:border-blue-300'
       ]"
     >
       <div class="flex items-start gap-3.5 min-w-0">
-        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0066b3]">
+        <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0066b3] border border-blue-100 shadow-2xs">
           <FileText class="h-5 w-5" />
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h4 class="text-xs font-bold text-slate-800">{{ doc.document_name }}</h4>
-            <span class="rounded bg-blue-100/60 px-2 py-0.5 font-mono text-[9px] font-bold text-[#0066b3]">
+            <h4 class="text-sm font-bold text-slate-900">{{ doc.document_name }}</h4>
+            <span class="rounded-[30px] border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 font-mono text-xs font-bold text-[#0066b3]">
               {{ doc.category }}
             </span>
-            <span v-if="doc.version_number" class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[9px] text-slate-600">
+            <span v-if="doc.version_number" class="rounded-[30px] border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-600">
               v{{ doc.version_number }}
             </span>
-            <span v-if="doc.id === highlightDocId" class="rounded bg-[#0066b3] text-white px-2 py-0.5 text-[9px] font-semibold animate-pulse">
+            <span v-if="doc.id === highlightDocId" class="rounded-[30px] bg-[#0066b3] text-white px-2.5 py-0.5 text-xs font-semibold animate-pulse">
               Rujukan Terpilih
             </span>
           </div>
 
-          <p v-if="doc.summary" class="mt-1 line-clamp-2 text-[11px] text-slate-500">
+          <p v-if="doc.summary" class="mt-1 line-clamp-2 text-xs text-slate-600">
             {{ doc.summary }}
           </p>
 
-          <div class="mt-2 flex flex-wrap items-center gap-3 text-[10px] text-slate-400">
+          <div class="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium">
             <span>{{ doc.file_name }}</span>
             <span>•</span>
             <span>{{ formatFileSize(doc.file_size) }}</span>
@@ -108,28 +114,37 @@ const downloadDoc = async (doc: any) => {
           </div>
 
           <!-- Cryptographic SHA-256 Fingerprint -->
-          <div v-if="doc.file_hash" class="mt-2.5 flex items-center gap-1.5 font-mono text-[9px] text-slate-600">
-            <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-            <span class="truncate rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 max-w-sm" :title="doc.file_hash">
+          <div v-if="doc.file_hash" class="mt-2.5 flex items-center gap-2 font-mono text-xs text-slate-600">
+            <ShieldCheck class="h-4 w-4 shrink-0 text-emerald-600" />
+            <span class="truncate rounded-lg border border-slate-200/60 bg-slate-50 px-2 py-0.5 text-slate-700 max-w-sm" :title="doc.file_hash">
               SHA-256: {{ doc.file_hash.slice(0, 16) }}...{{ doc.file_hash.slice(-8) }}
             </span>
           </div>
         </div>
       </div>
 
-      <!-- Action Button -->
+      <!-- Action Buttons -->
       <div class="shrink-0 flex items-center gap-2 self-end sm:self-center">
         <button
           type="button"
           :disabled="isDownloading === doc.id"
-          class="button button-secondary text-xs"
+          class="button button-secondary text-xs h-9 px-3.5 rounded-xl shadow-2xs cursor-pointer"
           @click="downloadDoc(doc)"
         >
           <Download class="h-3.5 w-3.5" :class="{ 'animate-bounce': isDownloading === doc.id }" />
           <span>{{ isDownloading === doc.id ? 'Mengunduh...' : 'Unduh Berkas' }}</span>
         </button>
+
+        <button
+          v-if="editable"
+          type="button"
+          @click="emit('delete', doc)"
+          class="p-2 rounded-xl border border-red-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+          title="Hapus berkas dokumen draf ini"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   </div>
 </template>
-

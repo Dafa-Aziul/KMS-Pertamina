@@ -8,6 +8,7 @@ export interface AuthUserDto {
   role: string;
   role_name: string;
   division: string;
+  function_id: string;
   job_title: string | null;
   status: string;
   is_active: boolean;
@@ -52,6 +53,7 @@ export class RbacMapper {
         role: user.role.role_code,
         role_name: user.role.role_name,
         division: user.function.name,
+        function_id: user.function_id,
         job_title: user.job_title ?? null,
         status: user.status,
         is_active: user.status === 'ACTIVE'

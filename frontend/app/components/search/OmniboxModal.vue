@@ -242,23 +242,23 @@ onUnmounted(() => {
             :key="s"
             type="button"
             @click="applySuggestion(s)"
-            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-blue-200 text-[#0066b3] text-[11px] font-semibold hover:bg-blue-100/50 transition cursor-pointer shadow-xs"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-[30px] bg-white border border-blue-200 text-[#0066b3] text-xs font-semibold hover:bg-blue-100/50 transition cursor-pointer shadow-2xs"
           >
             <span>{{ s }}</span>
-            <CornerDownLeft class="w-2.5 h-2.5 opacity-60" />
+            <CornerDownLeft class="w-3 h-3 opacity-60" />
           </button>
         </div>
 
         <!-- Category Filter Tabs (When results exist) -->
         <div
           v-if="query.trim() && totalMatches > 0"
-          class="flex items-center gap-2 px-5 py-2 bg-slate-50 border-b border-slate-100 text-xs overflow-x-auto"
+          class="flex items-center gap-2 px-5 py-2.5 bg-slate-50 border-b border-slate-100 text-xs overflow-x-auto"
         >
           <button
             type="button"
             @click="activeCategory = 'ALL'"
-            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
-            :class="activeCategory === 'ALL' ? 'bg-[#0066b3] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'"
+            class="px-3 py-1 rounded-[30px] font-semibold text-xs transition"
+            :class="activeCategory === 'ALL' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-200/60'"
           >
             Semua ({{ totalMatches }})
           </button>
@@ -266,8 +266,8 @@ onUnmounted(() => {
             v-if="sortedResults.applications.length"
             type="button"
             @click="activeCategory = 'APPLICATIONS'"
-            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
-            :class="activeCategory === 'APPLICATIONS' ? 'bg-[#0066b3] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'"
+            class="px-3 py-1 rounded-[30px] font-semibold text-xs transition"
+            :class="activeCategory === 'APPLICATIONS' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-200/60'"
           >
             Aplikasi ({{ sortedResults.applications.length }})
           </button>
@@ -275,8 +275,8 @@ onUnmounted(() => {
             v-if="sortedResults.projects.length"
             type="button"
             @click="activeCategory = 'PROJECTS'"
-            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
-            :class="activeCategory === 'PROJECTS' ? 'bg-[#0066b3] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'"
+            class="px-3 py-1 rounded-[30px] font-semibold text-xs transition"
+            :class="activeCategory === 'PROJECTS' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-200/60'"
           >
             Proyek ({{ sortedResults.projects.length }})
           </button>
@@ -284,8 +284,8 @@ onUnmounted(() => {
             v-if="sortedResults.features.length"
             type="button"
             @click="activeCategory = 'FEATURES'"
-            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
-            :class="activeCategory === 'FEATURES' ? 'bg-[#0066b3] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'"
+            class="px-3 py-1 rounded-[30px] font-semibold text-xs transition"
+            :class="activeCategory === 'FEATURES' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-200/60'"
           >
             Fitur ({{ sortedResults.features.length }})
           </button>
@@ -293,8 +293,8 @@ onUnmounted(() => {
             v-if="sortedResults.documents.length"
             type="button"
             @click="activeCategory = 'DOCUMENTS'"
-            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
-            :class="activeCategory === 'DOCUMENTS' ? 'bg-[#0066b3] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/60'"
+            class="px-3 py-1 rounded-[30px] font-semibold text-xs transition"
+            :class="activeCategory === 'DOCUMENTS' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-200/60'"
           >
             Dokumen ({{ sortedResults.documents.length }})
           </button>

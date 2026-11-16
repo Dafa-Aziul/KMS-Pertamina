@@ -364,6 +364,101 @@ export class AiIngestionHelper {
       chunks_indexed: finalRecords.length
     };
   }
+
+  /**
+   * Scans and indexes official KMS platform feature guides (`docs/platform-guide/*.md`)
+   * into LanceDB with app_id = 'SYSTEM_KMS'.
+   */
+  static async indexPlatformGuides(): Promise<{
+    guides_indexed: number;
+    chunks_indexed: number;
+  }> {
+    const candidateDirs = [
+      path.resolve(process.cwd(), 'docs/platform-guide'),
+      path.resolve(process.cwd(), '../docs/platform-guide')
+    ];
+    const guideDir = candidateDirs.find((d) => fs.existsSync(d));
+
+    if (!guideDir) {
+      console.warn('[AiIngestionHelper] platform-guide directory not found at candidate paths.');
+      return { guides_indexed: 0, chunks_indexed: 0 };
+    }
+
+    const files = (await fsPromises.readdir(guideDir)).filter((f) => f.endsWith('.md'));
+    if (files.length === 0) {
+      return { guides_indexed: 0, chunks_indexed: 0 };
+    }
+
+    const rawChunks: Array<Omit<KmsKnowledgeChunkRecord, 'vector'>> = [];
+
+    for (const file of files) {
+      const filePath = path.join(guideDir, file);
+      const raw = await fsPromises.readFile(filePath, 'utf-8');
+
+      const match = raw.match(/^---\s*([\s\S]*?)\s*---\s*([\s\S]*)$/);
+      let title = path.basename(file, '.md').replace(/^\d+-/, '').replace(/-/g, ' ');
+      let allowedRoles = ['ALL'];
+      let targetRoute = '/';
+      let body = raw;
+
+      if (match) {
+        const yamlContent = match[1];
+        body = match[2].trim();
+
+        const titleMatch = yamlContent.match(/title:\s*["']?([^"'\n\r]+)["']?/);
+        if (titleMatch) title = titleMatch[1].trim();
+
+        const routeMatch = yamlContent.match(/target_route:\s*["']?([^"'\n\r]+)["']?/);
+        if (routeMatch) targetRoute = routeMatch[1].trim();
+
+        const rolesMatch = yamlContent.match(/allowed_roles:\s*\[(.*?)\]/);
+        if (rolesMatch) {
+          allowedRoles = rolesMatch[1]
+            .split(',')
+            .map((r) => r.replace(/["'\s]/g, ''))
+            .filter(Boolean);
+        }
+      }
+
+      const slices = this.splitTextIntoChunks(body, 600, 80);
+      const rolesStr = allowedRoles.join(', ');
+
+      for (const slice of slices) {
+        const contextualizedText = `[PANDUAN RESMI FITUR KMS: ${title} | Target Route: ${targetRoute} | Izin Akses Role: ${rolesStr}]\n${slice}`;
+        rawChunks.push({
+          id: crypto.randomUUID(),
+          text: contextualizedText,
+          project_id: 'SYSTEM',
+          app_id: 'SYSTEM_KMS',
+          app_name: 'Panduan Resmi KMS',
+          version_id: 'SYSTEM',
+          version_number: '1.0.0',
+          source_type: 'PLATFORM_GUIDE',
+          section_tab: targetRoute,
+          document_id: allowedRoles.join(','),
+          source_label: title
+        });
+      }
+    }
+
+    if (rawChunks.length === 0) {
+      return { guides_indexed: files.length, chunks_indexed: 0 };
+    }
+
+    const embeddings = await AiProvider.embedBatch(rawChunks.map((c) => c.text));
+    const finalRecords: KmsKnowledgeChunkRecord[] = rawChunks.map((chunk, idx) => ({
+      ...chunk,
+      vector: embeddings[idx]
+    }));
+
+    await VectorStore.replaceAppChunks('SYSTEM_KMS', finalRecords);
+    AiQueryCache.invalidateByAppId('SYSTEM_KMS');
+
+    return {
+      guides_indexed: files.length,
+      chunks_indexed: finalRecords.length
+    };
+  }
 }
 
 export default AiIngestionHelper;

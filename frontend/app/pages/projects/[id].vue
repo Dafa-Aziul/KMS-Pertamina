@@ -347,30 +347,29 @@ onMounted(loadProject)
         </div>
       </div>
 
-      <!-- Project Header Card with Info & Actions -->
-      <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-[#eaf1f6] bg-white p-6 shadow-[0_6px_22px_rgba(23,70,111,0.07)] sm:flex-row sm:items-center">
+      <!-- Project Header Card with Info & Actions (PREMCO Scale) -->
+      <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs sm:flex-row sm:items-center">
         <div class="min-w-0 flex-1">
           <span class="kicker">{{ project.division || 'PROYEK' }}</span>
-          <h1 class="text-xl font-bold tracking-tight text-slate-800">{{ project.project_name }}</h1>
-          <p class="mt-1 text-sm text-slate-500 leading-relaxed">{{ project.description || 'Belum ada deskripsi proyek.' }}</p>
+          <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ project.project_name }}</h1>
+          <p class="mt-1.5 text-sm text-slate-500 leading-relaxed">{{ project.description || 'Belum ada deskripsi proyek.' }}</p>
         </div>
 
         <!-- Project Actions & Metrics -->
         <div class="flex flex-wrap sm:flex-nowrap items-center gap-3">
           <div class="flex gap-2 text-center">
-            <div class="rounded-xl bg-slate-50 px-3 py-2">
-              <p class="text-base font-bold text-slate-800">{{ project.applications_count ?? project.applications?.length ?? 0 }}</p>
-              <p class="text-[10px] text-slate-500">Aplikasi</p>
+            <div class="rounded-xl bg-slate-50 border border-slate-200/60 px-4 py-2">
+              <p class="text-xl font-bold text-slate-900">{{ project.applications_count ?? project.applications?.length ?? 0 }}</p>
+              <p class="text-xs text-slate-500 font-medium">Aplikasi</p>
             </div>
-            
           </div>
 
           <!-- Edit & Delete Project Buttons -->
-          <div class="flex items-center gap-1.5 border-l border-slate-100 pl-3">
+          <div class="flex items-center gap-2 border-l border-slate-200 pl-3">
             <button
               v-if="canEditProject"
               @click="openEditProjectModal"
-              class="h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition"
+              class="h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shadow-2xs"
               title="Edit Data Proyek"
             >
               <Pencil class="w-3.5 h-3.5 text-slate-500" />
@@ -379,7 +378,7 @@ onMounted(loadProject)
             <button
               v-if="canDeleteProject"
               @click="openDeleteProjectModal"
-              class="h-9 px-3 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-50 text-xs font-semibold text-red-600 flex items-center gap-1.5 transition"
+              class="h-9 px-3.5 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-50 text-xs font-semibold text-red-600 flex items-center gap-1.5 transition shadow-2xs"
               title="Hapus Proyek"
             >
               <Trash2 class="w-3.5 h-3.5" />
@@ -392,16 +391,16 @@ onMounted(loadProject)
       <!-- Main Layout: Applications & Sidebar -->
       <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <!-- Applications Section -->
-        <section class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
-          <div class="flex items-center justify-between border-b border-[#eaf1f6] px-5 py-4">
+        <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
+          <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <div>
-              <h2 class="text-sm font-bold text-slate-800">Aplikasi</h2>
-              <p class="mt-0.5 text-xs text-slate-500">Aplikasi di proyek ini yang bisa Anda akses.</p>
+              <h2 class="text-base font-bold text-slate-900">Daftar Aplikasi</h2>
+              <p class="mt-0.5 text-xs text-slate-500">Aplikasi di proyek ini yang berada dalam cakupan wewenang Anda.</p>
             </div>
             <button
               v-if="canCreateApp"
               @click="openCreateAppModal"
-              class="button button-primary text-xs flex items-center gap-1.5"
+              class="button button-primary text-xs flex items-center gap-1.5 shadow-2xs"
             >
               <Plus class="h-3.5 w-3.5" />
               <span>Tambah Aplikasi</span>

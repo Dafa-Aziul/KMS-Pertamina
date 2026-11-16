@@ -30,6 +30,83 @@ export class VersionHelper {
     return version;
   }
 
+  static async verifyAllSectionsComplete(versionId: string, db: any = prisma): Promise<void> {
+    const version = await db.application_versions.findUnique({
+      where: { id: versionId },
+      select: {
+        about: { select: { overview: true, objective: true, target_user: true } },
+        information: {
+          select: {
+            status: true,
+            first_developed: true,
+            last_updated: true,
+            total_users: true,
+            developer: true
+          }
+        },
+        _count: {
+          select: {
+            links: true,
+            roles: true,
+            features: true,
+            layers: true,
+            tech_stacks: true,
+            history: true,
+            team: true,
+            documents: true
+          }
+        }
+      }
+    });
+
+    if (!version) {
+      throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
+    }
+
+    const hasAbout = Boolean(
+      version.about?.overview?.trim() &&
+      version.about?.objective?.trim() &&
+      version.about?.target_user?.trim()
+    );
+
+    const hasInformation = Boolean(
+      version.information &&
+      (
+        version.information.status?.trim() ||
+        version.information.first_developed ||
+        version.information.last_updated ||
+        version.information.total_users?.trim() ||
+        version.information.developer?.trim()
+      )
+    );
+
+    const checks: Array<{ key: string; label: string; complete: boolean }> = [
+      { key: 'about', label: 'About', complete: hasAbout },
+      { key: 'information', label: 'Information', complete: hasInformation },
+      { key: 'links', label: 'Links', complete: version._count.links > 0 },
+      { key: 'roles', label: 'Roles', complete: version._count.roles > 0 },
+      { key: 'features', label: 'Features', complete: version._count.features > 0 },
+      { key: 'architecture', label: 'Architecture', complete: version._count.layers > 0 },
+      { key: 'tech_stacks', label: 'Tech Stacks', complete: version._count.tech_stacks > 0 },
+      { key: 'history', label: 'History', complete: version._count.history > 0 },
+      { key: 'team', label: 'Team', complete: version._count.team > 0 },
+      { key: 'documents', label: 'Documents', complete: version._count.documents > 0 }
+    ];
+
+    const missingSections = checks
+      .filter((c) => !c.complete)
+      .map(({ key, label }) => ({ key, label }));
+
+    if (missingSections.length > 0) {
+      const completedCount = checks.length - missingSections.length;
+      throw AppError.badRequest(
+        'DOCUMENTATION_INCOMPLETE',
+        `Lengkapi seluruh 10 seksi dokumentasi sebelum mengajukan review (${completedCount}/10 lengkap). Seksi belum lengkap: ${missingSections.map((s) => s.label).join(', ')}.`,
+        { missing_sections: missingSections }
+      );
+    }
+  }
+
   static async deepCloneVersionSections(tx: any, sourceVersion: any, newVersionId: string): Promise<void> {
     // About
     if (sourceVersion.about) {
