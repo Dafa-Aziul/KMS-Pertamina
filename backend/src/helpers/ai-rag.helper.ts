@@ -43,52 +43,128 @@ ATURAN MUTLAK (GUARDRAILS):
 export class AiRagHelper {
   static getSimilarityThreshold(): number {
     const hasCloudKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim() !== '' && env.AI_PROVIDER === 'gemini');
-    return hasCloudKey ? 0.40 : 0.15;
+    return hasCloudKey ? 0.55 : 0.20;
   }
 
   /**
    * Detects simple conversational pleasantries (greetings, thanks, identity, status)
-   * so the AI can respond naturally without triggering strict out-of-context blocks.
+   * so the AI can respond naturally and concisely without triggering feature explanations or out-of-context blocks.
    * Returns a friendly assistant message, or null if the input is a domain question.
    */
   static detectSimpleConversation(message: string): string | null {
     const trimmed = message.trim();
-    if (!trimmed || trimmed.length > 60) {
+    if (!trimmed || trimmed.length > 80) {
       return null;
     }
 
     const cleaned = trimmed
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, '')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
-    // 1. Simple Greetings
-    const greetingRegex =
-      /^(halo|hai|hi|hey|hello|assalamualaikum|assalamu alaikum|selamat pagi|selamat siang|selamat sore|selamat malam|pagi|siang|sore|malam|ping|tes|test)(\s+(brok|bro|kak|min|admin|asisten|bot|ai))?$/;
-    if (greetingRegex.test(cleaned)) {
-      return 'Halo! Saya adalah Asisten AI Resmi Knowledge Management System (KMS). Saya dapat membantu Anda menelusuri dokumentasi teknis aplikasi, arsitektur, API, serta memandu tata cara penggunaan fitur-fitur KMS. Ada yang bisa saya bantu hari ini?';
+    if (!cleaned) return null;
+
+    // Reject immediately if the message contains explicit domain keywords (meaning it's an actual question)
+    const domainKeywords = [
+      'proyek', 'project', 'aplikasi', 'approval', 'persetujuan', 'cloning',
+      'versi', 'version', 'dokumen', 'upload', 'seksi', 'arsitektur', 'architecture',
+      'fitur', 'feature', 'modul', 'database', 'api', 'endpoint', 'role',
+      'hak akses', 'rbac', 'notifikasi', 'sse', 'mindmap', 'search', 'omnibox',
+      'login', 'logout', 'password', 'tech stack', 'teknologi', 'swagger',
+      'panduan', 'tatacara', 'tata cara', 'bagaimana', 'gimana cara', 'jelaskan'
+    ];
+    if (domainKeywords.some((k) => cleaned.includes(k))) {
+      return null;
     }
 
-    // 2. Simple Gratitude
-    const thanksRegex =
-      /^(terima kasih|makasih|makasi|thanks|thank you|tengkyu|matur nuwun|syukron)(\s+(banyak|ya|brok|bro|kak|min|admin|asisten))?$/;
-    if (thanksRegex.test(cleaned)) {
-      return 'Sama-sama! Senang bisa membantu Anda. Jika ada pertanyaan lain seputar dokumentasi atau panduan fitur KMS, silakan tanyakan kapan saja.';
+    // Normalize stretched characters and common greeting variants/slang:
+    // e.g. "halooo" / "hallo" -> "halo", "haiii" -> "hai", "heyyy" -> "hey", "pagiii" -> "pagi", "brokkk" -> "bro"
+    const normalized = cleaned
+      .replace(/\b(h+a+l+l?o+|h+e+l+l?o+|h+e+l+o+)\b/g, 'halo')
+      .replace(/\b(h+a+i+|h+i+|h+e+y+|h+y+)\b/g, 'hai')
+      .replace(/\b(p+a+g+i+)\b/g, 'pagi')
+      .replace(/\b(s+i+a+n+g+)\b/g, 'siang')
+      .replace(/\b(s+o+r+e+)\b/g, 'sore')
+      .replace(/\b(m+a+l+[ae]+m+)\b/g, 'malam')
+      .replace(/\b(b+r+o+[k]?|b+r+a+y+|b+r+e+)\b/g, 'bro')
+      .replace(/\b(k+a+k+[a]?)\b/g, 'kak')
+      .replace(/\b(m+i+n+)\b/g, 'min')
+      .replace(/\b(t+e+s+t?)\b/g, 'tes')
+      .replace(/\b(a+s+s+a+l+a+m+u+a+l+a+i+k+u+m+)\b/g, 'assalamualaikum');
+
+    const vocativeGroup = '(bro|kak|min|admin|asisten|bot|ai|kms|pak|bu|om|gan|kawan|teman|semua|semuanya)';
+    const vocativeSuffix = `(\\s+${vocativeGroup})*`;
+
+    // 1. Gratitude ("terima kasih", "makasih", "thanks")
+    if (
+      new RegExp(`^(terima kasih|makasih|makasi|thanks|thank you|tengkyu|matur nuwun|syukron|arigato)${vocativeSuffix}(\\s+(banyak|ya))?$`).test(normalized) ||
+      new RegExp(`^(terima kasih|makasih|makasi)\\s+(banyak|ya)${vocativeSuffix}$`).test(normalized)
+    ) {
+      return 'Sama-sama! Senang bisa membantu Anda. Ada yang bisa saya bantu lagi seputar KMS?';
     }
 
-    // 3. Identity and Capabilities
-    const identityRegex =
-      /^(siapa kamu|kamu siapa|kamu ini siapa|kamu bisa apa|apa fungsi kamu|bisa bantu apa|apa yang bisa kamu lakukan|bisa bantu apa saja|bisa ngapain aja|fitur apa saja yang kamu tahu|kamu sistem apa)$/;
-    if (identityRegex.test(cleaned)) {
-      return 'Saya adalah Asisten AI KMS yang bertugas menjawab pertanyaan seputar dokumentasi teknis aplikasi (berstatus Published) serta memberikan panduan tata cara penggunaan fitur KMS (seperti alur persetujuan/approval, manajemen proyek, siklus versi, upload dokumen, dsb). Silakan tanyakan informasi yang Anda butuhkan!';
+    // 2. Identity / Capabilities ("kamu siapa", "kamu bisa apa")
+    if (
+      /^(siapa kamu|kamu siapa|kamu ini siapa|kamu bisa apa|apa fungsi kamu|bisa bantu apa|apa yang bisa kamu lakukan|kamu sistem apa)$/.test(normalized)
+    ) {
+      return 'Saya adalah Asisten AI Resmi Knowledge Management System (KMS) yang siap membantu Anda terkait dokumentasi teknis aplikasi dan panduan operasional KMS. Ada yang ingin Anda tanyakan?';
     }
 
-    // 4. Status / Pleasantry
-    const statusRegex =
-      /^(apa kabar|gimana kabarnya|bagaimana kabarnya|how are you)(\s+(brok|bro|kak|min))?$/;
-    if (statusRegex.test(cleaned)) {
-      return 'Kabar baik, sistem KMS beroperasi normal dan siap membantu Anda! Apakah ada dokumentasi aplikasi atau panduan fitur KMS yang ingin Anda ketahui?';
+    // 3. Status / Pleasantry ("apa kabar", "gimana kabarnya")
+    if (
+      new RegExp(`^(apa kabar|gimana kabarnya|bagaimana kabarnya|how are you|kabar baik|sehat)${vocativeSuffix}$`).test(normalized) ||
+      new RegExp(`^(halo|hai|pagi|siang|sore|malam)\\s+(apa kabar|gimana kabarnya)${vocativeSuffix}$`).test(normalized)
+    ) {
+      return 'Kabar baik! Ada yang bisa saya bantu seputar KMS hari ini?';
+    }
+
+    // 4. Islamic Greetings ("assalamualaikum", "assalamu alaikum")
+    if (
+      new RegExp(`^(assalamualaikum|assalamu alaikum|samlikum|mikum|kumsalam|salam)${vocativeSuffix}$`).test(normalized) ||
+      new RegExp(`^(halo|hai)\\s+(assalamualaikum|assalamu alaikum)${vocativeSuffix}$`).test(normalized)
+    ) {
+      return "Wa'alaikumsalam! Ada yang bisa saya bantu seputar KMS hari ini?";
+    }
+
+    // 5. Time-based Greetings (Pagi, Siang, Sore, Malam)
+    if (new RegExp(`^(selamat pagi|pagi|met pagi)${vocativeSuffix}$`).test(normalized)) {
+      return 'Selamat pagi! Ada yang bisa saya bantu seputar KMS hari ini?';
+    }
+    if (new RegExp(`^(selamat siang|siang|met siang)${vocativeSuffix}$`).test(normalized)) {
+      return 'Selamat siang! Ada yang bisa saya bantu seputar KMS hari ini?';
+    }
+    if (new RegExp(`^(selamat sore|sore|met sore)${vocativeSuffix}$`).test(normalized)) {
+      return 'Selamat sore! Ada yang bisa saya bantu seputar KMS hari ini?';
+    }
+    if (new RegExp(`^(selamat malam|malam|met malam)${vocativeSuffix}$`).test(normalized)) {
+      return 'Selamat malam! Ada yang bisa saya bantu seputar KMS hari ini?';
+    }
+
+    // 6. Testing / Ping ("ping", "p", "tes", "test", "cek")
+    if (new RegExp(`^(ping|p|tes|test|testing|cek|check)(\\s+123)?${vocativeSuffix}$`).test(normalized)) {
+      return 'Halo! Sistem KMS aktif dan siap membantu. Ada yang bisa saya bantu?';
+    }
+
+    // 7. General Greetings ("halo", "hai", "hey", "hallo", compound like "halo brok", "hai kak", "halo selamat pagi")
+    if (
+      new RegExp(`^(halo|hai|hey)${vocativeSuffix}$`).test(normalized) ||
+      new RegExp(`^(halo|hai)\\s+(selamat pagi|selamat siang|selamat sore|selamat malam)${vocativeSuffix}$`).test(normalized)
+    ) {
+      return 'Halo! Ada yang bisa saya bantu seputar KMS hari ini?';
+    }
+
+    // 8. Catch-all for any combination of purely greeting & conversational tokens
+    const allWords = normalized.split(/\s+/).filter(Boolean);
+    const greetingWords = new Set([
+      'halo', 'hai', 'hey', 'hello', 'pagi', 'siang', 'sore', 'malam', 'petang',
+      'selamat', 'met', 'assalamualaikum', 'salam', 'bro', 'brok', 'bray', 'kak',
+      'min', 'admin', 'asisten', 'bot', 'ai', 'kms', 'pak', 'bu', 'om', 'gan',
+      'kabar', 'apa', 'gimana', 'sehat', 'tes', 'test', 'ping', 'p', 'cek',
+      'semua', 'semuanya', 'kawan', 'teman', 'ya', 'dong', 'nih'
+    ]);
+    if (allWords.length > 0 && allWords.every((w) => greetingWords.has(w))) {
+      return 'Halo! Ada yang bisa saya bantu seputar KMS hari ini?';
     }
 
     return null;
@@ -417,15 +493,14 @@ export class AiRagHelper {
     }> = [];
 
     const isGeneralFeatureQuery =
-      lowerQuery.includes('fitur') ||
-      lowerQuery.includes('fungsi') ||
-      lowerQuery.includes('apa saja') ||
-      lowerQuery.includes('kemampuan') ||
-      lowerQuery.includes('modul') ||
-      lowerQuery.includes('bisa apa') ||
-      lowerQuery.includes('panduan') ||
-      lowerQuery.includes('tatacara') ||
-      lowerQuery.includes('tata cara');
+      (lowerQuery.includes('fitur') && (lowerQuery.includes('apa') || lowerQuery.includes('ada') || lowerQuery.includes('kms') || lowerQuery.includes('platform') || lowerQuery.includes('sistem') || lowerQuery.includes('sebutkan') || lowerQuery.includes('daftar') || lowerQuery.includes('jelaskan'))) ||
+      (lowerQuery.includes('fungsi') && (lowerQuery.includes('kms') || lowerQuery.includes('platform') || lowerQuery.includes('sistem'))) ||
+      (lowerQuery.includes('kemampuan') && lowerQuery.includes('kms')) ||
+      (lowerQuery.includes('modul') && (lowerQuery.includes('apa') || lowerQuery.includes('kms'))) ||
+      lowerQuery.includes('panduan kms') ||
+      lowerQuery.includes('tatacara kms') ||
+      lowerQuery.includes('tata cara kms') ||
+      lowerQuery.includes('ikhtisar fitur');
 
     for (const guide of guides) {
       // Role access check
