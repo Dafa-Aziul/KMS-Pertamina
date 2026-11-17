@@ -246,7 +246,7 @@ export class AiRagHelper {
       /^(daftar|list|tampilkan|lihat|sebutkan|cek)\s+(daftar\s+)?(aplikasi|app|apps)(\s+(saya|ku|milik saya|di kms|yang ada di kms|tersedia))?(\s+(brok|bro|kak|min|admin|asisten))?$/,
       /^(aplikasi|app|apps)\s+(saya|ku|milik saya)(\s+(apa saja|apa aja|apa sajakah|apa))?(\s+(brok|bro|kak|min))?$/,
       /^(aplikasi|app|apps)\s+(apa saja|apa aja|yang mana saja)\s*(yang)?\s*(ada|bisa saya akses|diassign ke saya|milik saya|saya punya|saya handle|terdaftar|tersedia)?(\s+(brok|bro|kak|min))?$/,
-      /^(apa saja|apa aja)\s+(aplikasi|app|apps)(\s+(saya|ku|yang saya (punya|miliki|akses|handle|pegang)|yang diassign ke saya|yang terdaftar|di kms))?(\s+(brok|bro|kak|min))?$/,
+      /^(apa saja|apa aja)\s+(aplikasi|app|apps)(\s+(saya|ku|yang saya (punya|miliki|akses|handle|pegang)|yang diassign ke saya|yang terdaftar(\s+di kms)?|terdaftar di kms|di kms))?(\s+(brok|bro|kak|min))?$/,
       /^(ada\s+)?(aplikasi|app|apps)\s+apa\s+(saja|aja)(\s+(di kms|untuk saya|tersedia))?(\s+(brok|bro|kak|min))?$/,
       /^(apakah\s+)?(saya punya aplikasi|ada aplikasi yang diassign ke saya|ada aplikasi yang ditugaskan ke saya|saya ada aplikasi apa aja|saya punya akses aplikasi apa saja)$/
     ];
@@ -720,7 +720,7 @@ export class AiRagHelper {
         version_id: 'SYSTEM',
         version_number: '1.0.0',
         source_type: 'PLATFORM_GUIDE',
-        section_tab: '/admin/roles',
+        section_tab: '/roles',
         document_id: 'ALL',
         source_label: 'Master Hak Akses & Peran KMS (Live Database)',
         score: 1.0

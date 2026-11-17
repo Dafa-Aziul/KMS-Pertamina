@@ -145,7 +145,7 @@ export class AiProvider {
       return;
     }
 
-    const modelsToTry = [env.AI_CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(
+    const modelsToTry = [env.AI_CHAT_MODEL, 'gemini-3.8-flash', 'gemini-3.5-flash-lite'].filter(
       (m, idx, arr) => arr.indexOf(m) === idx
     );
 
