@@ -66,6 +66,7 @@ const isLoadingSections = ref(false)
 const isSubmitting = ref(false)
 const isCloning = ref(false)
 const showCloneModal = ref(false)
+const cloneModalError = ref('')
 const newVersionNumber = ref('1.1.0')
 const newChangeNote = ref('')
 const errorMessage = ref('')
@@ -1283,7 +1284,18 @@ const handleConfirmSubmitForReview = async () => {
 }
 
 const handleAddVersion = async () => {
-  if (!newVersionNumber.value.trim()) return
+  const versionTrimmed = newVersionNumber.value.trim()
+  const noteTrimmed = newChangeNote.value.trim()
+  cloneModalError.value = ''
+
+  if (!/^\d+\.\d+\.\d+$/.test(versionTrimmed)) {
+    cloneModalError.value = 'Format nomor versi harus mengikuti Semantic Versioning (contoh: 1.1.0, 2.0.0).'
+    return
+  }
+  if (noteTrimmed.length < 5) {
+    cloneModalError.value = 'Catatan perubahan (Change Note) wajib diisi minimal 5 karakter.'
+    return
+  }
 
   isCloning.value = true
   errorMessage.value = ''
@@ -1292,16 +1304,17 @@ const handleAddVersion = async () => {
     const res = await fetchApi<any>(`/applications/${appId.value}/versions`, {
       method: 'POST',
       body: {
-        version_number: newVersionNumber.value.trim(),
-        change_note: newChangeNote.value.trim() || undefined,
+        version_number: versionTrimmed,
+        change_note: noteTrimmed,
       },
     })
     successMessage.value = res.message || 'Versi baru berhasil dibuat melalui deep-cloning.'
     showCloneModal.value = false
+    cloneModalError.value = ''
     selectedVersionId.value = res.data?.id
     await loadApp()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal membuat versi baru.'
+    cloneModalError.value = err.message || 'Gagal membuat versi baru.'
   } finally {
     isCloning.value = false
   }
@@ -1644,7 +1657,7 @@ onMounted(loadApp)
           <!-- Add New Version (Deep Clone) Button -->
           <button
             v-if="canCreateNewVersion"
-            @click="showCloneModal = true"
+            @click="cloneModalError = ''; showCloneModal = true"
             class="button button-secondary w-full h-10 text-xs font-semibold shadow-2xs"
           >
             <PlusCircle class="h-3.5 w-3.5 text-[#0066b3]" />
@@ -2684,6 +2697,13 @@ onMounted(loadApp)
             Seluruh 10 seksi dokumentasi dan file dari versi aktif saat ini akan di-kloning secara otomatis ke dalam versi draf baru.
           </p>
 
+          <div
+            v-if="cloneModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs leading-relaxed"
+          >
+            {{ cloneModalError }}
+          </div>
+
           <form @submit.prevent="handleAddVersion" class="mt-4 space-y-4">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Versi (SemVer)</label>
@@ -2697,11 +2717,14 @@ onMounted(loadApp)
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Perubahan (Change Note)</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Catatan Perubahan (Change Note) <span class="text-slate-400 font-normal">(min. 5 karakter)</span>
+              </label>
               <textarea
                 v-model="newChangeNote"
                 rows="3"
-                placeholder="Jelaskan ringkasan perubahan di versi ini..."
+                required
+                placeholder="Jelaskan ringkasan perubahan di versi ini (minimal 5 karakter)..."
                 class="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-[#0066b3]"
               ></textarea>
             </div>

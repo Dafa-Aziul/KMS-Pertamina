@@ -8,38 +8,81 @@ import {
   FileText,
   Loader2,
   ArrowRight,
-  ExternalLink,
+  Building2,
+  KeyRound,
+  Users,
+  Compass,
 } from 'lucide-vue-next'
 import { highlightMatch } from '~/utils/sanitize'
 
+const route = useRoute()
+const { isSuperAdmin, hasPermission } = useAuth()
 const query = ref('')
 const isOpen = ref(false)
 const isLoading = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const selectedIndex = ref(-1)
 
-const results = ref<any>({
+const EMPTY_RESULTS = {
   applications: [],
   projects: [],
   features: [],
   documents: [],
-})
+  functions: [],
+  roles: [],
+  users: [],
+}
+
+const results = ref<any>({ ...EMPTY_RESULTS })
 const totalMatches = ref(0)
 const { fetchApi } = useApi()
 
 // Preset recommendations when input is empty
 const QUICK_SUGGESTIONS = [
-  { title: 'MyPertamina', type: 'app', desc: 'Aplikasi Web • IT Digital' },
-  { title: 'Testing Proyek', type: 'project', desc: 'Proyek Container Aplikasi' },
   { title: 'IT Digital Development', type: 'division', desc: 'Fungsi / Divisi Korporat' },
+  { title: 'Divisi & Fungsi', type: 'page', desc: 'Menu Administrasi Divisi' },
+  { title: 'Role Management', type: 'page', desc: 'Pengaturan Peran & Hak Akses' },
 ]
+
+// Static navigation pages indexed for global search
+const NAV_PAGES = computed(() => {
+  const pages = [
+    { id: 'nav-dashboard', title: 'Dashboard', desc: 'Ringkasan Arsitektur & Pengetahuan Sistem', url: '/dashboard', keywords: 'dashboard beranda ringkasan statistik' },
+    { id: 'nav-projects', title: 'Projects & Apps', desc: 'Direktori Proyek dan Aplikasi KMS', url: '/projects', keywords: 'projects proyek aplikasi apps direktori' },
+    { id: 'nav-approvals', title: 'Approval Inbox', desc: 'Antrean Persetujuan Dokumen', url: '/approvals', keywords: 'approval inbox persetujuan review' },
+    { id: 'nav-audit', title: 'Audit & Verifikasi', desc: 'Log Audit Kriptografi HMAC-SHA256', url: '/approvals/audit', keywords: 'audit verifikasi log kriptografi' },
+  ]
+  if (isSuperAdmin.value || hasPermission('FUNCTION_VIEW')) {
+    pages.push({ id: 'nav-functions', title: 'Divisi & Fungsi', desc: 'Kelola Struktur Divisi & Fungsi Organisasi', url: '/functions', keywords: 'divisi fungsi departemen organisasi' })
+  }
+  if (isSuperAdmin.value || hasPermission('manage_roles')) {
+    pages.push({ id: 'nav-roles', title: 'Role Management', desc: 'Kelola Peran & Matriks Izin PBAC', url: '/roles', keywords: 'role peran hak akses permission rbac pbac' })
+  }
+  if (isSuperAdmin.value || hasPermission('manage_users')) {
+    pages.push({ id: 'nav-users', title: 'User Management', desc: 'Kelola Akun Karyawan & Penugasan', url: '/users', keywords: 'user pengguna karyawan akun' })
+  }
+  return pages
+})
+
+const matchedPages = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return []
+  return NAV_PAGES.value.filter(
+    (p) =>
+      p.title.toLowerCase().includes(q) ||
+      p.desc.toLowerCase().includes(q) ||
+      p.keywords.includes(q)
+  )
+})
+
+const effectiveTotalMatches = computed(() => totalMatches.value + matchedPages.value.length)
 
 // Flattened list of active results for keyboard navigation
 interface FlatResultItem {
   id: string
   title: string
   subtitle: string
-  category: 'query' | 'app' | 'project' | 'feature' | 'document' | 'suggestion'
+  category: 'query' | 'page' | 'app' | 'project' | 'feature' | 'document' | 'function' | 'role' | 'user' | 'suggestion'
   url: string
 }
 
@@ -79,6 +122,9 @@ const sortedResults = computed(() => {
     projects: sortPrefixFirst(results.value.projects || [], 'project_name', q),
     features: sortPrefixFirst(results.value.features || [], 'feature_name', q),
     documents: sortPrefixFirst(results.value.documents || [], 'document_name', q),
+    functions: sortPrefixFirst(results.value.functions || [], 'name', q),
+    roles: sortPrefixFirst(results.value.roles || [], 'role_name', q),
+    users: sortPrefixFirst(results.value.users || [], 'name', q),
   }
 })
 
@@ -108,6 +154,50 @@ const flatItems = computed<FlatResultItem[]>(() => {
     category: 'query',
     url: '',
   })
+
+  // Pages / Menus
+  for (const page of matchedPages.value) {
+    list.push({
+      id: page.id,
+      title: page.title,
+      subtitle: page.desc,
+      category: 'page',
+      url: page.url,
+    })
+  }
+
+  // Functions / Divisi
+  for (const fn of sortedResults.value.functions) {
+    list.push({
+      id: `fn-${fn.id}`,
+      title: fn.name,
+      subtitle: fn.description || 'Divisi & Fungsi Organisasi',
+      category: 'function',
+      url: '/functions',
+    })
+  }
+
+  // Roles
+  for (const role of sortedResults.value.roles) {
+    list.push({
+      id: `role-${role.id}`,
+      title: role.role_name,
+      subtitle: `${role.role_code} • Role Management`,
+      category: 'role',
+      url: '/roles',
+    })
+  }
+
+  // Users
+  for (const u of sortedResults.value.users) {
+    list.push({
+      id: `user-${u.id}`,
+      title: u.name,
+      subtitle: `${u.email}${u.role_name ? ' • ' + u.role_name : ''}`,
+      category: 'user',
+      url: '/users',
+    })
+  }
 
   // Applications
   for (const app of sortedResults.value.applications) {
@@ -168,7 +258,7 @@ const hasSearched = ref(false)
 const performSearch = async () => {
   const trimmed = query.value.trim()
   if (!trimmed) {
-    results.value = { applications: [], projects: [], features: [], documents: [] }
+    results.value = { ...EMPTY_RESULTS }
     totalMatches.value = 0
     isLoading.value = false
     hasSearched.value = false
@@ -182,7 +272,7 @@ const performSearch = async () => {
     // Race-condition guard: Only accept response if it matches the latest search ID
     if (currentReqId === searchRequestId) {
       if (res.success && res.data) {
-        results.value = res.data.results || {}
+        results.value = res.data.results || { ...EMPTY_RESULTS }
         totalMatches.value = res.data.total_matches || 0
       }
       hasSearched.value = true
@@ -199,6 +289,28 @@ const performSearch = async () => {
   }
 }
 
+const clearSearch = () => {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
+  query.value = ''
+  results.value = { ...EMPTY_RESULTS }
+  totalMatches.value = 0
+  hasSearched.value = false
+  isLoading.value = false
+  selectedIndex.value = -1
+}
+
+// Reset search query & close dropdown when navigating to another page
+watch(
+  () => route.fullPath,
+  () => {
+    clearSearch()
+    isOpen.value = false
+  }
+)
+
 // 300ms Smooth Debounce: Keystrokes cancel previous pending search timer
 watch(query, (newVal) => {
   if (debounceTimer) {
@@ -208,7 +320,7 @@ watch(query, (newVal) => {
 
   const trimmed = newVal.trim()
   if (!trimmed) {
-    results.value = { applications: [], projects: [], features: [], documents: [] }
+    results.value = { ...EMPTY_RESULTS }
     totalMatches.value = 0
     isLoading.value = false
     hasSearched.value = false
@@ -334,8 +446,10 @@ onUnmounted(() => {
       <button
         v-if="query"
         type="button"
-        @click="query = ''; results = { applications: [], projects: [], features: [], documents: [] }"
-        class="text-slate-400 hover:text-slate-600 p-0.5 rounded transition"
+        @click="clearSearch"
+        aria-label="Hapus pencarian"
+        title="Hapus pencarian"
+        class="text-slate-400 hover:text-slate-600 p-0.5 rounded transition cursor-pointer"
       >
         <X class="w-3.5 h-3.5" />
       </button>
@@ -379,7 +493,7 @@ onUnmounted(() => {
           </div>
 
           <!-- 1. Skeleton Loading State (Displayed smoothly when searching from empty / 0 prior matches) -->
-          <div v-if="isLoading && totalMatches === 0" class="p-2 space-y-1.5">
+          <div v-if="isLoading && effectiveTotalMatches === 0" class="p-2 space-y-1.5">
             <div
               v-for="i in 3"
               :key="i"
@@ -395,10 +509,101 @@ onUnmounted(() => {
 
           <!-- 2. Results Container (Optimistic Retention: Keep existing results visible during typing with smooth opacity) -->
           <div
-            v-else-if="totalMatches > 0"
+            v-else-if="effectiveTotalMatches > 0"
             class="transition-opacity duration-150"
             :class="{ 'opacity-70': isLoading }"
           >
+            <!-- Halaman & Menu -->
+            <div v-if="matchedPages.length" class="p-1">
+              <div class="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Compass class="w-3 h-3 text-[#0066b3]" />
+                <span>Halaman & Menu</span>
+              </div>
+              <div
+                v-for="page in matchedPages"
+                :key="page.id"
+                @click="selectItem({ id: page.id, title: page.title, subtitle: page.desc, category: 'page', url: page.url })"
+                class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-blue-50/60 cursor-pointer transition group"
+              >
+                <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 group-hover:bg-[#0066b3] group-hover:text-white transition">
+                  <Compass class="w-3.5 h-3.5" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-semibold text-slate-800 group-hover:text-[#0066b3] transition truncate" v-html="highlight(page.title, query)"></p>
+                  <p class="text-[10px] text-slate-400 truncate">{{ page.desc }}</p>
+                </div>
+                <ArrowRight class="w-3.5 h-3.5 text-slate-300 group-hover:text-[#0066b3] transition shrink-0" />
+              </div>
+            </div>
+
+            <!-- Functions / Divisi -->
+            <div v-if="sortedResults.functions?.length" class="p-1">
+              <div class="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Building2 class="w-3 h-3 text-[#0066b3]" />
+                <span>Divisi & Fungsi</span>
+              </div>
+              <div
+                v-for="fn in sortedResults.functions"
+                :key="fn.id"
+                @click="selectItem({ id: fn.id, title: fn.name, subtitle: '', category: 'function', url: '/functions' })"
+                class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-blue-50/60 cursor-pointer transition group"
+              >
+                <div class="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0066b3] flex items-center justify-center shrink-0 group-hover:bg-[#0066b3] group-hover:text-white transition">
+                  <Building2 class="w-3.5 h-3.5" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-semibold text-slate-800 group-hover:text-[#0066b3] transition truncate" v-html="highlight(fn.name, query)"></p>
+                  <p class="text-[10px] text-slate-400 truncate">{{ fn.description || 'Divisi & Fungsi Organisasi' }}</p>
+                </div>
+                <ArrowRight class="w-3.5 h-3.5 text-slate-300 group-hover:text-[#0066b3] transition shrink-0" />
+              </div>
+            </div>
+
+            <!-- Roles -->
+            <div v-if="sortedResults.roles?.length" class="p-1">
+              <div class="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <KeyRound class="w-3 h-3 text-amber-600" />
+                <span>Peran (Role)</span>
+              </div>
+              <div
+                v-for="role in sortedResults.roles"
+                :key="role.id"
+                @click="selectItem({ id: role.id, title: role.role_name, subtitle: '', category: 'role', url: '/roles' })"
+                class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-amber-50/60 cursor-pointer transition group"
+              >
+                <div class="w-7 h-7 rounded-lg bg-amber-100/70 text-amber-700 flex items-center justify-center shrink-0 group-hover:bg-amber-600 group-hover:text-white transition">
+                  <KeyRound class="w-3.5 h-3.5" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-semibold text-slate-800 group-hover:text-amber-700 transition truncate" v-html="highlight(role.role_name, query)"></p>
+                  <p class="text-[10px] text-slate-400 truncate font-mono">{{ role.role_code }}</p>
+                </div>
+                <ArrowRight class="w-3.5 h-3.5 text-slate-300 group-hover:text-amber-600 transition shrink-0" />
+              </div>
+            </div>
+
+            <!-- Users -->
+            <div v-if="sortedResults.users?.length" class="p-1">
+              <div class="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Users class="w-3 h-3 text-emerald-600" />
+                <span>Pengguna</span>
+              </div>
+              <div
+                v-for="u in sortedResults.users"
+                :key="u.id"
+                @click="selectItem({ id: u.id, title: u.name, subtitle: '', category: 'user', url: '/users' })"
+                class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50/60 cursor-pointer transition group"
+              >
+                <div class="w-7 h-7 rounded-lg bg-emerald-100/70 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition">
+                  <Users class="w-3.5 h-3.5" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-semibold text-slate-800 group-hover:text-emerald-700 transition truncate" v-html="highlight(u.name, query)"></p>
+                  <p class="text-[10px] text-slate-400 truncate">{{ u.email }}{{ u.role_name ? ' • ' + u.role_name : '' }}</p>
+                </div>
+                <ArrowRight class="w-3.5 h-3.5 text-slate-300 group-hover:text-emerald-600 transition shrink-0" />
+              </div>
+            </div>
             <!-- Applications -->
             <div v-if="sortedResults.applications?.length" class="p-1">
               <div class="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -513,9 +718,9 @@ onUnmounted(() => {
           </div>
 
           <!-- 3. Zero Matches (Only when finished loading and truly 0 matches) -->
-          <div v-else-if="!isLoading && totalMatches === 0 && hasSearched" class="py-6 px-4 text-center animate-in fade-in">
+          <div v-else-if="!isLoading && effectiveTotalMatches === 0 && hasSearched" class="py-6 px-4 text-center animate-in fade-in">
             <p class="text-xs font-semibold text-slate-700">Tidak ada hasil untuk "{{ query }}"</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Coba kata kunci lain seperti "MyPertamina" atau "Testing"</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Coba kata kunci lain seperti nama divisi, peran, pengguna, atau proyek.</p>
           </div>
         </template>
 

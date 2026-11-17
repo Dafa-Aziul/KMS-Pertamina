@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import {
   Bot,
   X,
@@ -35,6 +35,27 @@ const {
 const messagesContainerRef = ref<HTMLDivElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const isUserScrolledUp = ref(false)
+const elapsedSeconds = ref(0)
+let elapsedTimer: ReturnType<typeof setInterval> | null = null
+
+watch(isGenerating, (generating) => {
+  if (elapsedTimer) {
+    clearInterval(elapsedTimer)
+    elapsedTimer = null
+  }
+  if (generating) {
+    elapsedSeconds.value = 0
+    elapsedTimer = setInterval(() => {
+      elapsedSeconds.value++
+    }, 1000)
+  } else {
+    elapsedSeconds.value = 0
+  }
+})
+
+onUnmounted(() => {
+  if (elapsedTimer) clearInterval(elapsedTimer)
+})
 
 // 3 concise, relevant enterprise KMS prompt suggestions
 const quickSuggestions = [
@@ -267,6 +288,26 @@ const handleQuickPrompt = (prompt: string) => {
 
       <!-- 3. COMPACT INPUT AREA (Height ~55-65px) -->
       <div class="p-2.5 bg-white border-t border-[#E5EAF0] shrink-0">
+        <!-- Generating Progress Bar & Stop Button -->
+        <div
+          v-if="isGenerating"
+          class="mb-2 flex items-center justify-between gap-2 rounded-lg bg-blue-50/80 border border-blue-100 px-2.5 py-1.5 text-[11px] text-[#004B87]"
+        >
+          <span class="flex items-center gap-1.5 font-medium truncate">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#0066B3] animate-pulse shrink-0"></span>
+            <span>Mencari rujukan & menyusun jawaban... ({{ elapsedSeconds }}d)</span>
+          </span>
+          <button
+            type="button"
+            @click="stopGenerating"
+            class="inline-flex items-center gap-1 rounded-md bg-red-600 hover:bg-red-700 text-white px-2 py-0.5 text-[10.5px] font-semibold transition cursor-pointer shrink-0"
+            title="Hentikan Jawaban"
+          >
+            <Square class="w-2.5 h-2.5 fill-current" />
+            <span>Hentikan</span>
+          </button>
+        </div>
+
         <form
           @submit.prevent="handleSubmit"
           class="flex items-center gap-1.5 bg-white rounded-lg border border-[#E5EAF0] focus-within:border-[#0066B3] transition px-2 py-1 min-h-[42px]"
@@ -288,10 +329,11 @@ const handleQuickPrompt = (prompt: string) => {
               v-if="isGenerating"
               type="button"
               @click="stopGenerating"
-              class="w-6 h-6 rounded bg-red-600 hover:bg-red-700 text-white flex items-center justify-center transition cursor-pointer"
+              class="px-2 h-7 rounded bg-red-600 hover:bg-red-700 text-white flex items-center gap-1 text-[11px] font-semibold transition cursor-pointer"
               title="Hentikan Jawaban"
             >
               <Square class="w-3 h-3 fill-current" />
+              <span>Stop</span>
             </button>
 
             <!-- Send Message -->

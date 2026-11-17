@@ -415,9 +415,9 @@ const handleSubmit = () => {
             class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#00A859]"
           ></div>
         </label>
-        <div class="text-sm">
-          <span class="font-bold text-slate-800">{{ isActive ? 'Active' : 'Nonaktif' }}</span>
-          <span class="text-slate-400 text-xs ml-1.5 font-normal">
+        <div class="text-sm flex items-center gap-1.5">
+          <span class="font-bold text-slate-800">{{ isActive ? 'Aktif' : 'Nonaktif' }}</span>
+          <span class="text-slate-400 text-xs font-normal">
             {{ isActive ? '(Peran aktif dapat ditugaskan ke akun pengguna)' : '(Peran ditangguhkan sementara)' }}
           </span>
         </div>
@@ -430,7 +430,7 @@ const handleSubmit = () => {
         <div class="mb-4">
           <div class="flex items-center justify-between">
             <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-              <span>Select Actions & Hak Akses</span>
+              <span>Pilih Aksi & Hak Akses</span>
               <span class="text-red-500">*</span>
             </h3>
             <span class="text-sm font-mono font-bold text-[#0066b3]">
