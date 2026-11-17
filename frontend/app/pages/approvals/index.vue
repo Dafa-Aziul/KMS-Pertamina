@@ -6,6 +6,7 @@ import {
   XCircle,
   Clock,
   ShieldCheck,
+  ShieldAlert,
   ArrowRight,
   RefreshCw,
   Search,
@@ -31,6 +32,16 @@ const { fetchApi } = useApi()
 const { user, isSuperAdmin, hasPermission } = useAuth()
 const { usePendingApprovals, useApprovalAction } = useApprovalQueries()
 
+const canAccessApprovalInbox = computed(() => {
+  if (isSuperAdmin.value) return true
+  return (
+    hasPermission('APPROVAL_ACTION_PIC') ||
+    hasPermission('APPROVAL_ACTION_ASST_MGR') ||
+    hasPermission('APPROVAL_ACTION_MGR') ||
+    hasPermission('APPROVAL_ACTION_VP')
+  )
+})
+
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
 
 // TanStack Query with keepPreviousData for 0ms instant tab switching
@@ -40,7 +51,7 @@ const {
   isFetching,
   error: queryError,
   refetch: loadPending,
-} = usePendingApprovals(mode)
+} = usePendingApprovals(mode, { enabled: canAccessApprovalInbox })
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
@@ -238,7 +249,7 @@ const canUserActOnItem = (item: any): boolean => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div v-if="canAccessApprovalInbox" class="flex items-center gap-2">
         <button
           @click="handleRefresh"
           :disabled="isRefreshing"
@@ -252,8 +263,25 @@ const canUserActOnItem = (item: any): boolean => {
       </div>
     </div>
 
-    <!-- Mode Filter Tabs (Compact & Responsive) -->
-    <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
+    <!-- Restricted Access State (PBAC Guard) -->
+    <div
+      v-if="!canAccessApprovalInbox"
+      class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
+    >
+      <EmptyState
+        :icon="ShieldAlert"
+        title="Akses Terbatas"
+        description="Akun Anda tidak memiliki wewenang untuk meninjau atau memproses persetujuan dokumen aplikasi."
+      >
+        <NuxtLink to="/dashboard" class="button button-primary text-xs mt-3 inline-flex">
+          Kembali ke Dashboard
+        </NuxtLink>
+      </EmptyState>
+    </div>
+
+    <template v-else>
+      <!-- Mode Filter Tabs (Compact & Responsive) -->
+      <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
       <button
         @click="mode = 'my_turn'"
         class="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition cursor-pointer"
@@ -780,5 +808,6 @@ const canUserActOnItem = (item: any): boolean => {
         </div>
       </div>
     </Teleport>
+    </template>
   </div>
 </template>

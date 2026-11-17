@@ -87,6 +87,11 @@ watch(errorMessage, (msg) => {
 })
 
 // Tabs
+const canViewAudit = computed(() => {
+  if (isSuperAdmin.value) return true
+  return hasPermission('APPROVAL_VERIFY_INTEGRITY') || hasPermission('APPROVAL_VIEW_LOGS')
+})
+
 const activeTab = ref('about')
 const tabs = computed(() => [
   { id: 'about', label: '1. About' },
@@ -100,7 +105,7 @@ const tabs = computed(() => [
   { id: 'team', label: '9. Team' },
   { id: 'documents', label: '10. Documents' },
   { id: 'mindmap', label: 'Mindmap' },
-  { id: 'verify', label: 'Audit Kriptografi' },
+  ...(canViewAudit.value ? [{ id: 'verify', label: 'Audit Kriptografi' }] : []),
 ])
 
 // Current active version object
@@ -2287,7 +2292,7 @@ onMounted(loadApp)
           </div>
 
           <!-- CRYPTOGRAPHIC VERIFICATION PANEL -->
-          <div v-show="activeTab === 'verify'">
+          <div v-if="canViewAudit" v-show="activeTab === 'verify'">
             <VerificationSection
               :appId="appId"
               :versionId="selectedVersionId"

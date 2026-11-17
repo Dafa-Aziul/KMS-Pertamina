@@ -14,9 +14,15 @@ import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
 
 const { fetchApi } = useApi()
+const { isSuperAdmin, hasPermission } = useAuth()
 
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
 import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
+
+const canViewAudit = computed(() => {
+  if (isSuperAdmin.value) return true
+  return hasPermission('APPROVAL_VIEW_LOGS') || hasPermission('APPROVAL_VERIFY_INTEGRITY')
+})
 
 const actionFilter = ref<'ALL' | 'APPROVED' | 'REJECTED'>('ALL')
 const { useApprovalLogs } = useApprovalQueries()
@@ -28,7 +34,7 @@ const {
   isFetching,
   error: auditError,
   refetch: loadLogs,
-} = useApprovalLogs(actionFilter)
+} = useApprovalLogs(actionFilter, { enabled: canViewAudit })
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadLogs)
 
@@ -107,6 +113,7 @@ const runVerification = async (versionId: string) => {
       </div>
 
       <button
+        v-if="canViewAudit"
         @click="handleRefresh"
         :disabled="isRefreshing"
         class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
@@ -117,8 +124,25 @@ const runVerification = async (versionId: string) => {
       </button>
     </div>
 
-    <!-- Filter Action Buttons (Uniform h-9) -->
-    <div class="mb-5 flex flex-wrap gap-2 border-b border-slate-100 pb-3.5">
+    <!-- Restricted Access State (PBAC Guard) -->
+    <div
+      v-if="!canViewAudit"
+      class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
+    >
+      <EmptyState
+        :icon="ShieldAlert"
+        title="Akses Terbatas"
+        description="Akun Anda tidak memiliki wewenang untuk melihat log audit dan verifikasi integritas kriptografi."
+      >
+        <NuxtLink to="/dashboard" class="button button-primary text-xs mt-3 inline-flex">
+          Kembali ke Dashboard
+        </NuxtLink>
+      </EmptyState>
+    </div>
+
+    <template v-else>
+      <!-- Filter Action Buttons (Uniform h-9) -->
+      <div class="mb-5 flex flex-wrap gap-2 border-b border-slate-100 pb-3.5">
       <button
         @click="actionFilter = 'ALL'"
         class="h-9 px-4 rounded-xl text-xs font-semibold transition cursor-pointer"
@@ -337,6 +361,7 @@ const runVerification = async (versionId: string) => {
         </div>
       </div>
     </Teleport>
+    </template>
   </div>
 </template>
 
