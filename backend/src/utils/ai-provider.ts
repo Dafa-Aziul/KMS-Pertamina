@@ -158,7 +158,10 @@ export class AiProvider {
           contents: sandboxedPrompt,
           config: {
             systemInstruction,
-            temperature: 0.1
+            temperature: 0.1,
+            thinkingConfig: {
+              thinkingBudget: 0
+            }
           }
         });
 

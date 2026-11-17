@@ -288,26 +288,6 @@ const handleQuickPrompt = (prompt: string) => {
 
       <!-- 3. COMPACT INPUT AREA (Height ~55-65px) -->
       <div class="p-2.5 bg-white border-t border-[#E5EAF0] shrink-0">
-        <!-- Generating Progress Bar & Stop Button -->
-        <div
-          v-if="isGenerating"
-          class="mb-2 flex items-center justify-between gap-2 rounded-lg bg-blue-50/80 border border-blue-100 px-2.5 py-1.5 text-[11px] text-[#004B87]"
-        >
-          <span class="flex items-center gap-1.5 font-medium truncate">
-            <span class="h-1.5 w-1.5 rounded-full bg-[#0066B3] animate-pulse shrink-0"></span>
-            <span>Mencari rujukan & menyusun jawaban... ({{ elapsedSeconds }}d)</span>
-          </span>
-          <button
-            type="button"
-            @click="stopGenerating"
-            class="inline-flex items-center gap-1 rounded-md bg-red-600 hover:bg-red-700 text-white px-2 py-0.5 text-[10.5px] font-semibold transition cursor-pointer shrink-0"
-            title="Hentikan Jawaban"
-          >
-            <Square class="w-2.5 h-2.5 fill-current" />
-            <span>Hentikan</span>
-          </button>
-        </div>
-
         <form
           @submit.prevent="handleSubmit"
           class="flex items-center gap-1.5 bg-white rounded-lg border border-[#E5EAF0] focus-within:border-[#0066B3] transition px-2 py-1 min-h-[42px]"
@@ -351,7 +331,10 @@ const handleQuickPrompt = (prompt: string) => {
 
         <!-- Compact Hint -->
         <div class="flex items-center justify-between text-[9.5px] text-[#718096] px-1 mt-1">
-          <span>Enter kirim • Shift+Enter baris baru</span>
+          <span v-if="isGenerating" class="text-[#0066B3] font-medium">
+            Menyusun jawaban... ({{ elapsedSeconds }}d)
+          </span>
+          <span v-else>Enter kirim • Shift+Enter baris baru</span>
           <span v-if="draftMessage.length > 0" :class="{ 'text-amber-600 font-semibold': draftMessage.length > 450 }">
             {{ draftMessage.length }}/500
           </span>
