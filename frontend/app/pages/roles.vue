@@ -305,7 +305,28 @@ const handleDeleteRole = async () => {
   }
 }
 
-onMounted(loadData)
+const totalCatalogPermissions = computed(() => {
+  const count = permissionsCatalog.value.reduce(
+    (sum: number, g: any) => sum + (Array.isArray(g.permissions) ? g.permissions.length : 0),
+    0
+  )
+  return count > 0 ? count : 43
+})
+
+function handleDetailEscape(e: KeyboardEvent) {
+  if (e.key === 'Escape' && showDetailModal.value) {
+    showDetailModal.value = false
+  }
+}
+
+onMounted(() => {
+  loadData()
+  window.addEventListener('keydown', handleDetailEscape)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleDetailEscape)
+})
 </script>
 
 <template>
@@ -549,7 +570,7 @@ onMounted(loadData)
                     :class="role.role_code === 'ROLE_SUPER_ADMIN' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100/80 text-[#0066b3]'"
                   >
                     <ShieldCheck class="h-3 w-3" />
-                    <span>{{ role.role_code === 'ROLE_SUPER_ADMIN' ? '44 (Wildcard)' : `${role.permissions_count ?? role.permissions?.length ?? 0} Izin` }}</span>
+                    <span>{{ role.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} (Wildcard)` : `${role.permissions_count ?? role.permissions?.length ?? 0} Izin` }}</span>
                   </span>
                 </td>
 
@@ -598,7 +619,7 @@ onMounted(loadData)
               </p>
               <div class="flex items-center justify-between pt-1">
                 <span class="text-[11px] font-semibold text-[#0066b3]">
-                  {{ role.role_code === 'ROLE_SUPER_ADMIN' ? '44 Izin (Wildcard)' : `${role.permissions_count ?? role.permissions?.length ?? 0} Izin` }} • {{ role.users_count ?? 0 }} Pengguna
+                  {{ role.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} Izin (Wildcard)` : `${role.permissions_count ?? role.permissions?.length ?? 0} Izin` }} • {{ role.users_count ?? 0 }} Pengguna
                 </span>
                 <div class="flex items-center gap-1.5">
                   <button @click="openDetail(role)" class="h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 flex items-center justify-center cursor-pointer" title="Lihat Detail">
@@ -735,7 +756,7 @@ onMounted(loadData)
             >
               <span>Matriks Hak Akses PBAC</span>
               <span class="rounded-full bg-blue-100 px-1.5 py-0.2 text-[10px] font-mono text-[#0066b3]">
-                {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? '44 Wildcard' : (selectedRole.permissions?.length || 0) }}
+                {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} Wildcard` : (selectedRole.permissions?.length || 0) }}
               </span>
             </button>
           </div>
@@ -754,7 +775,7 @@ onMounted(loadData)
                 <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
                   <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Hak Akses (PBAC)</span>
                   <p class="mt-1 text-xl font-bold text-[#0066b3]">
-                    {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? '44 / 44' : `${selectedRole.permissions?.length || 0} / 44` }}
+                    {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} / ${totalCatalogPermissions}` : `${selectedRole.permissions?.length || 0} / ${totalCatalogPermissions}` }}
                   </p>
                   <p class="text-[11px] text-slate-500 mt-0.5">Permission aktif di sistem</p>
                 </div>
@@ -784,7 +805,7 @@ onMounted(loadData)
                   <span>Karakteristik Hierarki & Scope Akses KMS</span>
                 </div>
                 <p class="text-[11px] text-slate-600 leading-relaxed">
-                  Peran ini tunduk pada aturan <strong>3 Mandatory Security Guards</strong> KMS: autentikasi sesi, verifikasi izin PBAC instan (0 ms in-memory), dan pembatasan cakupan penugasan (*Assignment-Driven Resource Scoping*).
+                  Peran ini tunduk pada aturan <strong>3 Mandatory Security Guards</strong> KMS: autentikasi sesi, verifikasi izin PBAC instan (0 ms in-memory), dan pembatasan cakupan penugasan (<em>Assignment-Driven Resource Scoping</em>).
                 </p>
               </div>
             </div>
@@ -800,7 +821,7 @@ onMounted(loadData)
                 <div>
                   <strong class="font-bold">Wildcard Access ("*") Penuh</strong>
                   <p class="mt-0.5 text-purple-700">
-                    Role Super Administrator memiliki izin mutlak ke seluruh 44 permissions dan melewati seluruh batasan scoping.
+                    Role Super Administrator memiliki izin mutlak ke seluruh {{ totalCatalogPermissions }} permissions dan melewati seluruh batasan scoping.
                   </p>
                 </div>
               </div>

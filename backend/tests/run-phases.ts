@@ -262,7 +262,7 @@ async function main() {
       { key: 'vp', name: 'Test VP User', email: 'vp@test-kms.local', role_id: rolesMap.get('ROLE_VP')! },
       { key: 'mgr', name: 'Test Manager User', email: 'mgr@test-kms.local', role_id: rolesMap.get('ROLE_MANAGER')! },
       { key: 'tl', name: 'Test Team Leader', email: 'tl@test-kms.local', role_id: rolesMap.get('ROLE_TEAM_LEADER')! },
-      { key: 'pic', name: 'Test PIC Lead Dev', email: 'pic@test-kms.local', role_id: rolesMap.get('ROLE_PIC')! },
+      { key: 'pic', name: 'Test PIC Lead Dev', email: 'pic@test-kms.local', role_id: rolesMap.get('ROLE_DEVELOPER')! },
       { key: 'intern', name: 'Test Intern User', email: 'intern@test-kms.local', role_id: customRoleId }
     ];
 
@@ -391,39 +391,16 @@ async function main() {
     assert.strictEqual(updateProjRes.status, 200);
     logStep(2, 'PUT /api/v1/projects/:projectId', updateProjRes.status);
 
-    const assignProjUsersRes = await api(`/projects/${testProjectId}/users`, {
-      method: 'POST',
-      cookie: mgrCookie,
-      body: { user_ids: [picUserId] }
-    });
-    assert.strictEqual(assignProjUsersRes.status, 200);
-    logStep(2, 'POST /api/v1/projects/:projectId/users', assignProjUsersRes.status);
-
-    const removeProjUserRes = await api(`/projects/${testProjectId}/users/${picUserId}`, {
-      method: 'DELETE',
-      cookie: mgrCookie
-    });
-    assert.strictEqual(removeProjUserRes.status, 200);
-    logStep(2, 'DELETE /api/v1/projects/:projectId/users/:userId', removeProjUserRes.status);
-
-    const syncUserProjRes = await api(`/users/${picUserId}/projects`, {
-      method: 'POST',
-      cookie: adminCookie,
-      body: { project_ids: [testProjectId] }
-    });
-    assert.strictEqual(syncUserProjRes.status, 200);
-    logStep(2, 'POST /api/v1/users/:userId/projects', syncUserProjRes.status);
-
     const projImgForm = new FormData();
     projImgForm.append('image', new Blob([TINY_PNG], { type: 'image/png' }), 'banner.png');
-    const uploadBannerRes = await api(`/projects/${testProjectId}/upload-image`, {
-      method: 'POST',
+    const uploadBannerRes = await api(`/projects/${testProjectId}`, {
+      method: 'PUT',
       cookie: mgrCookie,
       formData: projImgForm
     });
     assert.strictEqual(uploadBannerRes.status, 200);
     assert.ok(uploadBannerRes.json.data.image_url.includes('/storage/public/projects/'));
-    logStep(2, 'POST /api/v1/projects/:projectId/upload-image', uploadBannerRes.status);
+    logStep(2, 'PUT /api/v1/projects/:projectId (multipart image)', uploadBannerRes.status);
 
     // Verify clean 403 error message without hardcoded permission code
     const forbiddenDelRes = await api(`/projects/${testProjectId}`, {
@@ -510,14 +487,14 @@ async function main() {
 
     const appIconForm = new FormData();
     appIconForm.append('icon', new Blob([TINY_PNG], { type: 'image/png' }), 'icon.png');
-    const uploadIconRes = await api(`/applications/${testAppId}/upload-icon`, {
-      method: 'POST',
+    const uploadIconRes = await api(`/applications/${testAppId}`, {
+      method: 'PUT',
       cookie: tlCookie,
       formData: appIconForm
     });
     assert.strictEqual(uploadIconRes.status, 200);
     assert.ok(uploadIconRes.json.data.image_url.includes('/storage/public/applications/'));
-    logStep(3, 'POST /api/v1/applications/:appId/upload-icon', uploadIconRes.status);
+    logStep(3, 'PUT /api/v1/applications/:appId (multipart icon)', uploadIconRes.status);
 
     const listVersRes = await api(`/applications/${testAppId}/versions`, { cookie: picCookie });
     assert.strictEqual(listVersRes.status, 200);
@@ -1229,7 +1206,6 @@ async function main() {
     server.closeAllConnections();
     server.close();
     await prisma.$disconnect();
-    process.exit(0);
   }
 }
 

@@ -134,6 +134,57 @@ const clearEditLeadershipErrors = () => {
   editValidation.clearFieldError('vp_id')
 }
 
+const getTeamLeaderOptions = (functionId: string, currentId?: string) => {
+  return userOptions.value.filter(
+    (u) =>
+      (currentId && u.id === currentId) ||
+      ((!functionId || u.function_id === functionId) &&
+        (u.role_code === 'ROLE_TEAM_LEADER' || u.role_code === 'ROLE_SUPER_ADMIN'))
+  )
+}
+
+const getManagerOptions = (functionId: string, currentId?: string) => {
+  return userOptions.value.filter(
+    (u) =>
+      (currentId && u.id === currentId) ||
+      ((!functionId || u.function_id === functionId) &&
+        (u.role_code === 'ROLE_MANAGER' || u.role_code === 'ROLE_SUPER_ADMIN'))
+  )
+}
+
+const getVpOptions = (currentId?: string) => {
+  return userOptions.value.filter(
+    (u) =>
+      (currentId && u.id === currentId) ||
+      u.role_code === 'ROLE_VP' ||
+      u.role_code === 'ROLE_SUPER_ADMIN'
+  )
+}
+
+const onCreateFunctionChange = () => {
+  createValidation.clearFieldError('function_id')
+  const validTl = getTeamLeaderOptions(projectForm.function_id)
+  if (projectForm.team_leader_id && !validTl.some((u) => u.id === projectForm.team_leader_id)) {
+    projectForm.team_leader_id = ''
+  }
+  const validMgr = getManagerOptions(projectForm.function_id)
+  if (projectForm.manager_id && !validMgr.some((u) => u.id === projectForm.manager_id)) {
+    projectForm.manager_id = ''
+  }
+}
+
+const onEditFunctionChange = () => {
+  editValidation.clearFieldError('function_id')
+  const validTl = getTeamLeaderOptions(editProjectForm.function_id)
+  if (editProjectForm.team_leader_id && !validTl.some((u) => u.id === editProjectForm.team_leader_id)) {
+    editProjectForm.team_leader_id = ''
+  }
+  const validMgr = getManagerOptions(editProjectForm.function_id)
+  if (editProjectForm.manager_id && !validMgr.some((u) => u.id === editProjectForm.manager_id)) {
+    editProjectForm.manager_id = ''
+  }
+}
+
 const resetForm = () => {
   projectForm.project_name = ''
   projectForm.function_id = functions.value[0]?.id || ''
@@ -579,7 +630,7 @@ onMounted(() => {
                 </label>
                 <select
                   v-model="projectForm.function_id"
-                  @change="createValidation.clearFieldError('function_id')"
+                  @change="onCreateFunctionChange"
                   class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
                   :class="createValidation.errors.function_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
@@ -617,7 +668,7 @@ onMounted(() => {
                     :class="createValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                   >
                     <option value="">Pilih Team Leader (Opsional)</option>
-                    <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                    <option v-for="u in getTeamLeaderOptions(projectForm.function_id, projectForm.team_leader_id)" :key="u.id" :value="u.id">
                       {{ u.name }} ({{ u.role_name || u.role_code }})
                     </option>
                   </select>
@@ -637,7 +688,7 @@ onMounted(() => {
                     :class="createValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                   >
                     <option value="">Pilih Manager (Opsional)</option>
-                    <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                    <option v-for="u in getManagerOptions(projectForm.function_id, projectForm.manager_id)" :key="u.id" :value="u.id">
                       {{ u.name }} ({{ u.role_name || u.role_code }})
                     </option>
                   </select>
@@ -658,7 +709,7 @@ onMounted(() => {
                   :class="createValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Pilih VP (Opsional)</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                  <option v-for="u in getVpOptions(projectForm.vp_id)" :key="u.id" :value="u.id">
                     {{ u.name }} ({{ u.role_name || u.role_code }})
                   </option>
                 </select>
@@ -763,7 +814,7 @@ onMounted(() => {
               </label>
               <select
                 v-model="editProjectForm.function_id"
-                @change="editValidation.clearFieldError('function_id')"
+                @change="onEditFunctionChange"
                 class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
                 :class="editValidation.errors.function_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               >
@@ -800,7 +851,7 @@ onMounted(() => {
                   :class="editValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Tidak Ditugaskan</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                  <option v-for="u in getTeamLeaderOptions(editProjectForm.function_id, editProjectForm.team_leader_id)" :key="u.id" :value="u.id">
                     {{ u.name }} ({{ u.role_name || u.role_code }})
                   </option>
                 </select>
@@ -820,7 +871,7 @@ onMounted(() => {
                   :class="editValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Tidak Ditugaskan</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                  <option v-for="u in getManagerOptions(editProjectForm.function_id, editProjectForm.manager_id)" :key="u.id" :value="u.id">
                     {{ u.name }} ({{ u.role_name || u.role_code }})
                   </option>
                 </select>
@@ -841,7 +892,7 @@ onMounted(() => {
                 :class="editValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               >
                 <option value="">Tidak Ditugaskan</option>
-                <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                <option v-for="u in getVpOptions(editProjectForm.vp_id)" :key="u.id" :value="u.id">
                   {{ u.name }} ({{ u.role_name || u.role_code }})
                 </option>
               </select>

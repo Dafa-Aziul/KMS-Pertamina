@@ -248,7 +248,7 @@ const flatItems = computed<FlatResultItem[]>(() => {
 
 // Highlight matched substring safely with HTML escaping to prevent XSS
 function highlight(text: string, q: string): string {
-  return highlightMatch(text, q, 'font-bold text-[#0066b3] bg-blue-50/90 rounded px-0.5')
+  return highlightMatch(text, q, 'font-bold text-[#0066b3] bg-blue-50/90 rounded-sm')
 }
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -350,7 +350,15 @@ const selectItem = (item: FlatResultItem) => {
     return
   }
   if (item.category === 'query') {
-    // If user clicked search query, do nothing or filter
+    const firstMatch = flatItems.value.find(
+      (i) => i.category !== 'query' && i.category !== 'suggestion' && i.url
+    )
+    if (firstMatch?.url) {
+      isOpen.value = false
+      navigateTo(firstMatch.url)
+    } else if (!hasSearched.value && !isLoading.value) {
+      performSearch()
+    }
     return
   }
   if (item.url) {
