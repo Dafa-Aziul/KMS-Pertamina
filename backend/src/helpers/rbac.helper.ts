@@ -90,7 +90,18 @@ export class RbacHelper {
     if (user.roleCode === SYSTEM_ROLES.MANAGER && project.function_id === user.functionId) {
       return true;
     }
-    return project.team_leader?.id === user.userId;
+    if (project.team_leader?.id === user.userId) {
+      return true;
+    }
+    // Custom Roles (e.g. ROLE_INTERN, Auditor, Viewer, Staff): Division-level project view access
+    if (
+      user.roleCode !== SYSTEM_ROLES.DEVELOPER &&
+      user.roleCode !== SYSTEM_ROLES.TEAM_LEADER &&
+      project.function_id === user.functionId
+    ) {
+      return true;
+    }
+    return false;
   }
 
   static buildUserApplicationAccess(

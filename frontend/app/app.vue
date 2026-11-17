@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ToastContainer from '~/components/ui/ToastContainer.vue'
+
 const { fetchCurrentUser } = useAuth()
 
 onMounted(async () => {
@@ -8,6 +10,7 @@ onMounted(async () => {
 
 <template>
   <div class="min-h-screen bg-[#f4f7fb] text-[#172b4d] font-sans antialiased">
+    <ToastContainer />
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { History, Calendar, Trash2 } from 'lucide-vue-next'
+import { History, Calendar, Trash2, Pencil } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import { formatDate } from '~/utils/format'
 
@@ -10,6 +10,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete', item: any): void
+  (e: 'edit', item: any): void
 }>()
 </script>
 
@@ -37,15 +38,24 @@ const emit = defineEmits<{
               <Calendar class="h-3.5 w-3.5 text-[#0066b3]" />
               {{ formatDate(item.history_date) }}
             </span>
-            <button
-              v-if="editable"
-              type="button"
-              @click.stop="emit('delete', item)"
-              class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-              title="Hapus riwayat ini"
-            >
-              <Trash2 class="w-3.5 h-3.5" />
-            </button>
+            <div v-if="editable" class="flex items-center gap-1">
+              <button
+                type="button"
+                @click.stop="emit('edit', item)"
+                class="p-1 rounded text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                title="Sunting riwayat ini"
+              >
+                <Pencil class="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                @click.stop="emit('delete', item)"
+                class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                title="Hapus riwayat ini"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
         <p class="mt-2.5 text-sm leading-relaxed text-slate-600 whitespace-pre-line">

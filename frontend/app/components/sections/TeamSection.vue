@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Users2, Mail, Trash2 } from 'lucide-vue-next'
+import { Users2, Mail, Trash2, Pencil } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import { initials } from '~/utils/format'
 
@@ -10,6 +10,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete', member: any): void
+  (e: 'edit', member: any): void
 }>()
 </script>
 
@@ -37,15 +38,24 @@ const emit = defineEmits<{
           </div>
         </div>
 
-        <button
-          v-if="editable"
-          type="button"
-          @click.stop="emit('delete', member)"
-          class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
-          title="Hapus anggota tim ini"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-        </button>
+        <div v-if="editable" class="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            @click.stop="emit('edit', member)"
+            class="p-1 rounded text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+            title="Sunting anggota tim ini"
+          >
+            <Pencil class="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            @click.stop="emit('delete', member)"
+            class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+            title="Hapus anggota tim ini"
+          >
+            <Trash2 class="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       <div v-if="member.contact" class="mt-4 border-t border-slate-100 pt-2.5 flex items-center gap-2 text-xs text-slate-500 truncate">

@@ -29,8 +29,23 @@ import { queryKeys } from '~/constants/queryKeys'
 
 const rolesOptions = ref<any[]>([])
 const functionsOptions = ref<any[]>([])
+const toast = useToast()
 const errorMessage = ref('')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg) {
+    toast.error('Terjadi Kesalahan', msg)
+    errorMessage.value = ''
+  }
+})
 
 // Filters
 const search = ref('')
@@ -459,23 +474,6 @@ onMounted(() => {
           <span>Tambah Pengguna</span>
         </button>
       </div>
-    </div>
-
-    <!-- Alert Messages -->
-    <div
-      v-if="successMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-    >
-      <span>{{ successMessage }}</span>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-    </div>
-
-    <div
-      v-if="errorMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-    >
-      <span>{{ errorMessage }}</span>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
     </div>
 
     <!-- Search & Filter Toolbar -->

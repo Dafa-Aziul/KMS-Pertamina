@@ -38,8 +38,23 @@ const queryClient = useQueryClient()
 const permissionsCatalog = ref<any[]>([])
 const isFormSaving = ref(false)
 const formServerError = ref<unknown>(null)
+const toast = useToast()
 const errorMessage = ref('')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg) {
+    toast.error('Terjadi Kesalahan', msg)
+    errorMessage.value = ''
+  }
+})
 
 const {
   data: rolesQueryData,
@@ -341,29 +356,6 @@ onMounted(loadData)
             <span>Buat Role Baru</span>
           </button>
         </div>
-      </div>
-
-      <!-- Alert Messages -->
-      <div
-        v-if="successMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-      >
-        <div class="flex items-center gap-2">
-          <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>{{ successMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-      </div>
-
-      <div
-        v-if="errorMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-      >
-        <div class="flex items-center gap-2">
-          <AlertTriangle class="h-4 w-4 shrink-0 text-red-600" />
-          <span>{{ errorMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
       </div>
 
       <!-- Search & Filter Bar (PREMCO Enterprise Style) -->

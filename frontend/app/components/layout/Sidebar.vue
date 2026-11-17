@@ -18,7 +18,24 @@ const { isCollapsed, isMobileOpen, toggleCollapse, closeMobile } = useSidebar()
 
 const pendingApprovalsCount = useState<number>('global_pending_approvals_count', () => 0)
 
+const canAccessApprovalInbox = computed(() => {
+  if (isSuperAdmin.value) return true
+  return (
+    hasPermission('APPROVAL_ACTION_PIC') ||
+    hasPermission('APPROVAL_ACTION_ASST_MGR') ||
+    hasPermission('APPROVAL_ACTION_MGR') ||
+    hasPermission('APPROVAL_ACTION_VP') ||
+    pendingApprovalsCount.value > 0
+  )
+})
+
+const canAccessAudit = computed(() => {
+  if (isSuperAdmin.value) return true
+  return hasPermission('APPROVAL_VIEW_LOGS') || hasPermission('APPROVAL_VERIFY_INTEGRITY')
+})
+
 onMounted(async () => {
+  if (!canAccessApprovalInbox.value && !isSuperAdmin.value) return
   try {
     const res = await fetchApi<any>('/approvals/pending?mode=my_turn')
     if (res.success && res.data) {
@@ -111,11 +128,12 @@ const isActive = (path: string) => {
         </div>
       </div>
 
-      <!-- Group 2: Tata Kelola & Approval -->
-      <div class="nav-group">
+      <!-- Group 2: Tata Kelola & Approval (PBAC Protected) -->
+      <div v-if="canAccessApprovalInbox || canAccessAudit" class="nav-group">
         <p v-show="!isCollapsed" class="nav-group-label">Tata Kelola & Review</p>
         <div class="space-y-1">
           <NuxtLink
+            v-if="canAccessApprovalInbox"
             to="/approvals"
             class="nav-item"
             :class="{ active: isActive('/approvals') }"
@@ -131,6 +149,7 @@ const isActive = (path: string) => {
           </NuxtLink>
 
           <NuxtLink
+            v-if="canAccessAudit"
             to="/approvals/audit"
             class="nav-item"
             :class="{ active: isActive('/approvals/audit') }"

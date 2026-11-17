@@ -6,6 +6,7 @@ import {
   XCircle,
   Clock,
   ShieldCheck,
+  ShieldAlert,
   ArrowRight,
   RefreshCw,
   Search,
@@ -32,6 +33,16 @@ const { fetchApi } = useApi()
 const { user, isSuperAdmin, hasPermission } = useAuth()
 const { usePendingApprovals, useApprovalAction } = useApprovalQueries()
 
+const canAccessApprovalInbox = computed(() => {
+  if (isSuperAdmin.value) return true
+  return (
+    hasPermission('APPROVAL_ACTION_PIC') ||
+    hasPermission('APPROVAL_ACTION_ASST_MGR') ||
+    hasPermission('APPROVAL_ACTION_MGR') ||
+    hasPermission('APPROVAL_ACTION_VP')
+  )
+})
+
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
 
 // TanStack Query with keepPreviousData for 0ms instant tab switching
@@ -41,13 +52,27 @@ const {
   isFetching,
   error: queryError,
   refetch: loadPending,
-} = usePendingApprovals(mode)
+} = usePendingApprovals(mode, { enabled: canAccessApprovalInbox })
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
+const toast = useToast()
 const pendingItems = computed(() => pendingItemsData.value || [])
 const errorMessage = computed(() => queryError.value ? (queryError.value as any).message || 'Gagal memuat antrean persetujuan.' : '')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg) {
+    toast.error('Terjadi Kesalahan', msg)
+  }
+})
 
 // Action Confirmation Modal State
 const selectedItem = ref<any>(null)
@@ -115,18 +140,25 @@ const submitAction = async () => {
 
   if (hasActionErrors.value) return
 
-  successMessage.value = ''
+  modalError.value = ''
   try {
     const res = await executeApprovalAction({
       versionId: selectedItem.value.version_id,
       action: actionType.value,
       comments: trimmedComments || null,
     })
-    successMessage.value = res.message || `Versi berhasil ${actionType.value === 'APPROVED' ? 'disetujui' : 'ditolak'}.`
+    
+    if (actionType.value === 'REJECTED') {
+      toast.error('Permohonan Ditolak', res.message || 'Versi draf telah ditolak dan dikembalikan ke status DRAFT.')
+    } else {
+      toast.success('Persetujuan Berhasil', res.message || 'Versi berhasil disetujui / dipublikasikan.')
+    }
+
     showActionModal.value = false
     if (showDetailModal.value) showDetailModal.value = false
   } catch (err: any) {
     modalError.value = applyActionServerErrors(err)
+    toast.error('Gagal Memproses Aksi', modalError.value)
   }
 }
 
@@ -225,7 +257,7 @@ const canUserActOnItem = (item: any): boolean => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div v-if="canAccessApprovalInbox" class="flex items-center gap-2">
         <button
           @click="handleRefresh"
           :disabled="isRefreshing"
@@ -239,8 +271,25 @@ const canUserActOnItem = (item: any): boolean => {
       </div>
     </div>
 
-    <!-- Mode Filter Tabs (Compact & Responsive) -->
-    <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
+    <!-- Restricted Access State (PBAC Guard) -->
+    <div
+      v-if="!canAccessApprovalInbox"
+      class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
+    >
+      <EmptyState
+        :icon="ShieldAlert"
+        title="Akses Terbatas"
+        description="Akun Anda tidak memiliki wewenang untuk meninjau atau memproses persetujuan dokumen aplikasi."
+      >
+        <NuxtLink to="/dashboard" class="button button-primary text-xs mt-3 inline-flex">
+          Kembali ke Dashboard
+        </NuxtLink>
+      </EmptyState>
+    </div>
+
+    <template v-else>
+      <!-- Mode Filter Tabs (Compact & Responsive) -->
+      <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
       <button
         @click="mode = 'my_turn'"
         class="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition cursor-pointer"
@@ -262,29 +311,6 @@ const canUserActOnItem = (item: any): boolean => {
         <Clock class="h-4 w-4" />
         <span>Semua Sedang Ditinjau (All In Review)</span>
       </button>
-    </div>
-
-    <!-- Alert Messages -->
-    <div
-      v-if="successMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-    >
-      <div class="flex items-center gap-2">
-        <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-        <span>{{ successMessage }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-    </div>
-
-    <div
-      v-if="errorMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-    >
-      <div class="flex items-center gap-2">
-        <AlertCircle class="h-4 w-4 shrink-0 text-red-600" />
-        <span>{{ errorMessage }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
     </div>
 
     <!-- Loading Skeleton -->
@@ -798,5 +824,6 @@ const canUserActOnItem = (item: any): boolean => {
         </div>
       </div>
     </Teleport>
+    </template>
   </div>
 </template>

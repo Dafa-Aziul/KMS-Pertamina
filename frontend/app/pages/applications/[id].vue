@@ -82,10 +82,30 @@ const showCloneModal = ref(false)
 const cloneModalError = ref('')
 const newVersionNumber = ref('1.1.0')
 const newChangeNote = ref('')
+const toast = useToast()
 const errorMessage = ref('')
 const successMessage = ref('')
 
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg && app.value) {
+    toast.error('Terjadi Kesalahan', msg)
+    errorMessage.value = ''
+  }
+})
+
 // Tabs
+const canViewAudit = computed(() => {
+  if (isSuperAdmin.value) return true
+  return hasPermission('APPROVAL_VERIFY_INTEGRITY') || hasPermission('APPROVAL_VIEW_LOGS')
+})
+
 const activeTab = ref('about')
 const tabs = computed(() => [
   { id: 'about', label: '1. About' },
@@ -99,7 +119,7 @@ const tabs = computed(() => [
   { id: 'team', label: '9. Team' },
   { id: 'documents', label: '10. Documents' },
   { id: 'mindmap', label: 'Mindmap' },
-  { id: 'verify', label: 'Audit Kriptografi' },
+  ...(canViewAudit.value ? [{ id: 'verify', label: 'Audit Kriptografi' }] : []),
 ])
 
 // Current active version object
@@ -132,6 +152,15 @@ const previewMembers = computed(() => {
 })
 
 const mindmapSectionRef = ref<any>(null)
+const handleRefreshMindmap = async () => {
+  toast.info('Sinkronisasi Mindmap', 'Memperbarui diagram arsitektur dari 4 seksi sumber...')
+  try {
+    await mindmapSectionRef.value?.loadMindmap()
+    toast.success('Mindmap Terkini', 'Graf virtual arsitektur berhasil diperbarui.')
+  } catch (err: any) {
+    toast.error('Gagal Sinkronisasi', err.message || 'Tidak dapat memuat mindmap.')
+  }
+}
 const handleMindmapTabSelect = (tabId: string) => {
   activeTab.value = tabId
 }
@@ -210,6 +239,7 @@ const handleConfirmDeleteDraft = async () => {
     await loadApp()
   } catch (err: any) {
     deleteDraftError.value = err.message || 'Gagal menghapus draf versi.'
+    toast.error('Gagal Menghapus Draf', deleteDraftError.value)
   } finally {
     isDeletingDraft.value = false
   }
@@ -311,12 +341,13 @@ const goToIncompleteSection = (tabId: string) => {
 const isEditSectionOpen = ref(false)
 const isSubmittingSection = ref(false)
 const sectionEditError = ref('')
+const editingItemId = ref<string | null>(null)
 
 const aboutForm = reactive({ overview: '', objective: '', target_user: '' })
 const infoForm = reactive({ status: 'ACTIVE', first_developed: '', total_users: '', developer: '' })
 const linkForm = reactive({ title: '', url: '', type: 'REPOSITORY' })
 const techStackForm = reactive({ category: 'FRONTEND', stack_name: '', version: '', description: '' })
-const archLayerForm = reactive({ layer_order: 1, layer_name: '', description: '', technologies: '' })
+const archLayerForm = reactive({ layer_order: 1, layer_name: '', layer_type: 'Software Component', description: '', technologies: '' })
 const roleForm = reactive({ role_name: '', access_level: '', description: '' })
 const featureForm = reactive({ feature_name: '', description: '', build_date: '', role_ids: [] as string[] })
 const historyForm = reactive({ title: '', description: '', history_date: '' })
@@ -387,6 +418,31 @@ const sectionButtonLabel = computed(() => {
 })
 
 const sectionModalTitle = computed(() => {
+  if (editingItemId.value) {
+    switch (activeTab.value) {
+      case 'about':
+        return 'Sunting Ringkasan (About)'
+      case 'information':
+        return 'Sunting Informasi Umum'
+      case 'links':
+        return 'Sunting Tautan Referensi'
+      case 'roles':
+        return 'Sunting Peran Aplikasi (Role)'
+      case 'features':
+        return 'Sunting Fitur Aplikasi'
+      case 'architecture':
+        return 'Sunting Layer Arsitektur'
+      case 'tech_stacks':
+        return 'Sunting Stack Teknologi'
+      case 'history':
+        return 'Sunting Riwayat Pengembangan'
+      case 'team':
+        return 'Sunting Anggota Tim Pengembang'
+      default:
+        return 'Sunting Item Dokumentasi'
+    }
+  }
+
   switch (activeTab.value) {
     case 'about':
       return 'Sunting Ringkasan (About)'
@@ -780,9 +836,58 @@ const handleConfirmDeleteApp = async () => {
 // -------------------------------------------------------------------
 // SECTION EDITOR ACTIONS (Upsert Section Content)
 // -------------------------------------------------------------------
+const closeSectionEditorModal = () => {
+  isEditSectionOpen.value = false
+  editingItemId.value = null
+  sectionEditError.value = ''
+}
+
+const openEditItemModal = (tab: string, item: any) => {
+  activeTab.value = tab
+  editingItemId.value = item.id
+  sectionEditError.value = ''
+
+  if (tab === 'links') {
+    linkForm.title = item.label || ''
+    linkForm.url = item.url || ''
+    linkForm.type = item.link_type || 'REPOSITORY'
+  } else if (tab === 'roles') {
+    roleForm.role_name = item.role_name || ''
+    roleForm.access_level = item.access_level || ''
+    roleForm.description = item.description || ''
+  } else if (tab === 'features') {
+    featureForm.feature_name = item.feature_name || ''
+    featureForm.description = item.description || ''
+    featureForm.build_date = item.build_date ? item.build_date.split('T')[0] : ''
+    featureForm.role_ids = item.roles?.map((r: any) => r.id) || []
+  } else if (tab === 'architecture') {
+    archLayerForm.layer_order = item.layer_order || 1
+    archLayerForm.layer_name = item.layer_name || ''
+    archLayerForm.layer_type = item.layer_type || 'Software Component'
+    archLayerForm.description = item.description || ''
+    archLayerForm.technologies = ''
+  } else if (tab === 'tech_stacks') {
+    techStackForm.category = item.category || 'FRONTEND'
+    techStackForm.stack_name = item.technology_name || ''
+    techStackForm.version = item.value || ''
+    techStackForm.description = ''
+  } else if (tab === 'history') {
+    historyForm.title = item.title || ''
+    historyForm.description = item.description || ''
+    historyForm.history_date = item.history_date ? item.history_date.split('T')[0] : ''
+  } else if (tab === 'team') {
+    teamForm.name = item.name || ''
+    teamForm.role = item.role || ''
+    teamForm.contact = item.contact || ''
+  }
+
+  isEditSectionOpen.value = true
+}
+
 const openSectionEditor = () => {
   sectionEditError.value = ''
   sectionValidation.clearErrors()
+  editingItemId.value = null
   const cur = sectionsData.value || {}
 
   if (activeTab.value === 'about') {
@@ -808,6 +913,7 @@ const openSectionEditor = () => {
   } else if (activeTab.value === 'architecture') {
     archLayerForm.layer_order = (cur.architecture?.length || 0) + 1
     archLayerForm.layer_name = ''
+    archLayerForm.layer_type = 'Software Component'
     archLayerForm.description = ''
     archLayerForm.technologies = ''
   } else if (activeTab.value === 'roles') {
@@ -964,77 +1070,232 @@ const handleSaveSection = async () => {
       })
       successMessage.value = 'Informasi umum sistem berhasil disimpan.'
     } else if (activeTab.value === 'links') {
-      await fetchApi<any>(`${basePath}/links`, {
-        method: 'POST',
-        body: {
-          link_type: linkForm.type,
-          label: linkForm.title.trim(),
-          url: linkForm.url.trim(),
-        },
-      })
-      successMessage.value = 'Link rujukan baru berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.links || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              link_type: linkForm.type,
+              label: linkForm.title.trim(),
+              url: linkForm.url.trim(),
+            }
+          }
+          return {
+            link_type: item.link_type,
+            label: item.label,
+            url: item.url,
+          }
+        })
+        await fetchApi<any>(`${basePath}/links`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Tautan rujukan berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/links`, {
+          method: 'POST',
+          body: {
+            link_type: linkForm.type,
+            label: linkForm.title.trim(),
+            url: linkForm.url.trim(),
+          },
+        })
+        successMessage.value = 'Link rujukan baru berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'tech_stacks') {
-      await fetchApi<any>(`${basePath}/tech-stacks`, {
-        method: 'POST',
-        body: {
-          category: techStackForm.category,
-          technology_name: techStackForm.stack_name.trim(),
-          value: techStackForm.version.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Komponen stack teknologi berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.tech_stacks || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              category: techStackForm.category,
+              technology_name: techStackForm.stack_name.trim(),
+              value: techStackForm.version.trim() || undefined,
+            }
+          }
+          return {
+            category: item.category,
+            technology_name: item.technology_name,
+            value: item.value || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/tech-stacks`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Komponen stack teknologi berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/tech-stacks`, {
+          method: 'POST',
+          body: {
+            category: techStackForm.category,
+            technology_name: techStackForm.stack_name.trim(),
+            value: techStackForm.version.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Komponen stack teknologi berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'architecture') {
-      await fetchApi<any>(`${basePath}/architecture`, {
-        method: 'POST',
-        body: {
-          layer_order: Number(archLayerForm.layer_order) || 1,
-          layer_name: archLayerForm.layer_name.trim(),
-          layer_type: 'Software Component',
-          description: archLayerForm.description?.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Lapisan arsitektur sistem berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.architecture || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              layer_order: Number(archLayerForm.layer_order) || 1,
+              layer_name: archLayerForm.layer_name.trim(),
+              layer_type: archLayerForm.layer_type?.trim() || 'Software Component',
+              description: archLayerForm.description?.trim() || undefined,
+            }
+          }
+          return {
+            layer_order: Number(item.layer_order) || 1,
+            layer_name: item.layer_name,
+            layer_type: item.layer_type || 'Software Component',
+            description: item.description || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/architecture`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Lapisan arsitektur berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/architecture`, {
+          method: 'POST',
+          body: {
+            layer_order: Number(archLayerForm.layer_order) || 1,
+            layer_name: archLayerForm.layer_name.trim(),
+            layer_type: archLayerForm.layer_type?.trim() || 'Software Component',
+            description: archLayerForm.description?.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Lapisan arsitektur sistem berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'roles') {
-      await fetchApi<any>(`${basePath}/roles`, {
-        method: 'POST',
-        body: {
-          role_name: roleForm.role_name.trim(),
-          access_level: roleForm.access_level.trim() || undefined,
-          description: roleForm.description.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Peran aplikasi baru berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.roles || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              id: item.id,
+              role_name: roleForm.role_name.trim(),
+              access_level: roleForm.access_level.trim() || undefined,
+              description: roleForm.description.trim() || undefined,
+            }
+          }
+          return {
+            id: item.id,
+            role_name: item.role_name,
+            access_level: item.access_level || undefined,
+            description: item.description || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/roles`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Peran aplikasi berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/roles`, {
+          method: 'POST',
+          body: {
+            role_name: roleForm.role_name.trim(),
+            access_level: roleForm.access_level.trim() || undefined,
+            description: roleForm.description.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Peran aplikasi baru berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'features') {
-      await fetchApi<any>(`${basePath}/features`, {
-        method: 'POST',
-        body: {
-          feature_name: featureForm.feature_name.trim(),
-          description: featureForm.description.trim(),
-          build_date: featureForm.build_date || undefined,
-          role_ids: featureForm.role_ids.length ? featureForm.role_ids : undefined,
-        },
-      })
-      successMessage.value = 'Fitur aplikasi baru berhasil ditambahkan.'
+      if (editingItemId.value) {
+        await fetchApi<any>(`${basePath}/features/${editingItemId.value}`, {
+          method: 'PUT',
+          body: {
+            feature_name: featureForm.feature_name.trim(),
+            description: featureForm.description.trim(),
+            build_date: featureForm.build_date || undefined,
+            role_ids: featureForm.role_ids,
+          },
+        })
+        successMessage.value = 'Fitur aplikasi berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/features`, {
+          method: 'POST',
+          body: {
+            feature_name: featureForm.feature_name.trim(),
+            description: featureForm.description.trim(),
+            build_date: featureForm.build_date || undefined,
+            role_ids: featureForm.role_ids.length ? featureForm.role_ids : undefined,
+          },
+        })
+        successMessage.value = 'Fitur aplikasi baru berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'history') {
-      await fetchApi<any>(`${basePath}/history`, {
-        method: 'POST',
-        body: {
-          title: historyForm.title.trim(),
-          description: historyForm.description.trim(),
-          history_date: historyForm.history_date,
-        },
-      })
-      successMessage.value = 'Riwayat rilis aplikasi berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.history || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              history_date: historyForm.history_date,
+              title: historyForm.title.trim(),
+              description: historyForm.description.trim(),
+            }
+          }
+          return {
+            history_date: item.history_date ? item.history_date.split('T')[0] : item.history_date,
+            title: item.title,
+            description: item.description,
+          }
+        })
+        await fetchApi<any>(`${basePath}/history`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Riwayat pengembangan berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/history`, {
+          method: 'POST',
+          body: {
+            title: historyForm.title.trim(),
+            description: historyForm.description.trim(),
+            history_date: historyForm.history_date,
+          },
+        })
+        successMessage.value = 'Riwayat rilis aplikasi berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'team') {
-      await fetchApi<any>(`${basePath}/team`, {
-        method: 'POST',
-        body: {
-          name: teamForm.name.trim(),
-          role: teamForm.role.trim(),
-          contact: teamForm.contact.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Anggota tim pengembang berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.team || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              role: teamForm.role.trim(),
+              name: teamForm.name.trim(),
+              contact: teamForm.contact.trim() || undefined,
+            }
+          }
+          return {
+            role: item.role,
+            name: item.name,
+            contact: item.contact || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/team`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Anggota tim pengembang berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/team`, {
+          method: 'POST',
+          body: {
+            name: teamForm.name.trim(),
+            role: teamForm.role.trim(),
+            contact: teamForm.contact.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Anggota tim pengembang berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'documents') {
       if (!documentForm.file) {
         throw new Error('Berkas dokumen wajib dipilih.')
@@ -1055,10 +1316,12 @@ const handleSaveSection = async () => {
       successMessage.value = 'Dokumen teknis berhasil diunggah dengan verifikasi SHA-256.'
     }
 
+    editingItemId.value = null
     isEditSectionOpen.value = false
     await loadSections()
   } catch (err: any) {
     sectionEditError.value = sectionValidation.applyServerValidationErrors(err) || 'Gagal menyimpan konten seksi dokumentasi.'
+    toast.error('Gagal Menyimpan Seksi', sectionEditError.value)
   } finally {
     isSubmittingSection.value = false
   }
@@ -1717,29 +1980,6 @@ onMounted(loadApp)
     </div>
 
     <template v-else-if="app">
-      <!-- Success/Error Global Banners -->
-      <div
-        v-if="successMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-      >
-        <div class="flex items-center gap-2">
-          <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>{{ successMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-      </div>
-
-      <div
-        v-if="errorMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-      >
-        <div class="flex items-center gap-2">
-          <AlertCircle class="h-4 w-4 shrink-0 text-red-600" />
-          <span>{{ errorMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
-      </div>
-
       <!-- APPLICATION HERO HEADER (PREMCO Character) -->
       <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs lg:flex-row lg:items-center">
         <!-- Logo Icon -->
@@ -2221,7 +2461,7 @@ onMounted(loadApp)
           <!-- Section Action Buttons -->
           <button
             v-if="activeTab === 'mindmap'"
-            @click="mindmapSectionRef?.loadMindmap()"
+            @click="handleRefreshMindmap"
             class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
           >
             <RefreshCw class="w-3.5 h-3.5" />
@@ -2258,7 +2498,7 @@ onMounted(loadApp)
           </div>
 
           <!-- CRYPTOGRAPHIC VERIFICATION PANEL -->
-          <div v-show="activeTab === 'verify'">
+          <div v-if="canViewAudit" v-show="activeTab === 'verify'">
             <VerificationSection
               :appId="appId"
               :versionId="selectedVersionId"
@@ -2282,15 +2522,15 @@ onMounted(loadApp)
 
             <!-- Content Panel (Retains existing content smoothly during section refetch) -->
             <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
-              <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" /></div>
-              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" /></div>
-              <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @delete="openDeleteLinkModal" /></div>
-              <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" :editable="isVersionEditable" @delete="openDeleteRoleModal" /></div>
-              <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" :editable="isVersionEditable" @delete-feature="openDeleteFeatureModal" @add-flow="openAddFlowModal" @delete-flow="openDeleteFlowModal" @add-screen="openAddScreenModal" @delete-screen="openDeleteScreenModal" /></div>
-              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @delete="openDeleteArchModal" /></div>
-              <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" :editable="isVersionEditable" @delete="openDeleteTechStackModal" /></div>
-              <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" :editable="isVersionEditable" @delete="openDeleteHistoryModal" /></div>
-              <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" :editable="isVersionEditable" @delete="openDeleteTeamModal" /></div>
+              <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
+              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
+              <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('links', item)" @delete="openDeleteLinkModal" /></div>
+              <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('roles', item)" @delete="openDeleteRoleModal" /></div>
+              <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" :editable="isVersionEditable" @edit-feature="(item) => openEditItemModal('features', item)" @delete-feature="openDeleteFeatureModal" @add-flow="openAddFlowModal" @delete-flow="openDeleteFlowModal" @add-screen="openAddScreenModal" @delete-screen="openDeleteScreenModal" /></div>
+              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('architecture', item)" @delete="openDeleteArchModal" /></div>
+              <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('tech_stacks', item)" @delete="openDeleteTechStackModal" /></div>
+              <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('history', item)" @delete="openDeleteHistoryModal" /></div>
+              <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('team', item)" @delete="openDeleteTeamModal" /></div>
               <div v-show="activeTab === 'documents'">
                 <DocumentsSection
                   :appId="appId"
@@ -2464,7 +2704,7 @@ onMounted(loadApp)
       <div
         v-if="isEditSectionOpen"
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isEditSectionOpen = false"
+        @click.self="closeSectionEditorModal"
       >
         <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -2474,7 +2714,7 @@ onMounted(loadApp)
               </h3>
               <p class="text-xs text-slate-500 mt-0.5">Simpan perubahan langsung ke dalam draf versi ini.</p>
             </div>
-            <button @click="isEditSectionOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+            <button @click="closeSectionEditorModal" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer">
               <X class="w-4 h-4" />
             </button>
           </div>
@@ -2675,11 +2915,12 @@ onMounted(loadApp)
                 </p>
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Teknologi Terkait</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tipe / Kategori Layer *</label>
                 <input
-                  v-model="archLayerForm.technologies"
+                  v-model="archLayerForm.layer_type"
                   type="text"
-                  placeholder="Contoh: Nuxt 3, Tailwind CSS, Pinia"
+                  required
+                  placeholder="Contoh: Software Component, Presentation Layer, Database, dll."
                   class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
                 />
               </div>
@@ -3016,10 +3257,10 @@ onMounted(loadApp)
             </template>
 
             <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button type="button" @click="isEditSectionOpen = false" class="button button-secondary text-xs">Batal</button>
-              <button type="submit" :disabled="isSubmittingSection" class="button button-primary text-xs flex items-center gap-2">
+              <button type="button" @click="closeSectionEditorModal" class="button button-secondary text-xs cursor-pointer">Batal</button>
+              <button type="submit" :disabled="isSubmittingSection" class="button button-primary text-xs flex items-center gap-2 cursor-pointer shadow-2xs">
                 <Loader2 v-if="isSubmittingSection" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingSection ? 'Menyimpan...' : (activeTab === 'documents' ? 'Unggah Dokumen' : (['about', 'information'].includes(activeTab) ? 'Simpan Perubahan' : 'Tambahkan Item')) }}</span>
+                <span>{{ isSubmittingSection ? 'Menyimpan...' : (activeTab === 'documents' ? 'Unggah Dokumen' : (editingItemId || ['about', 'information'].includes(activeTab) ? 'Simpan Perubahan' : 'Tambahkan Item')) }}</span>
               </button>
             </div>
           </form>
