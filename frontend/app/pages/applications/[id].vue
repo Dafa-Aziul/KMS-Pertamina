@@ -133,6 +133,15 @@ const previewMembers = computed(() => {
 })
 
 const mindmapSectionRef = ref<any>(null)
+const handleRefreshMindmap = async () => {
+  toast.info('Sinkronisasi Mindmap', 'Memperbarui diagram arsitektur dari 4 seksi sumber...')
+  try {
+    await mindmapSectionRef.value?.loadMindmap()
+    toast.success('Mindmap Terkini', 'Graf virtual arsitektur berhasil diperbarui.')
+  } catch (err: any) {
+    toast.error('Gagal Sinkronisasi', err.message || 'Tidak dapat memuat mindmap.')
+  }
+}
 const handleMindmapTabSelect = (tabId: string) => {
   activeTab.value = tabId
 }
@@ -211,6 +220,7 @@ const handleConfirmDeleteDraft = async () => {
     await loadApp()
   } catch (err: any) {
     deleteDraftError.value = err.message || 'Gagal menghapus draf versi.'
+    toast.error('Gagal Menghapus Draf', deleteDraftError.value)
   } finally {
     isDeletingDraft.value = false
   }
@@ -1162,6 +1172,7 @@ const handleSaveSection = async () => {
     } else {
       sectionEditError.value = err.message || 'Gagal menyimpan konten seksi dokumentasi.'
     }
+    toast.error('Gagal Menyimpan Seksi', sectionEditError.value)
   } finally {
     isSubmittingSection.value = false
   }
@@ -1530,7 +1541,10 @@ const handleConfirmSubmitForReview = async () => {
 }
 
 const handleAddVersion = async () => {
-  if (!newVersionNumber.value.trim()) return
+  if (!newVersionNumber.value.trim()) {
+    toast.warning('Peringatan Input', 'Nomor versi draf baru wajib diisi (contoh: 1.1.0).')
+    return
+  }
 
   isCloning.value = true
   errorMessage.value = ''
@@ -2236,7 +2250,7 @@ onMounted(loadApp)
           <!-- Section Action Buttons -->
           <button
             v-if="activeTab === 'mindmap'"
-            @click="mindmapSectionRef?.loadMindmap()"
+            @click="handleRefreshMindmap"
             class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
           >
             <RefreshCw class="w-3.5 h-3.5" />

@@ -21,11 +21,11 @@ import { assetUrl } from '~/composables/useApi'
 const route = useRoute()
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission, user } = useAuth()
+const toast = useToast()
 
 const project = ref<any>(null)
 const isLoading = ref(true)
 const error = ref<{ status: number; message: string } | null>(null)
-const actionFeedback = ref<{ type: 'success' | 'error'; message: string } | null>(null)
 
 // Permissions
 const canCreateApp = computed(() => isSuperAdmin.value || hasPermission('APPLICATION_CREATE'))
@@ -119,6 +119,7 @@ const handleUpdateProject = async () => {
   editProjectError.value = ''
   if (!editProjectForm.project_name.trim()) {
     editProjectError.value = 'Nama proyek tidak boleh kosong.'
+    toast.warning('Peringatan Input', 'Nama proyek tidak boleh kosong.')
     return
   }
 
@@ -147,11 +148,12 @@ const handleUpdateProject = async () => {
       body: formData,
     })
 
-    actionFeedback.value = { type: 'success', message: 'Data proyek berhasil diperbarui.' }
+    toast.success('Proyek Berhasil Diperbarui', `Informasi proyek "${editProjectForm.project_name}" telah disimpan.`)
     isEditProjectOpen.value = false
     await loadProject()
   } catch (err: any) {
     editProjectError.value = err.message || 'Gagal memperbarui proyek.'
+    toast.error('Gagal Memperbarui Proyek', editProjectError.value)
   } finally {
     isSubmittingProject.value = false
   }
@@ -169,13 +171,16 @@ const handleDeleteProject = async () => {
   deleteProjectError.value = ''
   isDeletingProject.value = true
   try {
+    const pName = project.value?.project_name || 'Proyek'
     await fetchApi<any>(`/projects/${route.params.id}`, {
       method: 'DELETE',
     })
     isDeleteProjectOpen.value = false
+    toast.success('Proyek Berhasil Dihapus', `Proyek "${pName}" telah berhasil dihapus dari sistem.`)
     await navigateTo('/projects')
   } catch (err: any) {
     deleteProjectError.value = err.message || 'Gagal menghapus proyek. Pastikan tidak ada aplikasi yang aktif di dalamnya.'
+    toast.error('Gagal Menghapus Proyek', deleteProjectError.value)
   } finally {
     isDeletingProject.value = false
   }
@@ -201,10 +206,12 @@ const handleCreateApp = async () => {
   appFormError.value = ''
   if (!appForm.application_name.trim()) {
     appFormError.value = 'Nama aplikasi wajib diisi.'
+    toast.warning('Peringatan Input', 'Nama aplikasi wajib diisi.')
     return
   }
   if (!appForm.pic_id) {
     appFormError.value = 'PIC Utama wajib dipilih.'
+    toast.warning('Peringatan Input', 'Silakan pilih PIC (Lead Developer) terlebih dahulu.')
     return
   }
 
@@ -229,11 +236,12 @@ const handleCreateApp = async () => {
       body: formData,
     })
 
-    actionFeedback.value = { type: 'success', message: 'Aplikasi baru berhasil ditambahkan.' }
+    toast.success('Aplikasi Berhasil Dibuat', `Aplikasi "${appForm.application_name}" telah ditambahkan ke proyek ini.`)
     isCreateAppOpen.value = false
     await loadProject()
   } catch (err: any) {
     appFormError.value = err.message || 'Gagal menambahkan aplikasi.'
+    toast.error('Gagal Menambahkan Aplikasi', appFormError.value)
   } finally {
     isSubmittingApp.value = false
   }
@@ -250,10 +258,10 @@ const handleDeleteApp = async (appId: string, appName: string) => {
     await fetchApi<any>(`/applications/${appId}`, {
       method: 'DELETE',
     })
-    actionFeedback.value = { type: 'success', message: `Aplikasi "${appName}" berhasil dihapus.` }
+    toast.success('Aplikasi Dihapus', `Aplikasi "${appName}" berhasil dihapus.`)
     await loadProject()
   } catch (err: any) {
-    actionFeedback.value = { type: 'error', message: err.message || 'Gagal menghapus aplikasi.' }
+    toast.error('Gagal Menghapus Aplikasi', err.message || 'Aplikasi tidak dapat dihapus.')
   }
 }
 
@@ -297,20 +305,6 @@ onMounted(loadProject)
     </div>
 
     <template v-else-if="project">
-      <!-- Action Feedback Banner -->
-      <div
-        v-if="actionFeedback"
-        class="mb-4 flex items-center justify-between rounded-xl border px-4 py-3 text-xs"
-        :class="actionFeedback.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'"
-      >
-        <div class="flex items-center gap-2">
-          <CheckCircle2 v-if="actionFeedback.type === 'success'" class="h-4 w-4 text-emerald-600 shrink-0" />
-          <AlertTriangle v-else class="h-4 w-4 text-red-600 shrink-0" />
-          <span>{{ actionFeedback.message }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="actionFeedback = null">✕</button>
-      </div>
-
       <!-- PROJECT HERO BANNER (16:5 / 21:6 Proportional Large Banner) -->
       <div
         class="relative w-full aspect-[16/5] max-h-[320px] rounded-2xl overflow-hidden border border-[#eaf1f6] bg-slate-900 shadow-[0_6px_22px_rgba(23,70,111,0.07)] mb-5 group"

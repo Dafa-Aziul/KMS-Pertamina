@@ -111,27 +111,35 @@ const submitAction = async () => {
   if (actionType.value === 'REJECTED') {
     if (!trimmedComments) {
       modalError.value = 'Alasan penolakan wajib diisi untuk memberi tahu poin revisi kepada pengembang.'
+      toast.warning('Peringatan Input', modalError.value)
       return
     }
     if (trimmedComments.length < 5) {
       modalError.value = 'Alasan penolakan (comments) wajib diisi minimal 5 karakter.'
+      toast.warning('Peringatan Input', modalError.value)
       return
     }
   }
 
   modalError.value = ''
-  successMessage.value = ''
   try {
     const res = await executeApprovalAction({
       versionId: selectedItem.value.version_id,
       action: actionType.value,
       comments: trimmedComments || null,
     })
-    successMessage.value = res.message || `Versi berhasil ${actionType.value === 'APPROVED' ? 'disetujui' : 'ditolak'}.`
+    
+    if (actionType.value === 'REJECTED') {
+      toast.error('Permohonan Ditolak', res.message || 'Versi draf telah ditolak dan dikembalikan ke status DRAFT.')
+    } else {
+      toast.success('Persetujuan Berhasil', res.message || 'Versi berhasil disetujui / dipublikasikan.')
+    }
+
     showActionModal.value = false
     if (showDetailModal.value) showDetailModal.value = false
   } catch (err: any) {
     modalError.value = err.message || 'Gagal memproses aksi persetujuan.'
+    toast.error('Gagal Memproses Aksi', modalError.value)
   }
 }
 
