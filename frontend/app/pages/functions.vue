@@ -22,6 +22,7 @@ import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
 import { queryKeys } from '~/constants/queryKeys'
 import { formatDate } from '~/utils/format'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import { useFormValidation, validateMinMax } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
@@ -96,26 +97,46 @@ const showDetailModal = ref(false)
 const inspectingFunction = ref<any>(null)
 const isLoadingDetail = ref(false)
 
-const createFieldError = ref('')
-const editFieldError = ref('')
+const {
+  errors: createFieldErrors,
+  setFieldError: setCreateFieldError,
+  clearFieldError: clearCreateFieldError,
+  clearErrors: clearCreateErrors,
+  hasErrors: hasCreateErrors,
+  applyServerValidationErrors: applyCreateServerErrors,
+} = useFormValidation()
+
+const {
+  errors: editFieldErrors,
+  setFieldError: setEditFieldError,
+  clearFieldError: clearEditFieldError,
+  clearErrors: clearEditErrors,
+  hasErrors: hasEditErrors,
+  applyServerValidationErrors: applyEditServerErrors,
+} = useFormValidation()
 
 // Open Create Modal
 const openCreateModal = () => {
   createForm.name = ''
   createForm.description = ''
   createError.value = ''
-  createFieldError.value = ''
+  clearCreateErrors()
   showCreateModal.value = true
 }
 
 // Submit Create Function
 const submitCreateFunction = async () => {
-  createFieldError.value = ''
-  if (!createForm.name.trim()) {
-    createFieldError.value = 'Nama divisi wajib diisi.'
-    return
-  }
+  clearCreateErrors()
   createError.value = ''
+
+  const nameErr = validateMinMax(createForm.name, 'Nama divisi', 3, 100, true)
+  if (nameErr) setCreateFieldError('name', nameErr)
+
+  const descErr = validateMinMax(createForm.description, 'Deskripsi divisi', 0, 500, false)
+  if (descErr) setCreateFieldError('description', descErr)
+
+  if (hasCreateErrors.value) return
+
   isCreating.value = true
   try {
     const res = await fetchApi<any>('/functions', {
@@ -129,7 +150,7 @@ const submitCreateFunction = async () => {
     showCreateModal.value = false
     await queryClient.invalidateQueries({ queryKey: queryKeys.admin.functions() })
   } catch (err: any) {
-    createError.value = err.message || 'Gagal membuat divisi baru.'
+    createError.value = applyCreateServerErrors(err)
   } finally {
     isCreating.value = false
   }
@@ -141,18 +162,24 @@ const openEditModal = (fn: any) => {
   editForm.name = fn.name
   editForm.description = fn.description || ''
   editError.value = ''
+  clearEditErrors()
   showEditModal.value = true
 }
 
 // Submit Edit Function
 const submitEditFunction = async () => {
   if (!editingFunction.value) return
-  editFieldError.value = ''
-  if (!editForm.name.trim()) {
-    editFieldError.value = 'Nama divisi wajib diisi.'
-    return
-  }
+  clearEditErrors()
   editError.value = ''
+
+  const nameErr = validateMinMax(editForm.name, 'Nama divisi', 3, 100, true)
+  if (nameErr) setEditFieldError('name', nameErr)
+
+  const descErr = validateMinMax(editForm.description, 'Deskripsi divisi', 0, 500, false)
+  if (descErr) setEditFieldError('description', descErr)
+
+  if (hasEditErrors.value) return
+
   isUpdating.value = true
   try {
     const res = await fetchApi<any>(`/functions/${encodeURIComponent(editingFunction.value.id)}`, {
@@ -166,7 +193,7 @@ const submitEditFunction = async () => {
     showEditModal.value = false
     await queryClient.invalidateQueries({ queryKey: queryKeys.admin.functions() })
   } catch (err: any) {
-    editError.value = err.message || 'Gagal memperbarui data divisi.'
+    editError.value = applyEditServerErrors(err)
   } finally {
     isUpdating.value = false
   }
@@ -528,12 +555,12 @@ watch(search, () => {
               v-model="createForm.name"
               type="text"
               placeholder="Contoh: IT Digital Development"
-              @input="createFieldError = ''"
+              @input="clearCreateFieldError('name')"
               class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
-              :class="createFieldError ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
+              :class="createFieldErrors.name ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             />
-            <p v-if="createFieldError" class="mt-1 text-[11px] font-medium text-red-600">
-              {{ createFieldError }}
+            <p v-if="createFieldErrors.name" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ createFieldErrors.name }}
             </p>
           </div>
 
@@ -545,8 +572,13 @@ watch(search, () => {
               v-model="createForm.description"
               rows="3"
               placeholder="Jelaskan peran atau ruang lingkup kerja divisi ini..."
-              class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3] focus:ring-1 focus:ring-[#0066b3]"
+              @input="clearCreateFieldError('description')"
+              class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
+              :class="createFieldErrors.description ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             ></textarea>
+            <p v-if="createFieldErrors.description" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ createFieldErrors.description }}
+            </p>
           </div>
 
           <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -608,12 +640,12 @@ watch(search, () => {
             <input
               v-model="editForm.name"
               type="text"
-              @input="editFieldError = ''"
+              @input="clearEditFieldError('name')"
               class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
-              :class="editFieldError ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
+              :class="editFieldErrors.name ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             />
-            <p v-if="editFieldError" class="mt-1 text-[11px] font-medium text-red-600">
-              {{ editFieldError }}
+            <p v-if="editFieldErrors.name" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ editFieldErrors.name }}
             </p>
           </div>
 
@@ -624,8 +656,13 @@ watch(search, () => {
             <textarea
               v-model="editForm.description"
               rows="3"
-              class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3] focus:ring-1 focus:ring-[#0066b3]"
+              @input="clearEditFieldError('description')"
+              class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
+              :class="editFieldErrors.description ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             ></textarea>
+            <p v-if="editFieldErrors.description" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ editFieldErrors.description }}
+            </p>
           </div>
 
           <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">

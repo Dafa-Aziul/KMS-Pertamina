@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-vue-next'
 import KmsHeroAnimation from '~/components/auth/KmsHeroAnimation.vue'
+import { useFormValidation, validateEmail, validateMinMax } from '~/composables/useFormValidation'
 
 definePageMeta({
   layout: false,
@@ -24,6 +25,14 @@ const isSubmitting = ref(false)
 const isSuccess = ref(false)
 
 const { user, isChecking, login } = useAuth()
+const {
+  errors: fieldErrors,
+  setFieldError,
+  clearFieldError,
+  clearErrors,
+  hasErrors,
+  applyServerValidationErrors,
+} = useFormValidation()
 
 watch(
   [user, isChecking],
@@ -39,15 +48,21 @@ const handleLogin = async () => {
   // Prevent duplicate concurrent submissions or repeated clicks
   if (isSubmitting.value || isSuccess.value) return
 
+  clearErrors()
+  errorMessage.value = ''
+
   const cleanEmail = email.value.trim()
   const cleanPass = password.value
-  if (!cleanEmail || !cleanPass) {
-    errorMessage.value = 'Silakan isi email dan kata sandi Anda.'
-    return
-  }
+
+  const emailErr = validateEmail(cleanEmail, true)
+  if (emailErr) setFieldError('email', emailErr)
+
+  const passErr = validateMinMax(cleanPass, 'Kata sandi', 6, undefined, true)
+  if (passErr) setFieldError('password', passErr)
+
+  if (hasErrors.value) return
 
   isSubmitting.value = true
-  errorMessage.value = ''
 
   try {
     const res = await login(cleanEmail, cleanPass)
@@ -61,7 +76,7 @@ const handleLogin = async () => {
     if (err.code === 'ACCOUNT_DEACTIVATED') {
       errorMessage.value = 'Akun Anda sedang dinonaktifkan oleh administrator. Hubungi tim IT Digital Pertamina.'
     } else {
-      errorMessage.value = err.message || 'Login gagal. Periksa kembali email dan kata sandi Anda.'
+      errorMessage.value = applyServerValidationErrors(err) || 'Login gagal. Periksa kembali email dan kata sandi Anda.'
     }
     isSubmitting.value = false
   }
@@ -72,6 +87,7 @@ const selectPersona = (userEmail: string, userPass: string) => {
   if (isSubmitting.value || isSuccess.value) return
   email.value = userEmail
   password.value = userPass
+  clearErrors()
   errorMessage.value = ''
 }
 </script>
@@ -147,7 +163,7 @@ const selectPersona = (userEmail: string, userPass: string) => {
             </Transition>
 
             <!-- Form Fields (PREMCO Character) -->
-            <form @submit.prevent="handleLogin" class="space-y-4">
+            <form novalidate @submit.prevent="handleLogin" class="space-y-4">
               <div>
                 <label class="block text-sm font-semibold text-slate-700 mb-1.5">
                   Email
@@ -157,12 +173,16 @@ const selectPersona = (userEmail: string, userPass: string) => {
                   <input
                     v-model="email"
                     type="email"
-                    required
                     :disabled="isSubmitting || isSuccess"
                     placeholder="nama@kms.local"
-                    class="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-sm font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400 disabled:opacity-75 disabled:bg-slate-100"
+                    @input="clearFieldError('email')"
+                    class="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border text-slate-800 text-sm font-medium outline-none transition focus:bg-white focus:ring-4 placeholder:text-slate-400 disabled:opacity-75 disabled:bg-slate-100"
+                    :class="fieldErrors.email ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200/80 focus:border-[#0066b3] focus:ring-blue-500/10'"
                   />
                 </div>
+                <p v-if="fieldErrors.email" class="mt-1.5 text-[11px] font-medium text-red-600">
+                  {{ fieldErrors.email }}
+                </p>
               </div>
 
               <div>
@@ -174,10 +194,11 @@ const selectPersona = (userEmail: string, userPass: string) => {
                   <input
                     v-model="password"
                     :type="showPassword ? 'text' : 'password'"
-                    required
                     :disabled="isSubmitting || isSuccess"
                     placeholder="Masukkan password"
-                    class="w-full h-11 pl-10 pr-11 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-sm font-medium outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-4 focus:ring-blue-500/10 font-mono disabled:opacity-75 disabled:bg-slate-100"
+                    @input="clearFieldError('password')"
+                    class="w-full h-11 pl-10 pr-11 rounded-xl bg-slate-50 border text-slate-800 text-sm font-medium outline-none transition focus:bg-white focus:ring-4 font-mono disabled:opacity-75 disabled:bg-slate-100"
+                    :class="fieldErrors.password ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200/80 focus:border-[#0066b3] focus:ring-blue-500/10'"
                   />
                   <button
                     type="button"
@@ -190,6 +211,9 @@ const selectPersona = (userEmail: string, userPass: string) => {
                     <Eye v-else class="w-4 h-4" />
                   </button>
                 </div>
+                <p v-if="fieldErrors.password" class="mt-1.5 text-[11px] font-medium text-red-600">
+                  {{ fieldErrors.password }}
+                </p>
               </div>
 
               <!-- Remember Me & Forgot Password -->

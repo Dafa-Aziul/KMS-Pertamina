@@ -37,6 +37,7 @@ import { queryKeys } from '~/constants/queryKeys'
 const queryClient = useQueryClient()
 const permissionsCatalog = ref<any[]>([])
 const isFormSaving = ref(false)
+const formServerError = ref<unknown>(null)
 const errorMessage = ref('')
 const successMessage = ref('')
 
@@ -175,18 +176,21 @@ const goToPage = (p: number) => {
 // Navigation Actions
 // -------------------------------------------------------------
 const openCreate = () => {
+  formServerError.value = null
   viewMode.value = 'CREATE'
   activeEditRole.value = null
   navigateTo({ query: { mode: 'create' } })
 }
 
 const openEdit = (role: any) => {
+  formServerError.value = null
   viewMode.value = 'EDIT'
   activeEditRole.value = role
   navigateTo({ query: { mode: 'edit', id: role.id } })
 }
 
 const handleBackToList = () => {
+  formServerError.value = null
   viewMode.value = 'LIST'
   activeEditRole.value = null
   navigateTo({ query: {} })
@@ -216,6 +220,7 @@ const handleFormSubmit = async (payload: {
   permission_ids: string[]
 }) => {
   isFormSaving.value = true
+  formServerError.value = null
   errorMessage.value = ''
   successMessage.value = ''
 
@@ -254,6 +259,7 @@ const handleFormSubmit = async (payload: {
     await loadData()
     handleBackToList()
   } catch (err: any) {
+    formServerError.value = err
     const detailMsg = err.details && Array.isArray(err.details)
       ? err.details.map((d: any) => `${d.field ? d.field + ': ' : ''}${d.message}`).join(', ')
       : ''
@@ -296,6 +302,7 @@ onMounted(loadData)
       :role-data="activeEditRole"
       :permissions-catalog="permissionsCatalog"
       :is-saving="isFormSaving"
+      :server-error="formServerError"
       @back="handleBackToList"
       @submit="handleFormSubmit"
     />

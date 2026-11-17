@@ -17,6 +17,16 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
 import { assetUrl } from '~/composables/useApi'
+import {
+  useFormValidation,
+  validateRequired,
+  validateMinMax,
+  validateFile,
+  validateDistinctValues,
+  ALLOWED_IMAGE_MIMES,
+  ALLOWED_PROJECT_IMAGE_MIMES,
+  MAX_IMAGE_SIZE_MB,
+} from '~/composables/useFormValidation'
 
 const route = useRoute()
 const { fetchApi } = useApi()
@@ -103,6 +113,15 @@ const loadProject = async () => {
 // -------------------------------------------------------------------
 // CRUD: EDIT PROJECT
 // -------------------------------------------------------------------
+const editProjectValidation = useFormValidation()
+const createAppValidation = useFormValidation()
+
+const clearEditProjectLeadershipErrors = () => {
+  editProjectValidation.clearFieldError('team_leader_id')
+  editProjectValidation.clearFieldError('manager_id')
+  editProjectValidation.clearFieldError('vp_id')
+}
+
 const openEditProjectModal = async () => {
   await loadUserOptions()
   editProjectBannerFile.value = null
@@ -112,13 +131,33 @@ const openEditProjectModal = async () => {
   editProjectForm.manager_id = project.value?.manager?.id || ''
   editProjectForm.vp_id = project.value?.vp?.id || ''
   editProjectError.value = ''
+  editProjectValidation.clearErrors()
   isEditProjectOpen.value = true
 }
 
 const handleUpdateProject = async () => {
   editProjectError.value = ''
-  if (!editProjectForm.project_name.trim()) {
-    editProjectError.value = 'Nama proyek tidak boleh kosong.'
+  editProjectValidation.clearErrors()
+
+  const nameErr = validateMinMax(editProjectForm.project_name, 'Nama proyek', 3, 150, true)
+  if (nameErr) editProjectValidation.setFieldError('project_name', nameErr)
+
+  const distinctErrs = validateDistinctValues([
+    { field: 'team_leader_id', label: 'Team Leader', value: editProjectForm.team_leader_id },
+    { field: 'manager_id', label: 'Manager', value: editProjectForm.manager_id },
+    { field: 'vp_id', label: 'Vice President (VP)', value: editProjectForm.vp_id },
+  ])
+  Object.entries(distinctErrs).forEach(([field, msg]) => editProjectValidation.setFieldError(field, msg))
+
+  const imgErr = validateFile(editProjectBannerFile.value, {
+    required: false,
+    allowedTypes: ALLOWED_PROJECT_IMAGE_MIMES,
+    maxSizeMb: MAX_IMAGE_SIZE_MB,
+    label: 'Banner proyek',
+  })
+  if (imgErr) editProjectValidation.setFieldError('image', imgErr)
+
+  if (editProjectValidation.hasErrors.value) {
     return
   }
 
@@ -151,7 +190,7 @@ const handleUpdateProject = async () => {
     isEditProjectOpen.value = false
     await loadProject()
   } catch (err: any) {
-    editProjectError.value = err.message || 'Gagal memperbarui proyek.'
+    editProjectError.value = editProjectValidation.applyServerValidationErrors(err) || 'Gagal memperbarui proyek.'
   } finally {
     isSubmittingProject.value = false
   }
@@ -194,17 +233,38 @@ const openCreateAppModal = async () => {
   appForm.development_status = 'DEVELOPMENT'
   appForm.description = ''
   appFormError.value = ''
+  createAppValidation.clearErrors()
   isCreateAppOpen.value = true
 }
 
 const handleCreateApp = async () => {
   appFormError.value = ''
-  if (!appForm.application_name.trim()) {
-    appFormError.value = 'Nama aplikasi wajib diisi.'
-    return
-  }
-  if (!appForm.pic_id) {
-    appFormError.value = 'PIC Utama wajib dipilih.'
+  createAppValidation.clearErrors()
+
+  const nameErr = validateMinMax(appForm.application_name, 'Nama aplikasi', 3, 150, true)
+  if (nameErr) createAppValidation.setFieldError('application_name', nameErr)
+
+  const typeErr = validateRequired(appForm.application_type, 'Tipe aplikasi')
+  if (typeErr) createAppValidation.setFieldError('application_type', typeErr)
+
+  const picErr = validateRequired(appForm.pic_id, 'PIC Utama')
+  if (picErr) createAppValidation.setFieldError('pic_id', picErr)
+
+  const tierErr = validateRequired(appForm.approval_tier_target, 'Target Approval Tier')
+  if (tierErr) createAppValidation.setFieldError('approval_tier_target', tierErr)
+
+  const statusErr = validateRequired(appForm.development_status, 'Status Pengembangan')
+  if (statusErr) createAppValidation.setFieldError('development_status', statusErr)
+
+  const iconErr = validateFile(appIconFile.value, {
+    required: false,
+    allowedTypes: ALLOWED_IMAGE_MIMES,
+    maxSizeMb: MAX_IMAGE_SIZE_MB,
+    label: 'Ikon aplikasi',
+  })
+  if (iconErr) createAppValidation.setFieldError('icon', iconErr)
+
+  if (createAppValidation.hasErrors.value) {
     return
   }
 
@@ -233,7 +293,7 @@ const handleCreateApp = async () => {
     isCreateAppOpen.value = false
     await loadProject()
   } catch (err: any) {
-    appFormError.value = err.message || 'Gagal menambahkan aplikasi.'
+    appFormError.value = createAppValidation.applyServerValidationErrors(err) || 'Gagal menambahkan aplikasi.'
   } finally {
     isSubmittingApp.value = false
   }
@@ -512,15 +572,21 @@ onMounted(loadProject)
             {{ editProjectError }}
           </div>
 
-          <form @submit.prevent="handleUpdateProject" class="mt-4 space-y-4">
+          <form novalidate @submit.prevent="handleUpdateProject" class="mt-4 space-y-4">
             <!-- Project Banner Upload -->
-            <ImageUpload
-              v-model="editProjectBannerFile"
-              :current-image-url="project?.image_url"
-              type="banner"
-              label="Banner Sampul Proyek"
-              hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Maks. 10MB"
-            />
+            <div>
+              <ImageUpload
+                v-model="editProjectBannerFile"
+                :current-image-url="project?.image_url"
+                type="banner"
+                label="Banner Sampul Proyek"
+                hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Format JPG, PNG, WebP • Maks. 10MB"
+                @update:model-value="editProjectValidation.clearFieldError('image')"
+              />
+              <p v-if="editProjectValidation.errors.image" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editProjectValidation.errors.image }}
+              </p>
+            </div>
 
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -529,9 +595,13 @@ onMounted(loadProject)
               <input
                 v-model="editProjectForm.project_name"
                 type="text"
-                required
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+                @input="editProjectValidation.clearFieldError('project_name')"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
+                :class="editProjectValidation.errors.project_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               />
+              <p v-if="editProjectValidation.errors.project_name" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editProjectValidation.errors.project_name }}
+              </p>
             </div>
 
             <div>
@@ -551,33 +621,48 @@ onMounted(loadProject)
                 <label class="block text-[11px] font-semibold text-slate-600 mb-1">Team Leader</label>
                 <select
                   v-model="editProjectForm.team_leader_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#0066b3]"
+                  @change="clearEditProjectLeadershipErrors"
+                  class="w-full h-10 px-3 rounded-xl border text-xs text-slate-800 bg-white outline-none focus:ring-2"
+                  :class="editProjectValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Belum ditentukan</option>
                   <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
                 </select>
+                <p v-if="editProjectValidation.errors.team_leader_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editProjectValidation.errors.team_leader_id }}
+                </p>
               </div>
 
               <div>
                 <label class="block text-[11px] font-semibold text-slate-600 mb-1">Manager</label>
                 <select
                   v-model="editProjectForm.manager_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#0066b3]"
+                  @change="clearEditProjectLeadershipErrors"
+                  class="w-full h-10 px-3 rounded-xl border text-xs text-slate-800 bg-white outline-none focus:ring-2"
+                  :class="editProjectValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Belum ditentukan</option>
                   <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
                 </select>
+                <p v-if="editProjectValidation.errors.manager_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editProjectValidation.errors.manager_id }}
+                </p>
               </div>
 
               <div>
                 <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vice President (VP)</label>
                 <select
                   v-model="editProjectForm.vp_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-[#0066b3]"
+                  @change="clearEditProjectLeadershipErrors"
+                  class="w-full h-10 px-3 rounded-xl border text-xs text-slate-800 bg-white outline-none focus:ring-2"
+                  :class="editProjectValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Belum ditentukan</option>
                   <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
                 </select>
+                <p v-if="editProjectValidation.errors.vp_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editProjectValidation.errors.vp_id }}
+                </p>
               </div>
             </div>
 
@@ -664,14 +749,20 @@ onMounted(loadProject)
             {{ appFormError }}
           </div>
 
-          <form @submit.prevent="handleCreateApp" class="mt-4 space-y-4">
+          <form novalidate @submit.prevent="handleCreateApp" class="mt-4 space-y-4">
             <!-- Application Icon Upload (1:1 Square) -->
-            <ImageUpload
-              v-model="appIconFile"
-              type="icon"
-              label="Ikon / Logo Aplikasi"
-              hint="Format PNG, JPG, WebP, SVG • Rasio 1:1 • Maks. 10MB"
-            />
+            <div>
+              <ImageUpload
+                v-model="appIconFile"
+                type="icon"
+                label="Ikon / Logo Aplikasi"
+                hint="Format PNG, JPG, WebP, SVG • Rasio 1:1 • Maks. 10MB"
+                @update:model-value="createAppValidation.clearFieldError('icon')"
+              />
+              <p v-if="createAppValidation.errors.icon" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ createAppValidation.errors.icon }}
+              </p>
+            </div>
 
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -680,10 +771,14 @@ onMounted(loadProject)
               <input
                 v-model="appForm.application_name"
                 type="text"
-                required
                 placeholder="Contoh: MyPertamina Merchant API"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+                @input="createAppValidation.clearFieldError('application_name')"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
+                :class="createAppValidation.errors.application_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               />
+              <p v-if="createAppValidation.errors.application_name" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ createAppValidation.errors.application_name }}
+              </p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -693,14 +788,18 @@ onMounted(loadProject)
                 </label>
                 <select
                   v-model="appForm.application_type"
-                  required
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="createAppValidation.clearFieldError('application_type')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="createAppValidation.errors.application_type ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="WEB_APPLICATION">Web Application</option>
                   <option value="MOBILE_APPLICATION">Mobile Application</option>
                   <option value="BACKEND_SERVICE">Backend Service / API</option>
                   <option value="INTEGRATION_SYSTEM">Integration System</option>
                 </select>
+                <p v-if="createAppValidation.errors.application_type" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createAppValidation.errors.application_type }}
+                </p>
               </div>
 
               <div>
@@ -709,14 +808,18 @@ onMounted(loadProject)
                 </label>
                 <select
                   v-model="appForm.pic_id"
-                  required
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="createAppValidation.clearFieldError('pic_id')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="createAppValidation.errors.pic_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="" disabled>Pilih PIC Utama</option>
                   <option v-for="u in userOptions" :key="u.id" :value="u.id">
                     {{ u.name }} ({{ u.email }})
                   </option>
                 </select>
+                <p v-if="createAppValidation.errors.pic_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createAppValidation.errors.pic_id }}
+                </p>
               </div>
             </div>
 
@@ -727,14 +830,18 @@ onMounted(loadProject)
                 </label>
                 <select
                   v-model="appForm.approval_tier_target"
-                  required
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="createAppValidation.clearFieldError('approval_tier_target')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="createAppValidation.errors.approval_tier_target ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="PIC">PIC</option>
                   <option value="TEAM_LEADER">Team Leader</option>
                   <option value="MANAGER">Manager</option>
                   <option value="VP">Vice President (VP)</option>
                 </select>
+                <p v-if="createAppValidation.errors.approval_tier_target" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createAppValidation.errors.approval_tier_target }}
+                </p>
               </div>
 
               <div>
@@ -743,14 +850,18 @@ onMounted(loadProject)
                 </label>
                 <select
                   v-model="appForm.development_status"
-                  required
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="createAppValidation.clearFieldError('development_status')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="createAppValidation.errors.development_status ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="DEVELOPMENT">DEVELOPMENT</option>
                   <option value="PRODUCTION">PRODUCTION</option>
                   <option value="MAINTENANCE">MAINTENANCE</option>
                   <option value="DEPRECATED">DEPRECATED</option>
                 </select>
+                <p v-if="createAppValidation.errors.development_status" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createAppValidation.errors.development_status }}
+                </p>
               </div>
             </div>
 

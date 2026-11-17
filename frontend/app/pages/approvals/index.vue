@@ -26,6 +26,7 @@ import { APPROVAL_TIER_LABELS, formatDate, initials } from '~/utils/format'
 import { assetUrl } from '~/composables/useApi'
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
 import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
+import { useFormValidation, validateMinMax } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
 const { user, isSuperAdmin, hasPermission } = useAuth()
@@ -55,6 +56,15 @@ const actionNotes = ref('')
 const showActionModal = ref(false)
 const modalError = ref('')
 
+const {
+  errors: actionFieldErrors,
+  setFieldError: setActionFieldError,
+  clearFieldError: clearActionFieldError,
+  clearErrors: clearActionErrors,
+  hasErrors: hasActionErrors,
+  applyServerValidationErrors: applyActionServerErrors,
+} = useFormValidation()
+
 // TanStack Mutation for approval action
 const { mutateAsync: executeApprovalAction, isPending: isActing } = useApprovalAction()
 
@@ -69,6 +79,7 @@ const openActionModal = (item: any, type: 'APPROVED' | 'REJECTED') => {
   actionType.value = type
   actionNotes.value = ''
   modalError.value = ''
+  clearActionErrors()
   showActionModal.value = true
 }
 
@@ -91,21 +102,19 @@ const openDetailModal = async (item: any) => {
 
 const submitAction = async () => {
   if (!selectedItem.value) return
+  clearActionErrors()
   modalError.value = ''
 
   const trimmedComments = actionNotes.value.trim()
   if (actionType.value === 'REJECTED') {
-    if (!trimmedComments) {
-      modalError.value = 'Alasan penolakan wajib diisi untuk memberi tahu poin revisi kepada pengembang.'
-      return
-    }
-    if (trimmedComments.length < 5) {
-      modalError.value = 'Alasan penolakan (comments) wajib diisi minimal 5 karakter.'
-      return
+    const commentsErr = validateMinMax(trimmedComments, 'Alasan penolakan', 5, undefined, true)
+    if (commentsErr) {
+      setActionFieldError('comments', commentsErr)
     }
   }
 
-  modalError.value = ''
+  if (hasActionErrors.value) return
+
   successMessage.value = ''
   try {
     const res = await executeApprovalAction({
@@ -117,7 +126,7 @@ const submitAction = async () => {
     showActionModal.value = false
     if (showDetailModal.value) showDetailModal.value = false
   } catch (err: any) {
-    modalError.value = err.message || 'Gagal memproses aksi persetujuan.'
+    modalError.value = applyActionServerErrors(err)
   }
 }
 
@@ -744,18 +753,26 @@ const canUserActOnItem = (item: any): boolean => {
             <span>{{ modalError }}</span>
           </div>
 
-          <form @submit.prevent="submitAction" class="space-y-4">
+          <form novalidate @submit.prevent="submitAction" class="space-y-4">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">
-                Catatan Review {{ actionType === 'REJECTED' ? '(Wajib Diisi minimal 5 karakter)' : '(Opsional)' }}
+                Catatan Review
+                <span v-if="actionType === 'REJECTED'" class="text-red-500">*</span>
+                <span class="text-slate-400 font-normal">
+                  {{ actionType === 'REJECTED' ? '(Wajib minimal 5 karakter)' : '(Opsional)' }}
+                </span>
               </label>
               <textarea
                 v-model="actionNotes"
                 rows="3"
-                :required="actionType === 'REJECTED'"
                 :placeholder="actionType === 'APPROVED' ? 'Tambahkan catatan jika diperlukan...' : 'Tuliskan alasan penolakan dan poin revisi (min. 5 karakter)...'"
-                class="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearActionFieldError('comments')"
+                class="w-full rounded-xl border p-3 text-xs outline-none transition"
+                :class="actionFieldErrors.comments ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               ></textarea>
+              <p v-if="actionFieldErrors.comments" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ actionFieldErrors.comments }}
+              </p>
             </div>
 
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">

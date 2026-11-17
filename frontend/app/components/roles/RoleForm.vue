@@ -18,12 +18,14 @@ import {
   AlertCircle,
   HelpCircle,
 } from 'lucide-vue-next'
+import { useFormValidation, validateMinMax } from '~/composables/useFormValidation'
 
 const props = defineProps<{
   mode: 'CREATE' | 'EDIT'
   roleData?: any
   permissionsCatalog: any[]
   isSaving: boolean
+  serverError?: unknown
 }>()
 
 const emit = defineEmits<{
@@ -48,6 +50,25 @@ const selectedPermIds = ref<string[]>([])
 const expandedModules = ref<Record<string, boolean>>({})
 const formError = ref('')
 const initialFormState = ref('')
+const showCancelConfirm = ref(false)
+
+const {
+  errors: fieldErrors,
+  setFieldError,
+  clearFieldError,
+  clearErrors,
+  hasErrors,
+  applyServerValidationErrors,
+} = useFormValidation()
+
+watch(
+  () => props.serverError,
+  (err) => {
+    if (err) {
+      formError.value = applyServerValidationErrors(err)
+    }
+  }
+)
 
 // Predefined Hierarchical Scopes matching KMS ResourceScopeHelper
 const SCOPE_OPTIONS = [
@@ -126,6 +147,8 @@ const formatModuleName = (mod: string) => {
 // Initialize / Populate Form
 const initForm = () => {
   formError.value = ''
+  clearErrors()
+  showCancelConfirm.value = false
   if (props.mode === 'EDIT' && props.roleData) {
     roleCode.value = props.roleData.role_code || ''
     roleName.value = props.roleData.role_name || ''
@@ -184,10 +207,14 @@ const isDirty = computed(() => {
 
 const handleCancel = () => {
   if (isDirty.value) {
-    if (!confirm('Ada perubahan yang belum disimpan. Yakin ingin membatalkan dan kembali ke daftar role?')) {
-      return
-    }
+    showCancelConfirm.value = true
+    return
   }
+  emit('back')
+}
+
+const confirmCancel = () => {
+  showCancelConfirm.value = false
   emit('back')
 }
 
@@ -262,13 +289,20 @@ const activeCategoriesCount = computed(() => {
 // -------------------------------------------------------------
 const handleSubmit = () => {
   formError.value = ''
-  if (!roleName.value.trim()) {
-    formError.value = 'Nama Role wajib diisi.'
-    return
+  clearErrors()
+
+  const nameErr = validateMinMax(roleName.value, 'Nama Role', 2, 100, true)
+  if (nameErr) setFieldError('role_name', nameErr)
+
+  if (props.mode === 'CREATE') {
+    const codeErr = validateMinMax(generatedRoleCode.value, 'Kode Role', 3, 50, true)
+    if (codeErr) setFieldError('role_code', codeErr)
   }
 
+  if (hasErrors.value) return
+
   const finalCode = props.mode === 'CREATE'
-    ? (generatedRoleCode.value || `ROLE_${roleName.value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`)
+    ? generatedRoleCode.value
     : roleCode.value
 
   emit('submit', {
@@ -322,7 +356,7 @@ const handleSubmit = () => {
     </div>
 
     <!-- MAIN FORM CARD (PREMCO Enterprise Style) -->
-    <form @submit.prevent="handleSubmit" class="rounded-2xl border border-[#eaf1f6] bg-white p-6 md:p-8 shadow-[0_6px_22px_rgba(23,70,111,0.07)] space-y-6">
+    <form novalidate @submit.prevent="handleSubmit" class="rounded-2xl border border-[#eaf1f6] bg-white p-6 md:p-8 shadow-[0_6px_22px_rgba(23,70,111,0.07)] space-y-6">
       <!-- 1. Kode Role (Code *) -->
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-1.5">
@@ -333,9 +367,10 @@ const handleSubmit = () => {
             v-if="mode === 'CREATE'"
             v-model="roleCode"
             type="text"
-            required
             :placeholder="generatedRoleCode || 'Contoh: ROLE_INTERNAL_AUDITOR'"
-            class="w-full h-10 rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 text-sm font-mono font-medium text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10"
+            @input="clearFieldError('role_code')"
+            class="w-full h-10 rounded-xl border bg-[#f8fafc] px-3.5 text-sm font-mono font-medium text-slate-800 placeholder:text-slate-400 outline-none transition focus:bg-white focus:ring-2"
+            :class="fieldErrors.role_code ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
           />
           <input
             v-else
@@ -346,6 +381,9 @@ const handleSubmit = () => {
           />
           <Lock v-if="mode === 'EDIT'" class="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
         </div>
+        <p v-if="fieldErrors.role_code" class="mt-1 text-[11px] font-medium text-red-600">
+          {{ fieldErrors.role_code }}
+        </p>
         <p class="text-xs text-slate-400 mt-1">
           <span v-if="mode === 'EDIT'">Kode tidak dapat diubah setelah role dibuat untuk menjaga integritas jejak audit sistem.</span>
           <span v-else>Akan disimpan sebagai: <strong class="font-mono text-[#0066b3]">{{ generatedRoleCode || 'ROLE_...' }}</strong></span>
@@ -360,10 +398,14 @@ const handleSubmit = () => {
         <input
           v-model="roleName"
           type="text"
-          required
           placeholder="Contoh: Internal Auditor Specialist"
-          class="w-full h-10 rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#0066b3] focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-medium"
+          @input="clearFieldError('role_name')"
+          class="w-full h-10 rounded-xl border bg-[#f8fafc] px-3.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:bg-white focus:ring-2 font-medium"
+          :class="fieldErrors.role_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
         />
+        <p v-if="fieldErrors.role_name" class="mt-1 text-[11px] font-medium text-red-600">
+          {{ fieldErrors.role_name }}
+        </p>
       </div>
 
       <!-- 3. Deskripsi (Description) -->
@@ -580,5 +622,37 @@ const handleSubmit = () => {
         </button>
       </div>
     </form>
+
+    <!-- Unsaved Changes Confirmation Modal -->
+    <Teleport to="body">
+      <div
+        v-if="showCancelConfirm"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="showCancelConfirm = false"
+      >
+        <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <h3 class="text-sm font-bold text-slate-800">Batalkan Perubahan?</h3>
+          <p class="mt-1.5 text-xs text-slate-600 leading-relaxed">
+            Ada perubahan yang belum disimpan. Yakin ingin membatalkan dan kembali ke daftar role?
+          </p>
+          <div class="mt-4 flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              @click="showCancelConfirm = false"
+              class="button button-secondary text-xs"
+            >
+              Lanjut Mengedit
+            </button>
+            <button
+              type="button"
+              @click="confirmCancel"
+              class="button button-danger text-xs font-semibold"
+            >
+              Ya, Batalkan
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

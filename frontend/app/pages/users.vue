@@ -20,6 +20,7 @@ import {
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import { useFormValidation, validateRequired, validateMinMax, validateEmail } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
 
@@ -74,6 +75,7 @@ const meta = computed(() => usersQueryData.value?.meta || null)
 // Create User Modal
 const showCreateModal = ref(false)
 const isCreating = ref(false)
+const createModalError = ref('')
 const newUser = ref({
   name: '',
   email: '',
@@ -82,12 +84,14 @@ const newUser = ref({
   role_id: '',
   function_id: '',
 })
-const createFieldErrors = reactive({
-  name: '',
-  email: '',
-  password: '',
-  role_id: '',
-})
+const {
+  errors: createFieldErrors,
+  setFieldError: setCreateFieldError,
+  clearFieldError: clearCreateFieldError,
+  clearErrors: clearCreateErrors,
+  hasErrors: hasCreateErrors,
+  applyServerValidationErrors: applyCreateServerErrors,
+} = useFormValidation()
 
 const openCreateModal = () => {
   newUser.value = {
@@ -98,10 +102,8 @@ const openCreateModal = () => {
     role_id: '',
     function_id: '',
   }
-  createFieldErrors.name = ''
-  createFieldErrors.email = ''
-  createFieldErrors.password = ''
-  createFieldErrors.role_id = ''
+  clearCreateErrors()
+  createModalError.value = ''
   errorMessage.value = ''
   showCreateModal.value = true
 }
@@ -109,6 +111,7 @@ const openCreateModal = () => {
 // Edit User Modal
 const showEditModal = ref(false)
 const isUpdating = ref(false)
+const editModalError = ref('')
 const editUser = ref({
   id: '',
   name: '',
@@ -118,11 +121,14 @@ const editUser = ref({
   role_id: '',
   function_id: '',
 })
-const editFieldErrors = reactive({
-  name: '',
-  email: '',
-  role_id: '',
-})
+const {
+  errors: editFieldErrors,
+  setFieldError: setEditFieldError,
+  clearFieldError: clearEditFieldError,
+  clearErrors: clearEditErrors,
+  hasErrors: hasEditErrors,
+  applyServerValidationErrors: applyEditServerErrors,
+} = useFormValidation()
 
 const openEditUser = (u: any) => {
   editUser.value = {
@@ -134,24 +140,33 @@ const openEditUser = (u: any) => {
     role_id: u.role_id || (rolesOptions.value.find(r => r.role_code === u.role)?.id || ''),
     function_id: u.function_id || (functionsOptions.value.find(f => f.name === u.division)?.id || ''),
   }
-  editFieldErrors.name = ''
-  editFieldErrors.email = ''
-  editFieldErrors.role_id = ''
+  clearEditErrors()
+  editModalError.value = ''
   showEditModal.value = true
 }
 
 const handleUpdateUser = async () => {
-  editFieldErrors.name = ''
-  editFieldErrors.email = ''
-  editFieldErrors.role_id = ''
+  clearEditErrors()
+  editModalError.value = ''
 
-  if (!editUser.value.name.trim()) editFieldErrors.name = 'Nama lengkap wajib diisi.'
-  if (!editUser.value.email.trim()) editFieldErrors.email = 'Email korporat wajib diisi.'
-  if (!editUser.value.role_id) editFieldErrors.role_id = 'Peran (Role) wajib dipilih.'
+  const nameErr = validateMinMax(editUser.value.name, 'Nama lengkap', 2, 150, true)
+  if (nameErr) setEditFieldError('name', nameErr)
 
-  if (editFieldErrors.name || editFieldErrors.email || editFieldErrors.role_id) {
-    return
+  const emailErr = validateEmail(editUser.value.email, true)
+  if (emailErr) setEditFieldError('email', emailErr)
+
+  if (editUser.value.password) {
+    const passErr = validateMinMax(editUser.value.password, 'Kata sandi baru', 6, 100, false)
+    if (passErr) setEditFieldError('password', passErr)
   }
+
+  const jobErr = validateMinMax(editUser.value.job_title, 'Jabatan', 0, 100, false)
+  if (jobErr) setEditFieldError('job_title', jobErr)
+
+  const roleErr = validateRequired(editUser.value.role_id, 'Peran (Role)')
+  if (roleErr) setEditFieldError('role_id', roleErr)
+
+  if (hasEditErrors.value) return
 
   isUpdating.value = true
   errorMessage.value = ''
@@ -163,7 +178,7 @@ const handleUpdateUser = async () => {
       email: editUser.value.email.trim(),
       job_title: editUser.value.job_title.trim() || undefined,
       role_id: editUser.value.role_id,
-      function_id: editUser.value.function_id || null,
+      function_id: editUser.value.function_id || undefined,
     }
     if (editUser.value.password?.trim()) {
       payload.password = editUser.value.password.trim()
@@ -177,7 +192,7 @@ const handleUpdateUser = async () => {
     showEditModal.value = false
     queryClient.invalidateQueries({ queryKey: queryKeys.admin.users({}) }); await loadUsers()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal memperbarui pengguna.'
+    editModalError.value = applyEditServerErrors(err)
   } finally {
     isUpdating.value = false
   }
@@ -359,23 +374,28 @@ const confirmToggleUserStatus = async () => {
 }
 
 const handleCreateUser = async () => {
-  createFieldErrors.name = ''
-  createFieldErrors.email = ''
-  createFieldErrors.password = ''
-  createFieldErrors.role_id = ''
+  clearCreateErrors()
+  createModalError.value = ''
 
-  if (!newUser.value.name.trim()) createFieldErrors.name = 'Nama lengkap wajib diisi.'
-  if (!newUser.value.email.trim()) createFieldErrors.email = 'Email korporat wajib diisi.'
-  if (!newUser.value.password) {
-    createFieldErrors.password = 'Kata sandi awal wajib diisi.'
-  } else if (newUser.value.password.length < 8) {
-    createFieldErrors.password = 'Kata sandi minimal 8 karakter.'
-  }
-  if (!newUser.value.role_id) createFieldErrors.role_id = 'Peran (Role) wajib dipilih.'
+  const nameErr = validateMinMax(newUser.value.name, 'Nama lengkap', 2, 150, true)
+  if (nameErr) setCreateFieldError('name', nameErr)
 
-  if (createFieldErrors.name || createFieldErrors.email || createFieldErrors.password || createFieldErrors.role_id) {
-    return
-  }
+  const emailErr = validateEmail(newUser.value.email, true)
+  if (emailErr) setCreateFieldError('email', emailErr)
+
+  const passErr = validateMinMax(newUser.value.password, 'Kata sandi awal', 6, 100, true)
+  if (passErr) setCreateFieldError('password', passErr)
+
+  const jobErr = validateMinMax(newUser.value.job_title, 'Jabatan', 0, 100, false)
+  if (jobErr) setCreateFieldError('job_title', jobErr)
+
+  const roleErr = validateRequired(newUser.value.role_id, 'Peran (Role)')
+  if (roleErr) setCreateFieldError('role_id', roleErr)
+
+  const fnErr = validateRequired(newUser.value.function_id, 'Divisi (Function)')
+  if (fnErr) setCreateFieldError('function_id', fnErr)
+
+  if (hasCreateErrors.value) return
 
   isCreating.value = true
   errorMessage.value = ''
@@ -390,7 +410,7 @@ const handleCreateUser = async () => {
         password: newUser.value.password,
         job_title: newUser.value.job_title.trim() || undefined,
         role_id: newUser.value.role_id,
-        function_id: newUser.value.function_id || undefined,
+        function_id: newUser.value.function_id,
       },
     })
     successMessage.value = res.message || 'Pengguna baru berhasil ditambahkan.'
@@ -398,7 +418,7 @@ const handleCreateUser = async () => {
     newUser.value = { name: '', email: '', password: '', job_title: '', role_id: '', function_id: '' }
     await loadUsers()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal membuat pengguna baru.'
+    createModalError.value = applyCreateServerErrors(err)
   } finally {
     isCreating.value = false
   }
@@ -676,6 +696,13 @@ onMounted(() => {
             Pengguna baru akan otomatis berstatus AKTIF dan siap mengakses modul sesuai perannya.
           </p>
 
+          <div
+            v-if="createModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs"
+          >
+            {{ createModalError }}
+          </div>
+
           <form autocomplete="off" novalidate @submit.prevent="handleCreateUser" class="mt-4 space-y-3">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">
@@ -686,7 +713,7 @@ onMounted(() => {
                 type="text"
                 autocomplete="off"
                 placeholder="Nama Karyawan"
-                @input="createFieldErrors.name = ''"
+                @input="clearCreateFieldError('name')"
                 class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
                 :class="createFieldErrors.name ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
@@ -703,7 +730,7 @@ onMounted(() => {
                 name="kms_new_user_email"
                 autocomplete="off"
                 placeholder="nama@kms.local"
-                @input="createFieldErrors.email = ''"
+                @input="clearCreateFieldError('email')"
                 class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
                 :class="createFieldErrors.email ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
@@ -719,8 +746,8 @@ onMounted(() => {
                 type="password"
                 name="kms_new_user_password"
                 autocomplete="new-password"
-                placeholder="Minimal 8 karakter"
-                @input="createFieldErrors.password = ''"
+                placeholder="Minimal 6 karakter"
+                @input="clearCreateFieldError('password')"
                 class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
                 :class="createFieldErrors.password ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
@@ -733,8 +760,11 @@ onMounted(() => {
                 v-model="newUser.job_title"
                 type="text"
                 placeholder="Contoh: Solution Architect"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearCreateFieldError('job_title')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="createFieldErrors.job_title ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="createFieldErrors.job_title" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.job_title }}</p>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
@@ -744,7 +774,7 @@ onMounted(() => {
                 </label>
                 <select
                   v-model="newUser.role_id"
-                  @change="createFieldErrors.role_id = ''"
+                  @change="clearCreateFieldError('role_id')"
                   class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
                   :class="createFieldErrors.role_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
@@ -755,14 +785,19 @@ onMounted(() => {
               </div>
 
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Divisi (Function)</label>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                  Divisi (Function) <span class="text-red-500">*</span>
+                </label>
                 <select
                   v-model="newUser.function_id"
-                  class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0066b3]"
+                  @change="clearCreateFieldError('function_id')"
+                  class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                  :class="createFieldErrors.function_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
-                  <option value="">Tanpa Divisi (Cross-Div)</option>
+                  <option value="" disabled>Pilih Divisi</option>
                   <option v-for="f in functionsOptions" :key="f.id" :value="f.id">{{ f.name }}</option>
                 </select>
+                <p v-if="createFieldErrors.function_id" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.function_id }}</p>
               </div>
             </div>
 
@@ -800,6 +835,13 @@ onMounted(() => {
             Perbarui data identitas, jabatan, penugasan role, dan divisi scoping pengguna ini.
           </p>
 
+          <div
+            v-if="editModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs"
+          >
+            {{ editModalError }}
+          </div>
+
           <form autocomplete="off" novalidate @submit.prevent="handleUpdateUser" class="mt-4 space-y-3">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">
@@ -809,7 +851,7 @@ onMounted(() => {
                 v-model="editUser.name"
                 type="text"
                 placeholder="Nama Karyawan"
-                @input="editFieldErrors.name = ''"
+                @input="clearEditFieldError('name')"
                 class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
                 :class="editFieldErrors.name ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
@@ -825,7 +867,7 @@ onMounted(() => {
                 type="email"
                 autocomplete="off"
                 placeholder="nama@kms.local"
-                @input="editFieldErrors.email = ''"
+                @input="clearEditFieldError('email')"
                 class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
                 :class="editFieldErrors.email ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
@@ -841,9 +883,12 @@ onMounted(() => {
                 type="password"
                 autocomplete="new-password"
                 placeholder="Kosongkan jika tidak ingin mengubah kata sandi"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearEditFieldError('password')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="editFieldErrors.password ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
-              <p class="text-[10px] text-slate-400 mt-0.5">Isi hanya jika ingin mengubah atau mereset kata sandi akun ini (min. 6 karakter).</p>
+              <p v-if="editFieldErrors.password" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.password }}</p>
+              <p v-else class="text-[10px] text-slate-400 mt-0.5">Isi hanya jika ingin mengubah atau mereset kata sandi akun ini (min. 6 karakter).</p>
             </div>
 
             <div>
@@ -852,32 +897,42 @@ onMounted(() => {
                 v-model="editUser.job_title"
                 type="text"
                 placeholder="Contoh: Solution Architect"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearEditFieldError('job_title')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="editFieldErrors.job_title ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="editFieldErrors.job_title" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.job_title }}</p>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Peran (Role)</label>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                  Peran (Role) <span class="text-red-500">*</span>
+                </label>
                 <select
                   v-model="editUser.role_id"
-                  required
-                  class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0066b3]"
+                  @change="clearEditFieldError('role_id')"
+                  class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                  :class="editFieldErrors.role_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
                   <option value="" disabled>Pilih Role</option>
                   <option v-for="r in rolesOptions" :key="r.id" :value="r.id">{{ r.role_name }}</option>
                 </select>
+                <p v-if="editFieldErrors.role_id" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.role_id }}</p>
               </div>
 
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Divisi (Function)</label>
                 <select
                   v-model="editUser.function_id"
-                  class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0066b3]"
+                  @change="clearEditFieldError('function_id')"
+                  class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                  :class="editFieldErrors.function_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
                   <option value="">Tanpa Divisi (Cross-Div)</option>
                   <option v-for="f in functionsOptions" :key="f.id" :value="f.id">{{ f.name }}</option>
                 </select>
+                <p v-if="editFieldErrors.function_id" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.function_id }}</p>
               </div>
             </div>
 
