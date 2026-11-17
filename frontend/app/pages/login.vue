@@ -29,7 +29,7 @@ watch(
   [user, isChecking],
   ([currentUser, checking]) => {
     if (!checking && currentUser) {
-      navigateTo('/', { replace: true })
+      navigateTo('/dashboard', { replace: true })
     }
   },
   { immediate: true }
@@ -54,7 +54,7 @@ const handleLogin = async () => {
     if (res.success) {
       isSuccess.value = true
       // Keep isSubmitting & isSuccess active to prevent any state flash or layout glitch during page transition
-      await navigateTo('/')
+      await navigateTo('/dashboard', { replace: true })
       return
     }
   } catch (err: any) {

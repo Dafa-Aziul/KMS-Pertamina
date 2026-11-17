@@ -30,7 +30,9 @@ onMounted(async () => {
 })
 
 const isActive = (path: string) => {
-  if (path === '/') return route.path === '/'
+  if (path === '/') {
+    return route.path === '/' || route.path === '/dashboard' || route.path.startsWith('/dashboard/')
+  }
   return route.path.startsWith(path)
 }
 </script>
@@ -46,7 +48,7 @@ const isActive = (path: string) => {
     <!-- Brand Header with Logo, Text & Collapse Toggle -->
     <div class="sidebar-header">
       <NuxtLink
-        to="/"
+        to="/dashboard"
         class="sidebar-brand"
         :title="isCollapsed ? 'KMS Pertamina - Dashboard' : undefined"
         @click="closeMobile"
@@ -84,13 +86,14 @@ const isActive = (path: string) => {
         <p v-show="!isCollapsed" class="nav-group-label">Menu Utama</p>
         <div class="space-y-1">
           <NuxtLink
-            to="/"
+            to="/dashboard"
             class="nav-item"
-            :class="{ active: isActive('/') }"
+            :class="{ active: isActive('/dashboard') }"
             :title="isCollapsed ? 'Dashboard' : undefined"
+            :aria-label="isCollapsed ? 'Dashboard' : undefined"
             @click="closeMobile"
           >
-            <LayoutDashboard class="w-4 h-4 shrink-0" />
+            <LayoutDashboard class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span v-show="!isCollapsed" class="nav-item-text">Dashboard</span>
           </NuxtLink>
 
@@ -99,9 +102,10 @@ const isActive = (path: string) => {
             class="nav-item"
             :class="{ active: isActive('/projects') }"
             :title="isCollapsed ? 'Projects & Apps' : undefined"
+            :aria-label="isCollapsed ? 'Projects & Apps' : undefined"
             @click="closeMobile"
           >
-            <FolderKanban class="w-4 h-4 shrink-0" />
+            <FolderKanban class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span v-show="!isCollapsed" class="nav-item-text">Projects & Apps</span>
           </NuxtLink>
         </div>
@@ -116,9 +120,10 @@ const isActive = (path: string) => {
             class="nav-item"
             :class="{ active: isActive('/approvals') }"
             :title="isCollapsed ? (`Approval Inbox${pendingApprovalsCount > 0 ? ' (' + pendingApprovalsCount + ')' : ''}`) : undefined"
+            :aria-label="isCollapsed ? (`Approval Inbox${pendingApprovalsCount > 0 ? ' (' + pendingApprovalsCount + ')' : ''}`) : undefined"
             @click="closeMobile"
           >
-            <ClipboardCheck class="w-4 h-4 shrink-0" />
+            <ClipboardCheck class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span v-show="!isCollapsed" class="nav-item-text flex-1">Approval Inbox</span>
             <span v-if="pendingApprovalsCount > 0" class="nav-bubble">
               {{ pendingApprovalsCount }}
@@ -130,9 +135,10 @@ const isActive = (path: string) => {
             class="nav-item"
             :class="{ active: isActive('/approvals/audit') }"
             :title="isCollapsed ? 'Audit & Verifikasi' : undefined"
+            :aria-label="isCollapsed ? 'Audit & Verifikasi' : undefined"
             @click="closeMobile"
           >
-            <ShieldCheck class="w-4 h-4 shrink-0" />
+            <ShieldCheck class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span v-show="!isCollapsed" class="nav-item-text">Audit & Verifikasi</span>
           </NuxtLink>
         </div>
@@ -144,38 +150,41 @@ const isActive = (path: string) => {
         <div class="space-y-1">
           <NuxtLink
             v-if="isSuperAdmin || hasPermission('FUNCTION_VIEW')"
-            to="/admin/functions"
+            to="/functions"
             class="nav-item"
-            :class="{ active: isActive('/admin/functions') }"
+            :class="{ active: isActive('/functions') }"
             :title="isCollapsed ? 'Divisi & Fungsi' : undefined"
+            :aria-label="isCollapsed ? 'Divisi & Fungsi' : undefined"
             @click="closeMobile"
           >
-            <Building2 class="w-4 h-4 shrink-0" />
+            <Building2 class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span v-show="!isCollapsed" class="nav-item-text">Divisi & Fungsi</span>
           </NuxtLink>
 
           <NuxtLink
             v-if="isSuperAdmin || hasPermission('manage_roles')"
-            to="/admin/roles"
+            to="/roles"
             class="nav-item"
-            :class="{ active: isActive('/admin/roles') }"
-            :title="isCollapsed ? 'Role & PBAC' : undefined"
+            :class="{ active: isActive('/roles') }"
+            :title="isCollapsed ? 'Role Management' : undefined"
+            :aria-label="isCollapsed ? 'Role Management' : undefined"
             @click="closeMobile"
           >
-            <KeyRound class="w-4 h-4 shrink-0" />
-            <span v-show="!isCollapsed" class="nav-item-text">Role & PBAC</span>
+            <KeyRound class="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span v-show="!isCollapsed" class="nav-item-text">Role Management</span>
           </NuxtLink>
 
           <NuxtLink
             v-if="isSuperAdmin || hasPermission('manage_users')"
-            to="/admin/users"
+            to="/users"
             class="nav-item"
-            :class="{ active: isActive('/admin/users') }"
-            :title="isCollapsed ? 'Pengguna & Scoping' : undefined"
+            :class="{ active: isActive('/users') }"
+            :title="isCollapsed ? 'User Management' : undefined"
+            :aria-label="isCollapsed ? 'User Management' : undefined"
             @click="closeMobile"
           >
-            <Users class="w-4 h-4 shrink-0" />
-            <span v-show="!isCollapsed" class="nav-item-text">Pengguna & Scoping</span>
+            <Users class="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span v-show="!isCollapsed" class="nav-item-text">User Management</span>
           </NuxtLink>
         </div>
       </div>
@@ -190,9 +199,9 @@ const isActive = (path: string) => {
       <span
         class="rounded bg-white/10 font-mono text-white/80 transition-all"
         :class="isCollapsed ? 'px-1.5 py-1 text-[8px]' : 'px-2 py-0.5 text-[9px] self-center'"
-        :title="isCollapsed ? 'Pertamina KMS v2.0.0-PROD Enterprise (Live)' : undefined"
+        :title="isCollapsed ? 'Pertamina KMS v2.0.0-PROD Enterprise (Aktif)' : undefined"
       >
-        {{ isCollapsed ? 'v2.0' : 'Live' }}
+        {{ isCollapsed ? 'v2.0' : 'Aktif' }}
       </span>
     </div>
   </aside>
