@@ -68,8 +68,23 @@ const isCloning = ref(false)
 const showCloneModal = ref(false)
 const newVersionNumber = ref('1.1.0')
 const newChangeNote = ref('')
+const toast = useToast()
 const errorMessage = ref('')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg && app.value) {
+    toast.error('Terjadi Kesalahan', msg)
+    errorMessage.value = ''
+  }
+})
 
 // Tabs
 const activeTab = ref('about')
@@ -1740,29 +1755,6 @@ onMounted(loadApp)
     </div>
 
     <template v-else-if="app">
-      <!-- Success/Error Global Banners -->
-      <div
-        v-if="successMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-      >
-        <div class="flex items-center gap-2">
-          <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>{{ successMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-      </div>
-
-      <div
-        v-if="errorMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-      >
-        <div class="flex items-center gap-2">
-          <AlertCircle class="h-4 w-4 shrink-0 text-red-600" />
-          <span>{{ errorMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
-      </div>
-
       <!-- APPLICATION HERO HEADER (PREMCO Character) -->
       <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs lg:flex-row lg:items-center">
         <!-- Logo Icon -->

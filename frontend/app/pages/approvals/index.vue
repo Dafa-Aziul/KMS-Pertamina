@@ -44,9 +44,23 @@ const {
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
+const toast = useToast()
 const pendingItems = computed(() => pendingItemsData.value || [])
 const errorMessage = computed(() => queryError.value ? (queryError.value as any).message || 'Gagal memuat antrean persetujuan.' : '')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg) {
+    toast.error('Terjadi Kesalahan', msg)
+  }
+})
 
 // Action Confirmation Modal State
 const selectedItem = ref<any>(null)
@@ -253,29 +267,6 @@ const canUserActOnItem = (item: any): boolean => {
         <Clock class="h-4 w-4" />
         <span>Semua Sedang Ditinjau (All In Review)</span>
       </button>
-    </div>
-
-    <!-- Alert Messages -->
-    <div
-      v-if="successMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-    >
-      <div class="flex items-center gap-2">
-        <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-        <span>{{ successMessage }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-    </div>
-
-    <div
-      v-if="errorMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-    >
-      <div class="flex items-center gap-2">
-        <AlertCircle class="h-4 w-4 shrink-0 text-red-600" />
-        <span>{{ errorMessage }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
     </div>
 
     <!-- Loading Skeleton -->

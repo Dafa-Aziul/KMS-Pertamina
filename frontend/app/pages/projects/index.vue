@@ -27,8 +27,16 @@ import { useProjectQueries } from '~/composables/useProjectQueries'
 
 const functions = useState<any[]>('cached_functions_list', () => [])
 const userOptions = ref<any[]>([])
+const toast = useToast()
 const errorMessage = ref('')
 const formSuccess = ref('')
+
+watch(formSuccess, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    formSuccess.value = ''
+  }
+})
 
 const search = ref('')
 const functionId = ref('')
@@ -283,18 +291,6 @@ onMounted(() => {
         <Plus class="h-4 w-4" />
         <span>Tambah Proyek Baru</span>
       </button>
-    </div>
-
-    <!-- Success Feedback Banner -->
-    <div
-      v-if="formSuccess"
-      class="mb-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-    >
-      <div class="flex items-center gap-2">
-        <CheckCircle2 class="h-4 w-4 text-emerald-600" />
-        <span>{{ formSuccess }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="formSuccess = ''">✕</button>
     </div>
 
     <!-- Toolbar (Compact & Inline ala PREMCO) -->
