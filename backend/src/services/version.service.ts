@@ -122,6 +122,7 @@ export class VersionService {
           information: true,
           links: true,
           roles: true,
+          role_attachments: true,
           features: {
             include: { flows: true, screens: true, role_accesses: true }
           },

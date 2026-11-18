@@ -5,6 +5,7 @@ import path from 'path';
 import { extractText } from 'unpdf';
 import mammoth from 'mammoth';
 import { prisma } from '@/config/database';
+import { env } from '@/config/env';
 import { VERSION_STATUS } from '@/constants/status';
 import { AiProvider } from '@/utils/ai-provider';
 import { VectorStore, KmsKnowledgeChunkRecord } from '@/utils/vector-store';
@@ -384,16 +385,35 @@ export class AiIngestionHelper {
       return { guides_indexed: 0, chunks_indexed: 0 };
     }
 
-    const files = (await fsPromises.readdir(guideDir)).filter((f) => f.endsWith('.md'));
+    const files = (await fsPromises.readdir(guideDir)).filter((f) => f.endsWith('.md')).sort();
     if (files.length === 0) {
       return { guides_indexed: 0, chunks_indexed: 0 };
     }
 
+    const fileContents = await Promise.all(
+      files.map(async (file) => ({
+        file,
+        raw: await fsPromises.readFile(path.join(guideDir, file), 'utf-8')
+      }))
+    );
+
+    const guidesHash = crypto
+      .createHash('sha256')
+      .update(fileContents.map((f) => `${f.file}\n${f.raw}`).join('\n---\n'))
+      .digest('hex');
+
+    const hashFilePath = path.join(path.resolve(env.VECTOR_STORAGE_PATH), '.platform-guides.sha256');
+    const tableExists = await VectorStore.hasKnowledgeTable();
+    if (tableExists && fs.existsSync(hashFilePath)) {
+      const savedHash = (await fsPromises.readFile(hashFilePath, 'utf-8')).trim();
+      if (savedHash === guidesHash) {
+        return { guides_indexed: 0, chunks_indexed: 0 };
+      }
+    }
+
     const rawChunks: Array<Omit<KmsKnowledgeChunkRecord, 'vector'>> = [];
 
-    for (const file of files) {
-      const filePath = path.join(guideDir, file);
-      const raw = await fsPromises.readFile(filePath, 'utf-8');
+    for (const { file, raw } of fileContents) {
 
       const match = raw.match(/^---\s*([\s\S]*?)\s*---\s*([\s\S]*)$/);
       let title = path.basename(file, '.md').replace(/^\d+-/, '').replace(/-/g, ' ');
@@ -424,7 +444,7 @@ export class AiIngestionHelper {
       const rolesStr = allowedRoles.join(', ');
 
       for (const slice of slices) {
-        const contextualizedText = `[PANDUAN RESMI FITUR KMS: ${title} | Target Route: ${targetRoute} | Izin Akses Role: ${rolesStr}]\n${slice}`;
+        const contextualizedText = `[PANDUAN RESMI FITUR KMS: ${title} | Target Route: ${targetRoute} | Target Pembaca: ${rolesStr}]\n${slice}`;
         rawChunks.push({
           id: crypto.randomUUID(),
           text: contextualizedText,
@@ -453,6 +473,9 @@ export class AiIngestionHelper {
 
     await VectorStore.replaceAppChunks('SYSTEM_KMS', finalRecords);
     AiQueryCache.invalidateByAppId('SYSTEM_KMS');
+
+    await fsPromises.mkdir(path.dirname(hashFilePath), { recursive: true });
+    await fsPromises.writeFile(hashFilePath, guidesHash, 'utf-8');
 
     return {
       guides_indexed: files.length,

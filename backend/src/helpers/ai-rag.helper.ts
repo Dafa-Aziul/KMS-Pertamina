@@ -246,7 +246,7 @@ export class AiRagHelper {
       /^(daftar|list|tampilkan|lihat|sebutkan|cek)\s+(daftar\s+)?(aplikasi|app|apps)(\s+(saya|ku|milik saya|di kms|yang ada di kms|tersedia))?(\s+(brok|bro|kak|min|admin|asisten))?$/,
       /^(aplikasi|app|apps)\s+(saya|ku|milik saya)(\s+(apa saja|apa aja|apa sajakah|apa))?(\s+(brok|bro|kak|min))?$/,
       /^(aplikasi|app|apps)\s+(apa saja|apa aja|yang mana saja)\s*(yang)?\s*(ada|bisa saya akses|diassign ke saya|milik saya|saya punya|saya handle|terdaftar|tersedia)?(\s+(brok|bro|kak|min))?$/,
-      /^(apa saja|apa aja)\s+(aplikasi|app|apps)(\s+(saya|ku|yang saya (punya|miliki|akses|handle|pegang)|yang diassign ke saya|yang terdaftar|di kms))?(\s+(brok|bro|kak|min))?$/,
+      /^(apa saja|apa aja)\s+(aplikasi|app|apps)(\s+(saya|ku|yang saya (punya|miliki|akses|handle|pegang)|yang diassign ke saya|yang terdaftar(\s+di kms)?|terdaftar di kms|di kms))?(\s+(brok|bro|kak|min))?$/,
       /^(ada\s+)?(aplikasi|app|apps)\s+apa\s+(saja|aja)(\s+(di kms|untuk saya|tersedia))?(\s+(brok|bro|kak|min))?$/,
       /^(apakah\s+)?(saya punya aplikasi|ada aplikasi yang diassign ke saya|ada aplikasi yang ditugaskan ke saya|saya ada aplikasi apa aja|saya punya akses aplikasi apa saja)$/
     ];
@@ -628,17 +628,21 @@ export class AiRagHelper {
       return true;
     }
 
-    // 2. "Siapa yang (bisa/dapat/berhak/berwenang/boleh)..."
+    // 2. "Siapa (saja) yang (bisa/dapat/berhak/berwenang/boleh)..."
     if (
-      /siapa\s+(yang\s+)?(bisa|dapat|berhak|berwenang|boleh|punya akses)/.test(cleaned) ||
+      /siapa\s+(saja\s+)?(yang\s+)?(bisa|dapat|berhak|berwenang|boleh|punya akses|memiliki akses)/.test(cleaned) ||
+      /(role|peran)\s+(mana|apa)\s+(saja\s+)?(yang\s+)?(bisa|dapat|berhak|berwenang|boleh)/.test(cleaned) ||
       /(bisa|dapat|berhak|berwenang|boleh)\s+(dilakukan|dibuat|diakses|diapprove)\s+oleh\s+siapa/.test(cleaned)
     ) {
       return true;
     }
 
-    // 3. "Apakah (role) bisa/dapat/berhak..."
+    // 3. "Apakah (saya/role) bisa/dapat/berhak..."
     if (
-      /apakah\s+(super admin|vp|manager|team leader|developer|pic|intern|user|pengguna)\s+(bisa|dapat|berhak|boleh|punya izin)/.test(
+      /apakah\s+(saya|aku|gue|gw|super admin|vp|manager|team leader|developer|pic|intern|user|pengguna)\s+(bisa|dapat|berhak|boleh|punya izin)/.test(
+        cleaned
+      ) ||
+      /(saya|aku|gue|gw)\s+(bisa|dapat|berhak|boleh)\s+(apa|melakukan|membuat|mengedit|menghapus|approve|menyetujui)/.test(
         cleaned
       )
     ) {
@@ -652,7 +656,7 @@ export class AiRagHelper {
    * Fetches all active roles and their granular permissions live from the database,
    * translating raw permission codes into human-readable functional capabilities.
    */
-  static async getLiveRbacContext(): Promise<ScoredKnowledgeChunk | null> {
+  static async getLiveRbacContext(currentUser?: UserSession): Promise<ScoredKnowledgeChunk | null> {
     try {
       const roles = await prisma.roles.findMany({
         include: {
@@ -665,8 +669,18 @@ export class AiRagHelper {
 
       if (roles.length === 0) return null;
 
+      const currentUserLine = currentUser
+        ? `Pengguna yang sedang bertanya saat ini: ${currentUser.name} (peran aktif: ${currentUser.roleCode}).`
+        : '';
+
       const lines: string[] = [
-        'Berikut adalah data master kewenangan dan hak akses (RBAC) resmi yang saat ini berlaku di database KMS:'
+        'ATURAN PRIORITAS TERTINGGI (SUMBER KEBENARAN LIVE RBAC):',
+        'Data di bawah ini dibaca secara REAL-TIME dari tabel master roles dan role_permissions di database KMS saat ini.',
+        'Untuk menjawab pertanyaan tentang peran mana atau siapa saja yang boleh/dapat melakukan suatu aksi (seperti membuat proyek, membuat aplikasi, menyetujui versi, mengelola user, dll.), WAJIB HANYA menyebutkan peran yang benar-benar memiliki kewenangan tersebut pada daftar di bawah ini.',
+        'Jika ada panduan statis lain yang menyebut daftar peran secara umum (misalnya untuk akses baca panduan), JANGAN gunakan daftar tersebut untuk menentukan izin aksi — ikuti HANYA daftar kewenangan live di bawah ini.',
+        ...(currentUserLine ? ['', currentUserLine] : []),
+        '',
+        'Daftar Peran (Roles) & Kewenangan Aktif di Database KMS:'
       ];
 
       for (const r of roles) {
@@ -689,6 +703,11 @@ export class AiRagHelper {
         }
       }
 
+      lines.push('');
+      lines.push(
+        '- **Catatan Khusus PIC (Person in Charge) Aplikasi**: Pengguna yang ditunjuk sebagai PIC pada suatu aplikasi secara kontekstual berhak mengedit 10 seksi dokumentasi versi DRAFT dan mengajukan review untuk aplikasi yang dipimpinnya tersebut.'
+      );
+
       const rbacSummary = lines.join('\n');
 
       return {
@@ -701,7 +720,7 @@ export class AiRagHelper {
         version_id: 'SYSTEM',
         version_number: '1.0.0',
         source_type: 'PLATFORM_GUIDE',
-        section_tab: '/admin/roles',
+        section_tab: '/roles',
         document_id: 'ALL',
         source_label: 'Master Hak Akses & Peran KMS (Live Database)',
         score: 1.0

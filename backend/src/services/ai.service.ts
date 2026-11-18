@@ -16,6 +16,28 @@ export type SseFrameWriter = (payload: Record<string, unknown>) => void;
 export class AiService {
   private static isBootstrapping = false;
   private static platformGuidesBootstrapped = false;
+  private static warmupPromise: Promise<void> | null = null;
+
+  /**
+   * Triggers non-blocking background indexing of platform guides and active PUBLISHED versions.
+   */
+  static warmupVectorStore(): Promise<void> {
+    if (this.warmupPromise) return this.warmupPromise;
+
+    this.warmupPromise = (async () => {
+      if (!this.platformGuidesBootstrapped) {
+        this.platformGuidesBootstrapped = true;
+        try {
+          await AiIngestionHelper.indexPlatformGuides();
+        } catch (err) {
+          console.warn('[AiService] Failed to index platform guides:', err);
+        }
+      }
+      await this.ensureVectorStoreBootstrapped();
+    })();
+
+    return this.warmupPromise;
+  }
 
   /**
    * Ensures LanceDB is hydrated with active PUBLISHED versions and platform guides if brand new.
@@ -96,29 +118,20 @@ export class AiService {
       return;
     }
 
-    // Ensure platform guides are indexed in LanceDB
-    if (!this.platformGuidesBootstrapped) {
-      this.platformGuidesBootstrapped = true;
-      try {
-        await AiIngestionHelper.indexPlatformGuides();
-      } catch (err) {
-        console.warn('[AiService] Failed to index platform guides:', err);
-      }
-    }
+    // Ensure background warmup has been kicked off without blocking the chat stream
+    void this.warmupVectorStore();
 
     try {
       // 1. Resolve RBAC-scoped application IDs
       const allowedAppIds = await AiRagHelper.resolveAllowedApplicationIds(user);
 
-      // 2. Ensure vector store is bootstrapped on first run
-      await this.ensureVectorStoreBootstrapped();
-
-      // 3. Rewrite short follow-up queries using last conversation turn
+      // 2. Rewrite short follow-up queries using last conversation turn
       const enrichedQuery = AiRagHelper.rewriteFollowUpQuery(userMessage, history);
+      const isRbacInquiry = AiRagHelper.isRbacOrPermissionInquiry(enrichedQuery);
 
-      // 4. Check RBAC-scoped LRU cache
+      // 4. Check RBAC-scoped LRU cache (bypassed for live RBAC queries so DB role changes reflect immediately)
       const cacheKey = AiQueryCache.buildKey(enrichedQuery, allowedAppIds);
-      const cachedHit = AiQueryCache.get(cacheKey);
+      const cachedHit = isRbacInquiry ? null : AiQueryCache.get(cacheKey);
 
       if (cachedHit) {
         writeFrame({ type: 'sources', citations: cachedHit.citations });
@@ -162,8 +175,8 @@ export class AiService {
       }
 
       // Dynamic Live RBAC Context: Inject latest database roles & permissions when asking about authorization
-      if (AiRagHelper.isRbacOrPermissionInquiry(enrichedQuery)) {
-        const liveRbacChunk = await AiRagHelper.getLiveRbacContext();
+      if (isRbacInquiry) {
+        const liveRbacChunk = await AiRagHelper.getLiveRbacContext(user);
         if (liveRbacChunk) {
           candidateMap.set(liveRbacChunk.source_label, liveRbacChunk);
         }
@@ -249,12 +262,14 @@ export class AiService {
           usedIndices.includes(c.index)
         );
 
-        AiQueryCache.set(cacheKey, {
-          answer: accumulatedAnswer,
-          citations: filteredCitations.length > 0 ? filteredCitations : citations,
-          topScore,
-          appIdsInvolved
-        });
+        if (!isRbacInquiry) {
+          AiQueryCache.set(cacheKey, {
+            answer: accumulatedAnswer,
+            citations: filteredCitations.length > 0 ? filteredCitations : citations,
+            topScore,
+            appIdsInvolved
+          });
+        }
 
         writeFrame({
           type: 'done',

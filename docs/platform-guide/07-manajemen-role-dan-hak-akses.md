@@ -1,7 +1,7 @@
 ---
 title: "Panduan Fitur: Manajemen Pengguna, Role, dan Hak Akses (RBAC)"
 allowed_roles: ["SUPER_ADMIN"]
-target_route: "/admin/roles"
+target_route: "/roles"
 ---
 
 # Panduan Fitur: Manajemen Pengguna, Role, dan Hak Akses (RBAC)
@@ -23,7 +23,7 @@ Untuk mencegah overhead kueri database berulang pada setiap panggilan API:
 
 ## 3. Tata Cara Mengelola Role dan Hak Akses
 Fitur ini khusus diperuntukkan bagi pengguna dengan peran **Super Admin**:
-1. Masuk ke menu **"Admin Panel"** -> **"Role Management"** (`/admin/roles`).
+1. Masuk ke menu **"Role Management"** (`/roles`).
 2. **Membuat Role Baru**:
    - Klik tombol **"+ Tambah Role Baru"**.
    - Masukkan kode peran unik (misal: `ROLE_TECH_WRITER`) dan nama tampilan peran.
@@ -40,7 +40,7 @@ KMS memiliki logika cerdas untuk memberdayakan Lead Developer aplikasi:
 - Pengguna lain yang bukan PIC aplikasi tersebut hanya memiliki hak baca (*read-only*).
 
 ## 5. Tata Cara Mengelola Pengguna dan Status Akun
-1. Buka menu **"Admin Panel"** -> **"User Management"** (`/admin/users`).
+1. Buka menu **"User Management"** (`/users`).
 2. **Menambah Pengguna Baru**:
    - Klik **"+ Tambah Pengguna"** (`POST /users`).
    - Isi NIK, Nama Lengkap, Email Korporat, Username, dan Password awal.

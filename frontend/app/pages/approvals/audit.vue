@@ -192,8 +192,8 @@ const runVerification = async (versionId: string) => {
     >
       <EmptyState
         :icon="ShieldCheck"
-        title="Belum ada catatan log persetujuan"
-        description="Saat versi diajukan dan ditandatangani oleh PIC, Team Leader, Manager, atau VP, jejak audit HMAC-SHA256 akan otomatis tercatat di sini."
+        title="Belum ada data audit"
+        description="Belum ada data audit. Data akan muncul setelah ada aktivitas approval."
       />
     </div>
 

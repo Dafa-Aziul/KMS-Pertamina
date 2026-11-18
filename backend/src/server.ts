@@ -2,6 +2,7 @@ import app from '@/app';
 import { env } from '@/config/env';
 import { prisma } from '@/config/database';
 import { PermissionCache } from '@/utils/permission-cache';
+import { AiService } from '@/services/ai.service';
 
 async function bootstrap() {
   try {
@@ -14,6 +15,7 @@ async function bootstrap() {
       console.log(
         `[Server] Running on http://localhost:${env.PORT} (${env.NODE_ENV}) | Docs: http://localhost:${env.PORT}/api-docs`
       );
+      void AiService.warmupVectorStore();
     });
 
     const shutdown = async (signal: string) => {

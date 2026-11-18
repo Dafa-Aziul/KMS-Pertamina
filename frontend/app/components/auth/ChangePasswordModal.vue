@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Eye, EyeOff, X, CheckCircle2, Circle, AlertCircle, Loader2 } from 'lucide-vue-next'
+import { useFormValidation, validateRequired, validatePasswordComplexity } from '~/composables/useFormValidation'
 
 const props = defineProps<{
   isOpen: boolean
@@ -11,6 +12,14 @@ const emit = defineEmits<{
 }>()
 
 const { changePassword } = useAuth()
+const {
+  errors: fieldErrors,
+  setFieldError,
+  clearFieldError,
+  clearErrors,
+  hasErrors,
+  applyServerValidationErrors,
+} = useFormValidation()
 
 const currentPassword = ref('')
 const newPassword = ref('')
@@ -79,6 +88,7 @@ const resetForm = () => {
   showNewPassword.value = false
   showConfirmPassword.value = false
   errorMessage.value = ''
+  clearErrors()
 }
 
 watch(
@@ -96,9 +106,29 @@ const handleClose = () => {
 }
 
 const handleSubmit = async () => {
-  if (!canSubmit.value) return
-
+  if (isSubmitting.value) return
+  clearErrors()
   errorMessage.value = ''
+
+  const currentErr = validateRequired(currentPassword.value, 'Password saat ini')
+  if (currentErr) setFieldError('currentPassword', currentErr)
+
+  const newPassErr = validatePasswordComplexity(newPassword.value, 'Password baru')
+  if (newPassErr) {
+    setFieldError('newPassword', newPassErr)
+  } else if (currentPassword.value && newPassword.value === currentPassword.value) {
+    setFieldError('newPassword', 'Password baru tidak boleh sama dengan password saat ini.')
+  }
+
+  const confirmErr = validateRequired(confirmPassword.value, 'Konfirmasi password baru')
+  if (confirmErr) {
+    setFieldError('confirmPassword', confirmErr)
+  } else if (newPassword.value !== confirmPassword.value) {
+    setFieldError('confirmPassword', 'Konfirmasi password baru tidak cocok.')
+  }
+
+  if (hasErrors.value) return
+
   isSubmitting.value = true
 
   try {
@@ -110,8 +140,7 @@ const handleSubmit = async () => {
       errorMessage.value = res.message || 'Gagal memperbarui password.'
     }
   } catch (err: any) {
-    errorMessage.value =
-      err?.data?.message || err?.message || 'Terjadi kesalahan saat memperbarui password.'
+    errorMessage.value = applyServerValidationErrors(err)
   } finally {
     isSubmitting.value = false
   }
@@ -162,21 +191,22 @@ const handleSubmit = async () => {
         </div>
 
         <!-- Form -->
-        <form @submit.prevent="handleSubmit" class="mt-4 space-y-4">
+        <form novalidate @submit.prevent="handleSubmit" class="mt-4 space-y-4">
           <!-- Current Password -->
           <div>
             <label for="current-password" class="block text-xs font-semibold text-slate-700 mb-1.5">
-              Password Saat Ini
+              Password Saat Ini <span class="text-red-500">*</span>
             </label>
             <div class="relative">
               <input
                 id="current-password"
                 v-model="currentPassword"
                 :type="showCurrentPassword ? 'text' : 'password'"
-                required
                 autocomplete="current-password"
                 placeholder="Masukkan password saat ini"
-                class="w-full rounded-xl border border-slate-200/80 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#0066b3] focus:bg-white transition"
+                @input="clearFieldError('currentPassword')"
+                class="w-full rounded-xl border bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white transition"
+                :class="fieldErrors.currentPassword ? 'border-red-400 focus:border-red-500' : 'border-slate-200/80 focus:border-[#0066b3]'"
               />
               <button
                 type="button"
@@ -188,23 +218,26 @@ const handleSubmit = async () => {
                 <Eye v-else class="w-4 h-4" />
               </button>
             </div>
+            <p v-if="fieldErrors.currentPassword" class="mt-1.5 text-[11px] font-medium text-red-600">
+              {{ fieldErrors.currentPassword }}
+            </p>
           </div>
 
           <!-- New Password -->
           <div>
             <label for="new-password" class="block text-xs font-semibold text-slate-700 mb-1.5">
-              Password Baru
+              Password Baru <span class="text-red-500">*</span>
             </label>
             <div class="relative">
               <input
                 id="new-password"
                 v-model="newPassword"
                 :type="showNewPassword ? 'text' : 'password'"
-                required
                 autocomplete="new-password"
                 placeholder="Masukkan password baru"
-                class="w-full rounded-xl border border-slate-200/80 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#0066b3] focus:bg-white transition"
-                :class="{ 'border-red-300 focus:border-red-500': isSameAsCurrent }"
+                @input="clearFieldError('newPassword')"
+                class="w-full rounded-xl border bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white transition"
+                :class="(fieldErrors.newPassword || isSameAsCurrent) ? 'border-red-400 focus:border-red-500' : 'border-slate-200/80 focus:border-[#0066b3]'"
               />
               <button
                 type="button"
@@ -217,8 +250,8 @@ const handleSubmit = async () => {
               </button>
             </div>
 
-            <p v-if="isSameAsCurrent" class="mt-1.5 text-[11px] font-medium text-red-600">
-              Password baru tidak boleh sama dengan password saat ini.
+            <p v-if="fieldErrors.newPassword || isSameAsCurrent" class="mt-1.5 text-[11px] font-medium text-red-600">
+              {{ fieldErrors.newPassword || 'Password baru tidak boleh sama dengan password saat ini.' }}
             </p>
 
             <!-- 5-Point Password Complexity Checklist -->
@@ -239,18 +272,18 @@ const handleSubmit = async () => {
           <!-- Confirm New Password -->
           <div>
             <label for="confirm-password" class="block text-xs font-semibold text-slate-700 mb-1.5">
-              Konfirmasi Password Baru
+              Konfirmasi Password Baru <span class="text-red-500">*</span>
             </label>
             <div class="relative">
               <input
                 id="confirm-password"
                 v-model="confirmPassword"
                 :type="showConfirmPassword ? 'text' : 'password'"
-                required
                 autocomplete="new-password"
                 placeholder="Masukkan ulang password baru"
-                class="w-full rounded-xl border border-slate-200/80 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#0066b3] focus:bg-white transition"
-                :class="{ 'border-red-300 focus:border-red-500': isConfirmMismatch }"
+                @input="clearFieldError('confirmPassword')"
+                class="w-full rounded-xl border bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white transition"
+                :class="(fieldErrors.confirmPassword || isConfirmMismatch) ? 'border-red-400 focus:border-red-500' : 'border-slate-200/80 focus:border-[#0066b3]'"
               />
               <button
                 type="button"
@@ -262,8 +295,8 @@ const handleSubmit = async () => {
                 <Eye v-else class="w-4 h-4" />
               </button>
             </div>
-            <p v-if="isConfirmMismatch" class="mt-1.5 text-[11px] font-medium text-red-600">
-              Konfirmasi password baru tidak cocok.
+            <p v-if="fieldErrors.confirmPassword || isConfirmMismatch" class="mt-1.5 text-[11px] font-medium text-red-600">
+              {{ fieldErrors.confirmPassword || 'Konfirmasi password baru tidak cocok.' }}
             </p>
           </div>
 
@@ -279,7 +312,7 @@ const handleSubmit = async () => {
             </button>
             <button
               type="submit"
-              :disabled="!canSubmit"
+              :disabled="isSubmitting"
               class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0066b3] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#005291] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Loader2 v-if="isSubmitting" class="w-3.5 h-3.5 animate-spin" />

@@ -21,13 +21,14 @@ Aturan yang berlaku di **semua** endpoint. Dokumen per-endpoint hanya menjelaska
 ```json
 {
   "success": false,
-  "message": "Validasi data input gagal.",
+  "message": "Validasi gagal — email: Format email tidak valid.",
   "error": "VALIDATION_ERROR",
-  "details": [{ "field": "email", "message": "Email tidak valid" }]
+  "details": [{ "field": "email", "message": "Format email tidak valid." }]
 }
 ```
-- Pakai field **`error`** (string konstan) buat logika UI. Bahasa `message` bisa berubah.
-- `details` opsional, terutama untuk 422. Di mode `development`, error 500 menyertakan `details.stack`.
+- Pakai field **`error`** (string konstan) buat logika UI. `message` untuk `422` otomatis merangkum field yang gagal, sementara `details` berisi daftar lengkap `{ field, message }`.
+- Di frontend, semua form menggunakan `<form novalidate>` dan composable `useFormValidation.ts` (`applyServerValidationErrors`) untuk menampilkan error inline per field.
+- Di mode `development`, error 500 menyertakan `details.stack`.
 
 ## 2. Pagination, search, sort
 

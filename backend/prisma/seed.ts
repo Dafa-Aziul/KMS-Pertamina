@@ -69,7 +69,7 @@ const MASTER_ROLES = [
   { role_code: 'ROLE_VP', role_name: 'Vice President', description: 'Pimpinan divisi tingkat enterprise (Tier 4 Approval)', is_system: true },
   { role_code: 'ROLE_MANAGER', role_name: 'Department Manager', description: 'Manajer divisi/departemen (Tier 3 Approval)', is_system: true },
   { role_code: 'ROLE_TEAM_LEADER', role_name: 'Team Leader', description: 'Pimpinan tim / asisten manajer proyek (Tier 2 Approval)', is_system: true },
-  { role_code: 'ROLE_DEVELOPER', role_name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer (otomatis berwenang penuh sebagai PIC saat ditunjuk di applications.pic_id, atau sebagai Anggota Tim di aplikasi lain)', is_system: true }
+  { role_code: 'ROLE_DEVELOPER', role_name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer yang dapat ditunjuk sebagai penanggung jawab (PIC) aplikasi atau anggota tim', is_system: true }
 ];
 
 async function main() {

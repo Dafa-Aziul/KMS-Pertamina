@@ -142,7 +142,20 @@ export function useApi() {
         }
       } else if (errorData.message && typeof errorData.message === 'string') {
         // Backend mengembalikan payload JSON valid (e.g. 400 Bad Request, 401 Unauthorized, 403 Forbidden, 422 Validation)
-        sanitizedMessage = errorData.message
+        if (
+          errorData.message === 'Validasi data input gagal.' &&
+          Array.isArray(errorData.details) &&
+          errorData.details.length > 0
+        ) {
+          const detailSummary = errorData.details
+            .slice(0, 3)
+            .map((d: any) => (d?.field ? `${d.field}: ${d.message}` : d?.message))
+            .filter(Boolean)
+            .join('; ')
+          sanitizedMessage = detailSummary ? `Validasi gagal — ${detailSummary}` : errorData.message
+        } else {
+          sanitizedMessage = errorData.message
+        }
         errorCode = errorData.error || 'API_ERROR'
       } else {
         // Fallback: pastikan tidak membocorkan endpoint URL ke UI

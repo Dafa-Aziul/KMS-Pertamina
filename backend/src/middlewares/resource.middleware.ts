@@ -59,7 +59,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
         // Manager division access
         if (roleCode === SYSTEM_ROLES.MANAGER) {
-          if (app.project.function_id === functionId || app.project.manager_id === userId) {
+          if (app.project.function_id === functionId) {
             next();
             return;
           }

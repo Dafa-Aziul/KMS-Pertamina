@@ -26,7 +26,7 @@ All backend code, configurations, and queries in this repository **MUST strictly
 | **Cryptography** | Node.js native `crypto` module | External crypto libraries | Deterministic SHA-256 & HMAC-SHA256 signatures |
 | **File Storage** | Local Disk Storage (Entity-First: `./storage/public` & `./storage/private`) | AWS S3, GCS, Cloudinary | Local enterprise compliance, no external cloud dependencies |
 | **Vector Store** | LanceDB Embedded (`@lancedb/lancedb` at `./storage/vectors`) | Qdrant Docker, pgvector, Chroma | In-process, ultra-fast (Rust/Arrow), zero Docker/external setup |
-| **AI LLM & Embeddings** | Google Gemini API (`@google/genai`: `gemini-embedding-001` & `gemini-2.5-flash`) | LangChain bloat, hardcoded proprietary SDKs | Clean adapter abstraction, deterministic temperature 0.1, SSE streaming |
+| **AI LLM & Embeddings** | Google Gemini API (`@google/genai`: `gemini-embedding-001` & `gemini-3.8-flash`) | LangChain bloat, hardcoded proprietary SDKs | Clean adapter abstraction, deterministic temperature 0.1, SSE streaming |
 | **API Documentation** | Swagger UI (`swagger-ui-express`, `yamljs`) | Manual HTML docs, Postman collections | Standardized OpenAPI specification mounted at `/api-docs` |
 
 ---

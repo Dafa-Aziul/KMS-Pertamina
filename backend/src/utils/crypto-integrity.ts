@@ -41,6 +41,7 @@ export async function computeVersionSnapshotIntegrity(
       information: true,
       links: { orderBy: { url: 'asc' } },
       roles: { orderBy: { role_name: 'asc' } },
+      role_attachments: { orderBy: [{ file_name: 'asc' }, { file_hash: 'asc' }] },
       features: {
         orderBy: { feature_name: 'asc' },
         include: {
@@ -95,6 +96,13 @@ export async function computeVersionSnapshotIntegrity(
       role_name: r.role_name,
       access_level: r.access_level,
       description: r.description
+    })),
+    role_attachments: (versionData.role_attachments || []).map((ra: any) => ({
+      title: ra.title,
+      file_name: ra.file_name,
+      mime_type: ra.mime_type,
+      file_size: ra.file_size.toString(),
+      file_hash: ra.file_hash
     })),
     features: versionData.features.map((f: any) => ({
       feature_name: f.feature_name,

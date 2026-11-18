@@ -15,22 +15,75 @@ import {
 } from '@/validations/project.validation';
 
 export class ProjectService {
-  static async listProjects(user: UserSession, pagination: PaginationParams, filterFunctionId?: string) {
-    const where: any = ResourceScopeHelper.buildProjectScopeWhere(user);
-    if (filterFunctionId) {
-      where.function_id = filterFunctionId;
+  /**
+   * Ensures Team Leader, Manager, and Vice President on a project are distinct,
+   * existing, and ACTIVE users to preserve multi-tier approval integrity.
+   */
+  private static async validateLeadershipAssignments(
+    teamLeaderId?: string | null,
+    managerId?: string | null,
+    vpId?: string | null
+  ): Promise<void> {
+    const assignments: Array<{ label: string; userId: string }> = [];
+    if (teamLeaderId) assignments.push({ label: 'Team Leader', userId: teamLeaderId });
+    if (managerId) assignments.push({ label: 'Manager', userId: managerId });
+    if (vpId) assignments.push({ label: 'Vice President', userId: vpId });
+
+    if (assignments.length === 0) return;
+
+    const seen = new Map<string, string>();
+    for (const item of assignments) {
+      const existingRole = seen.get(item.userId);
+      if (existingRole) {
+        throw AppError.badRequest(
+          'DUPLICATE_PROJECT_LEADERSHIP',
+          `${existingRole} dan ${item.label} tidak boleh diisi oleh pengguna yang sama.`
+        );
+      }
+      seen.set(item.userId, item.label);
     }
 
-    if (pagination.search) {
-      where.AND = [
-        {
-          OR: [
-            { project_name: { contains: pagination.search } },
-            { description: { contains: pagination.search } }
-          ]
-        }
-      ];
+    const uniqueIds = Array.from(seen.keys());
+    const users = await prisma.users.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, name: true, status: true }
+    });
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    for (const item of assignments) {
+      const found = userMap.get(item.userId);
+      if (!found) {
+        throw AppError.notFound('USER_NOT_FOUND', `${item.label} yang dipilih tidak ditemukan.`);
+      }
+      if (found.status !== 'ACTIVE') {
+        throw AppError.badRequest(
+          'USER_INACTIVE',
+          `${item.label} (${found.name}) berstatus tidak aktif dan tidak dapat ditugaskan.`
+        );
+      }
     }
+  }
+
+  static async listProjects(user: UserSession, pagination: PaginationParams, filterFunctionId?: string) {
+    const scopeWhere = ResourceScopeHelper.buildProjectScopeWhere(user);
+    const andConditions: any[] = [];
+
+    if (Object.keys(scopeWhere).length > 0) {
+      andConditions.push(scopeWhere);
+    }
+    if (filterFunctionId) {
+      andConditions.push({ function_id: filterFunctionId });
+    }
+    if (pagination.search) {
+      andConditions.push({
+        OR: [
+          { project_name: { contains: pagination.search } },
+          { description: { contains: pagination.search } }
+        ]
+      });
+    }
+
+    const where: any = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const [rows, total] = await Promise.all([
       prisma.projects.findMany({
@@ -109,12 +162,18 @@ export class ProjectService {
       throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi yang dipilih tidak ditemukan.');
     }
 
-    if (user.roleCode === SYSTEM_ROLES.MANAGER && input.function_id !== user.functionId) {
+    if (
+      user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+      user.roleCode !== SYSTEM_ROLES.VP &&
+      input.function_id !== user.functionId
+    ) {
       throw AppError.forbidden(
         'FORBIDDEN_RESOURCE',
-        'Manager hanya dapat membuat proyek di bawah divisi yang dikelolanya.'
+        'Anda hanya dapat membuat proyek di bawah divisi Anda sendiri.'
       );
     }
+
+    await this.validateLeadershipAssignments(input.team_leader_id, input.manager_id, input.vp_id);
 
     const projectId = preGeneratedProjectId || crypto.randomUUID();
     const imageUrl = imageFilename
@@ -185,6 +244,27 @@ export class ProjectService {
     if (!existing) {
       throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
     }
+
+    if (
+      user &&
+      user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+      user.roleCode !== SYSTEM_ROLES.VP &&
+      input.function_id !== undefined &&
+      input.function_id !== user.functionId
+    ) {
+      throw AppError.forbidden(
+        'FORBIDDEN_RESOURCE',
+        'Anda tidak dapat memindahkan proyek ke divisi lain.'
+      );
+    }
+
+    const effectiveTeamLeaderId =
+      input.team_leader_id !== undefined ? input.team_leader_id : existing.team_leader_id;
+    const effectiveManagerId =
+      input.manager_id !== undefined ? input.manager_id : existing.manager_id;
+    const effectiveVpId = input.vp_id !== undefined ? input.vp_id : existing.vp_id;
+
+    await this.validateLeadershipAssignments(effectiveTeamLeaderId, effectiveManagerId, effectiveVpId);
 
     const newImageUrl = imageFilename
       ? `/storage/public/projects/${projectId}/images/${imageFilename}`

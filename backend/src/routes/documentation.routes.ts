@@ -3,7 +3,7 @@ import { DocumentationController } from '@/controllers/documentation.controller'
 import { MindmapController } from '@/controllers/mindmap.controller';
 import { requirePermission } from '@/middlewares/permission.middleware';
 import { requireResourceAccess } from '@/middlewares/resource.middleware';
-import { uploadImage, uploadDocument } from '@/middlewares/upload.middleware';
+import { uploadImage, uploadDocument, uploadRoleUseCaseFiles } from '@/middlewares/upload.middleware';
 import {
   searchComputeLimiter,
   standardReadLimiter,
@@ -103,6 +103,28 @@ router.delete(
   standardWriteLimiter,
   requirePermission(PERMISSIONS.DOC_SECTION_ROLES_EDIT),
   DocumentationController.deleteRole
+);
+
+router.get(
+  '/role-usecases',
+  standardReadLimiter,
+  requirePermission(PERMISSIONS.VERSION_VIEW),
+  DocumentationController.listRoleUseCases
+);
+
+router.post(
+  '/role-usecases',
+  uploadHeavyLimiter,
+  requirePermission(PERMISSIONS.DOC_SECTION_ROLES_EDIT),
+  uploadRoleUseCaseFiles.array('files', 10),
+  DocumentationController.uploadRoleUseCases
+);
+
+router.delete(
+  '/role-usecases/:attachmentId',
+  standardWriteLimiter,
+  requirePermission(PERMISSIONS.DOC_SECTION_ROLES_EDIT),
+  DocumentationController.deleteRoleUseCase
 );
 
 // Section 5: Features, flows, & screens

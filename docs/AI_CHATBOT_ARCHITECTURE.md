@@ -65,7 +65,8 @@ Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang k
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ LAYER 5: AI PROVIDER ABSTRACTION LAYER (`AiProvider`)                        │
 │ • Adapter Unified: embedBatch(), embedQuery(), streamChat()                  │
-│ • Cloud API: Google Gemini (gemini-embedding-001 & gemini-2.5-flash)         │
+│ • Cloud API: Google Gemini (gemini-embedding-001 & gemini-3.8-flash)         │
+│ • Live RBAC Matrix Injection (Real-time DB query, bypasses LRU query cache)  │
 │ • Fallback Otomatis: Local N-Gram Hashing Vectorizer jika API Key kosong     │
 │ • Parameter deterministik: temperature = 0.1 (Anti-Halusinasi)               │
 └──────────────────────────────────────┬───────────────────────────────────────┘

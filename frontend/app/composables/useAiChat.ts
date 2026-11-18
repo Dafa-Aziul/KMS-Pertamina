@@ -7,6 +7,7 @@ const SLIDING_WINDOW = 4
 
 // Module-level singleton AbortController to allow cancellation across any component instance
 let globalActiveAbortController: AbortController | null = null
+let globalAbortedByTimeout = false
 
 export function useAiChat() {
   const router = useRouter()
@@ -62,6 +63,7 @@ export function useAiChat() {
 
   const stopGenerating = () => {
     if (globalActiveAbortController) {
+      globalAbortedByTimeout = false
       globalActiveAbortController.abort()
       globalActiveAbortController = null
     }
@@ -135,6 +137,10 @@ export function useAiChat() {
   const sendMessage = async (customText?: string) => {
     const textToSend = (customText !== undefined ? customText : draftMessage.value).trim()
     if (!textToSend || isGenerating.value) return
+    if (textToSend.length < 2) {
+      errorMessage.value = 'Pertanyaan minimal terdiri dari 2 karakter.'
+      return
+    }
 
     errorMessage.value = ''
     draftMessage.value = '' // Clear input draft
@@ -173,13 +179,21 @@ export function useAiChat() {
     isGenerating.value = true
     persistMessages()
 
-    // Siapkan sliding window history (maksimal 4 pesan sebelumnya)
+    // Siapkan sliding window history (maksimal 4 pesan sebelumnya, buang pesan kosong & batasi 2000 karakter)
     const historyPayload = messages.value
       .slice(0, -2) // Kecualikan 2 pesan yang baru saja ditambahkan
+      .filter((m) => m.content && m.content.trim().length > 0)
       .slice(-SLIDING_WINDOW)
-      .map((m) => ({ role: m.role, content: m.content }))
+      .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 2000) }))
 
     globalActiveAbortController = new AbortController()
+    globalAbortedByTimeout = false
+    const timeoutId = setTimeout(() => {
+      if (globalActiveAbortController) {
+        globalAbortedByTimeout = true
+        globalActiveAbortController.abort()
+      }
+    }, 25000)
 
     try {
       const baseUrl = getApiBaseUrl()
@@ -251,7 +265,17 @@ export function useAiChat() {
       persistMessages()
     } catch (err: any) {
       if (err.name === 'AbortError') {
-        // Pengguna membatalkan pembuatan respons
+        if (globalAbortedByTimeout) {
+          errorMessage.value = 'Waktu pencarian jawaban habis (25 detik). Silakan coba lagi atau periksa koneksi.'
+          const targetAiMsg = messages.value.find((m) => m.id === aiMsgId)
+          if (targetAiMsg) {
+            if (!targetAiMsg.content) {
+              targetAiMsg.content = 'Pencarian jawaban melebihi batas waktu 25 detik. Silakan ajukan pertanyaan kembali atau periksa koneksi server.'
+            }
+            targetAiMsg.isStreaming = false
+          }
+          persistMessages()
+        }
         return
       }
 
@@ -265,8 +289,10 @@ export function useAiChat() {
       }
       persistMessages()
     } finally {
+      clearTimeout(timeoutId)
       isGenerating.value = false
       globalActiveAbortController = null
+      globalAbortedByTimeout = false
     }
   }
 

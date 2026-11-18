@@ -22,6 +22,7 @@ import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
 import { queryKeys } from '~/constants/queryKeys'
 import { formatDate } from '~/utils/format'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import { useFormValidation, validateMinMax } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
@@ -111,21 +112,46 @@ const showDetailModal = ref(false)
 const inspectingFunction = ref<any>(null)
 const isLoadingDetail = ref(false)
 
+const {
+  errors: createFieldErrors,
+  setFieldError: setCreateFieldError,
+  clearFieldError: clearCreateFieldError,
+  clearErrors: clearCreateErrors,
+  hasErrors: hasCreateErrors,
+  applyServerValidationErrors: applyCreateServerErrors,
+} = useFormValidation()
+
+const {
+  errors: editFieldErrors,
+  setFieldError: setEditFieldError,
+  clearFieldError: clearEditFieldError,
+  clearErrors: clearEditErrors,
+  hasErrors: hasEditErrors,
+  applyServerValidationErrors: applyEditServerErrors,
+} = useFormValidation()
+
 // Open Create Modal
 const openCreateModal = () => {
   createForm.name = ''
   createForm.description = ''
   createError.value = ''
+  clearCreateErrors()
   showCreateModal.value = true
 }
 
 // Submit Create Function
 const submitCreateFunction = async () => {
-  if (!createForm.name.trim()) {
-    createError.value = 'Nama divisi wajib diisi.'
-    return
-  }
+  clearCreateErrors()
   createError.value = ''
+
+  const nameErr = validateMinMax(createForm.name, 'Nama divisi', 3, 100, true)
+  if (nameErr) setCreateFieldError('name', nameErr)
+
+  const descErr = validateMinMax(createForm.description, 'Deskripsi divisi', 0, 500, false)
+  if (descErr) setCreateFieldError('description', descErr)
+
+  if (hasCreateErrors.value) return
+
   isCreating.value = true
   try {
     const res = await fetchApi<any>('/functions', {
@@ -139,7 +165,7 @@ const submitCreateFunction = async () => {
     showCreateModal.value = false
     await queryClient.invalidateQueries({ queryKey: queryKeys.admin.functions() })
   } catch (err: any) {
-    createError.value = err.message || 'Gagal membuat divisi baru.'
+    createError.value = applyCreateServerErrors(err)
   } finally {
     isCreating.value = false
   }
@@ -151,17 +177,24 @@ const openEditModal = (fn: any) => {
   editForm.name = fn.name
   editForm.description = fn.description || ''
   editError.value = ''
+  clearEditErrors()
   showEditModal.value = true
 }
 
 // Submit Edit Function
 const submitEditFunction = async () => {
   if (!editingFunction.value) return
-  if (!editForm.name.trim()) {
-    editError.value = 'Nama divisi wajib diisi.'
-    return
-  }
+  clearEditErrors()
   editError.value = ''
+
+  const nameErr = validateMinMax(editForm.name, 'Nama divisi', 3, 100, true)
+  if (nameErr) setEditFieldError('name', nameErr)
+
+  const descErr = validateMinMax(editForm.description, 'Deskripsi divisi', 0, 500, false)
+  if (descErr) setEditFieldError('description', descErr)
+
+  if (hasEditErrors.value) return
+
   isUpdating.value = true
   try {
     const res = await fetchApi<any>(`/functions/${encodeURIComponent(editingFunction.value.id)}`, {
@@ -175,7 +208,7 @@ const submitEditFunction = async () => {
     showEditModal.value = false
     await queryClient.invalidateQueries({ queryKey: queryKeys.admin.functions() })
   } catch (err: any) {
-    editError.value = err.message || 'Gagal memperbarui data divisi.'
+    editError.value = applyEditServerErrors(err)
   } finally {
     isUpdating.value = false
   }
@@ -305,32 +338,34 @@ watch(search, () => {
       </div>
 
       <!-- Table Content -->
-      <div v-else class="overflow-x-auto">
+      <div v-else>
+        <!-- Desktop & Tablet Table -->
+        <div class="hidden md:block overflow-x-auto">
         <table class="w-full text-left border-collapse text-xs">
           <thead>
             <tr class="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              <th class="py-3.5 px-5">Nama Divisi / Fungsi</th>
-              <th class="py-3.5 px-4 text-center">Proyek Dinaungi</th>
-              <th class="py-3.5 px-4 text-center">Pengguna Terdaftar</th>
-              <th class="py-3.5 px-4">Tanggal Dibuat</th>
-              <th class="py-3.5 px-5 text-right">Aksi</th>
+              <th class="py-3 px-4">Nama Divisi / Fungsi</th>
+              <th class="py-3 px-3 text-center whitespace-nowrap">Proyek Dinaungi</th>
+              <th class="py-3 px-3 text-center whitespace-nowrap">Pengguna Terdaftar</th>
+              <th class="py-3 px-3 hidden lg:table-cell whitespace-nowrap">Tanggal Dibuat</th>
+              <th class="py-3 px-4 text-right sticky right-0 z-10 bg-slate-50 border-l border-slate-100">Aksi</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
             <tr
               v-for="fn in functions"
               :key="fn.id"
-              class="hover:bg-slate-50/80 transition"
+              class="hover:bg-slate-50/80 transition bg-white"
             >
               <!-- Name & Description -->
-              <td class="py-3.5 px-5">
-                <div class="flex items-center gap-3">
+              <td class="py-3 px-4">
+                <div class="flex items-center gap-3 min-w-0">
                   <div class="w-8 h-8 rounded-lg bg-blue-50 text-[#0066b3] flex items-center justify-center font-bold text-xs shrink-0">
                     <Building2 class="w-4 h-4" />
                   </div>
                   <div class="min-w-0">
                     <p class="font-bold text-slate-800 text-xs truncate">{{ fn.name }}</p>
-                    <p class="text-[11px] text-slate-400 truncate max-w-sm mt-0.5">
+                    <p class="text-[11px] text-slate-400 truncate max-w-[220px] xl:max-w-xs mt-0.5">
                       {{ fn.description || 'Tidak ada deskripsi.' }}
                     </p>
                   </div>
@@ -338,7 +373,7 @@ watch(search, () => {
               </td>
 
               <!-- Projects Count Badge -->
-              <td class="py-3.5 px-4 text-center">
+              <td class="py-3 px-3 text-center whitespace-nowrap">
                 <span
                   class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
                   :class="fn.projects_count > 0 ? 'bg-blue-50 text-[#0066b3] border border-blue-100' : 'bg-slate-100 text-slate-400'"
@@ -349,7 +384,7 @@ watch(search, () => {
               </td>
 
               <!-- Users Count Badge -->
-              <td class="py-3.5 px-4 text-center">
+              <td class="py-3 px-3 text-center whitespace-nowrap">
                 <span
                   class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
                   :class="fn.users_count > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-slate-100 text-slate-400'"
@@ -360,18 +395,19 @@ watch(search, () => {
               </td>
 
               <!-- Created At -->
-              <td class="py-3.5 px-4 text-slate-500 whitespace-nowrap font-mono text-[11px]">
+              <td class="py-3 px-3 text-slate-500 whitespace-nowrap font-mono text-[11px] hidden lg:table-cell">
                 {{ formatDate(fn.created_at) }}
               </td>
 
-              <!-- Actions -->
-              <td class="py-3.5 px-5 text-right whitespace-nowrap">
+              <!-- Actions (Sticky Right) -->
+              <td class="py-3 px-4 text-right whitespace-nowrap sticky right-0 z-10 bg-white border-l border-slate-100 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
                 <div class="flex items-center justify-end gap-1.5">
                   <!-- Detail Button -->
                   <button
                     @click="openDetailModal(fn)"
-                    class="p-1.5 rounded-lg text-slate-500 hover:text-[#0066b3] hover:bg-blue-50 transition"
+                    class="p-1.5 rounded-lg text-slate-500 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
                     title="Periksa Rincian & Daftar Proyek"
+                    aria-label="Periksa Rincian Divisi"
                   >
                     <Eye class="w-3.5 h-3.5" />
                   </button>
@@ -380,8 +416,9 @@ watch(search, () => {
                   <button
                     v-if="isSuperAdmin || hasPermission('FUNCTION_UPDATE')"
                     @click="openEditModal(fn)"
-                    class="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition"
+                    class="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition cursor-pointer"
                     title="Ubah Data Divisi"
+                    aria-label="Ubah Data Divisi"
                   >
                     <Edit2 class="w-3.5 h-3.5" />
                   </button>
@@ -406,6 +443,36 @@ watch(search, () => {
             </tr>
           </tbody>
         </table>
+        </div>
+
+        <!-- Mobile Card Layout (< 768px) -->
+        <div class="md:hidden divide-y divide-slate-100">
+          <div v-for="fn in functions" :key="`mob-${fn.id}`" class="p-4 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-bold text-slate-800 text-sm truncate">{{ fn.name }}</p>
+                <p class="text-xs text-slate-400 line-clamp-2 mt-0.5">{{ fn.description || 'Tidak ada deskripsi.' }}</p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <div class="flex items-center gap-2 text-[11px] font-semibold">
+                <span class="px-2 py-0.5 rounded-full bg-blue-50 text-[#0066b3]">{{ fn.projects_count ?? 0 }} Proyek</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">{{ fn.users_count ?? 0 }} Pengguna</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button @click="openDetailModal(fn)" class="p-2 rounded-lg text-slate-500 hover:bg-blue-50 cursor-pointer" title="Detail">
+                  <Eye class="w-4 h-4" />
+                </button>
+                <button v-if="isSuperAdmin || hasPermission('FUNCTION_UPDATE')" @click="openEditModal(fn)" class="p-2 rounded-lg text-slate-500 hover:bg-amber-50 cursor-pointer" title="Ubah">
+                  <Edit2 class="w-4 h-4" />
+                </button>
+                <button v-if="isSuperAdmin || hasPermission('FUNCTION_DELETE')" @click="openDeleteModal(fn)" :disabled="fn.projects_count > 0 || fn.users_count > 0" class="p-2 rounded-lg text-slate-500 disabled:opacity-40 cursor-pointer" title="Hapus">
+                  <Trash2 class="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Pagination Footer -->
@@ -471,7 +538,7 @@ watch(search, () => {
           {{ createError }}
         </div>
 
-        <form @submit.prevent="submitCreateFunction" class="space-y-4">
+        <form novalidate @submit.prevent="submitCreateFunction" class="space-y-4">
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">
               Nama Divisi / Fungsi <span class="text-red-500">*</span>
@@ -479,10 +546,14 @@ watch(search, () => {
             <input
               v-model="createForm.name"
               type="text"
-              required
               placeholder="Contoh: IT Digital Development"
-              class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3] focus:ring-1 focus:ring-[#0066b3]"
+              @input="clearCreateFieldError('name')"
+              class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
+              :class="createFieldErrors.name ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             />
+            <p v-if="createFieldErrors.name" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ createFieldErrors.name }}
+            </p>
           </div>
 
           <div>
@@ -493,8 +564,13 @@ watch(search, () => {
               v-model="createForm.description"
               rows="3"
               placeholder="Jelaskan peran atau ruang lingkup kerja divisi ini..."
-              class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3] focus:ring-1 focus:ring-[#0066b3]"
+              @input="clearCreateFieldError('description')"
+              class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
+              :class="createFieldErrors.description ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             ></textarea>
+            <p v-if="createFieldErrors.description" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ createFieldErrors.description }}
+            </p>
           </div>
 
           <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -548,7 +624,7 @@ watch(search, () => {
           {{ editError }}
         </div>
 
-        <form @submit.prevent="submitEditFunction" class="space-y-4">
+        <form novalidate @submit.prevent="submitEditFunction" class="space-y-4">
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">
               Nama Divisi / Fungsi <span class="text-red-500">*</span>
@@ -556,9 +632,13 @@ watch(search, () => {
             <input
               v-model="editForm.name"
               type="text"
-              required
-              class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3] focus:ring-1 focus:ring-[#0066b3]"
+              @input="clearEditFieldError('name')"
+              class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
+              :class="editFieldErrors.name ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             />
+            <p v-if="editFieldErrors.name" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ editFieldErrors.name }}
+            </p>
           </div>
 
           <div>
@@ -568,8 +648,13 @@ watch(search, () => {
             <textarea
               v-model="editForm.description"
               rows="3"
-              class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3] focus:ring-1 focus:ring-[#0066b3]"
+              @input="clearEditFieldError('description')"
+              class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none focus:ring-1"
+              :class="editFieldErrors.description ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-[#0066b3] focus:ring-[#0066b3]'"
             ></textarea>
+            <p v-if="editFieldErrors.description" class="mt-1 text-[11px] font-medium text-red-600">
+              {{ editFieldErrors.description }}
+            </p>
           </div>
 
           <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
