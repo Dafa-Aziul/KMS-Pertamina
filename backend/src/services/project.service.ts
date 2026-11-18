@@ -65,21 +65,25 @@ export class ProjectService {
   }
 
   static async listProjects(user: UserSession, pagination: PaginationParams, filterFunctionId?: string) {
-    const where: any = ResourceScopeHelper.buildProjectScopeWhere(user);
+    const scopeWhere = ResourceScopeHelper.buildProjectScopeWhere(user);
+    const andConditions: any[] = [];
+
+    if (Object.keys(scopeWhere).length > 0) {
+      andConditions.push(scopeWhere);
+    }
     if (filterFunctionId) {
-      where.function_id = filterFunctionId;
+      andConditions.push({ function_id: filterFunctionId });
+    }
+    if (pagination.search) {
+      andConditions.push({
+        OR: [
+          { project_name: { contains: pagination.search } },
+          { description: { contains: pagination.search } }
+        ]
+      });
     }
 
-    if (pagination.search) {
-      where.AND = [
-        {
-          OR: [
-            { project_name: { contains: pagination.search } },
-            { description: { contains: pagination.search } }
-          ]
-        }
-      ];
-    }
+    const where: any = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const [rows, total] = await Promise.all([
       prisma.projects.findMany({
@@ -158,10 +162,14 @@ export class ProjectService {
       throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi yang dipilih tidak ditemukan.');
     }
 
-    if (user.roleCode === SYSTEM_ROLES.MANAGER && input.function_id !== user.functionId) {
+    if (
+      user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+      user.roleCode !== SYSTEM_ROLES.VP &&
+      input.function_id !== user.functionId
+    ) {
       throw AppError.forbidden(
         'FORBIDDEN_RESOURCE',
-        'Manager hanya dapat membuat proyek di bawah divisi yang dikelolanya.'
+        'Anda hanya dapat membuat proyek di bawah divisi Anda sendiri.'
       );
     }
 
@@ -235,6 +243,19 @@ export class ProjectService {
     const existing = await prisma.projects.findUnique({ where: { id: projectId } });
     if (!existing) {
       throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
+    }
+
+    if (
+      user &&
+      user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+      user.roleCode !== SYSTEM_ROLES.VP &&
+      input.function_id !== undefined &&
+      input.function_id !== user.functionId
+    ) {
+      throw AppError.forbidden(
+        'FORBIDDEN_RESOURCE',
+        'Anda tidak dapat memindahkan proyek ke divisi lain.'
+      );
     }
 
     const effectiveTeamLeaderId =

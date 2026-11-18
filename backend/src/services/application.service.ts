@@ -47,21 +47,26 @@ export class ApplicationService {
     pagination: PaginationParams,
     filters?: { projectId?: string; applicationType?: string; developmentStatus?: string }
   ) {
-    const where: any = ResourceScopeHelper.buildApplicationScopeWhere(user);
+    const scopeWhere = ResourceScopeHelper.buildApplicationScopeWhere(user);
+    const andConditions: any[] = [];
 
-    if (filters?.projectId) where.project_id = filters.projectId;
-    if (filters?.applicationType) where.application_type = filters.applicationType;
-    if (filters?.developmentStatus) where.development_status = filters.developmentStatus;
+    if (Object.keys(scopeWhere).length > 0) {
+      andConditions.push(scopeWhere);
+    }
+    if (filters?.projectId) andConditions.push({ project_id: filters.projectId });
+    if (filters?.applicationType) andConditions.push({ application_type: filters.applicationType });
+    if (filters?.developmentStatus) andConditions.push({ development_status: filters.developmentStatus });
 
     if (pagination.search) {
-      const searchClause = {
+      andConditions.push({
         OR: [
           { application_name: { contains: pagination.search } },
           { description: { contains: pagination.search } }
         ]
-      };
-      where.AND = where.AND ? [...where.AND, searchClause] : [searchClause];
+      });
     }
+
+    const where: any = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const [rows, total] = await Promise.all([
       prisma.applications.findMany({
