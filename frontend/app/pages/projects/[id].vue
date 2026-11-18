@@ -104,6 +104,14 @@ const loadProject = async () => {
     const res = await fetchApi<any>(`/projects/${route.params.id}`)
     project.value = res.data
   } catch (err: any) {
+    if (err?.status === 403 || err?.status === 404) {
+      showError({
+        statusCode: err.status,
+        statusMessage: err.status === 403 ? 'Akses Ditolak' : 'Proyek Tidak Ditemukan',
+        message: err.message,
+      })
+      return
+    }
     error.value = { status: err.status, message: err.message }
   } finally {
     isLoading.value = false

@@ -514,6 +514,14 @@ const loadApp = async () => {
       await loadSections()
     }
   } catch (err: any) {
+    if (err?.status === 403 || err?.status === 404) {
+      showError({
+        statusCode: err.status,
+        statusMessage: err.status === 403 ? 'Akses Ditolak' : 'Aplikasi Tidak Ditemukan',
+        message: err.message,
+      })
+      return
+    }
     errorMessage.value = err.message || 'Gagal memuat detail aplikasi.'
   } finally {
     isLoadingApp.value = false
@@ -1372,6 +1380,57 @@ const openDeleteRoleModal = (role: any) => {
   }
   deleteSectionItemError.value = ''
   showDeleteSectionItemModal.value = true
+}
+
+const isUploadingRoleUseCases = ref(false)
+
+const handleUploadRoleUseCases = async (files: File[]) => {
+  if (!appId.value || !selectedVersionId.value || !files?.length) return
+  isUploadingRoleUseCases.value = true
+  try {
+    const formData = new FormData()
+    for (const file of files) {
+      formData.append('files', file)
+    }
+    await fetchApi<any>(
+      `/applications/${appId.value}/versions/${selectedVersionId.value}/role-usecases`,
+      {
+        method: 'POST',
+        body: formData,
+      }
+    )
+    await loadSections()
+    toast.success('Berhasil', `${files.length} berkas use case berhasil diunggah.`)
+  } catch (err: any) {
+    toast.error(
+      'Gagal Mengunggah',
+      err?.data?.message || err?.message || 'Gagal mengunggah berkas use case.'
+    )
+  } finally {
+    isUploadingRoleUseCases.value = false
+  }
+}
+
+const handleDeleteRoleUseCase = async (attachment: any) => {
+  if (!appId.value || !selectedVersionId.value || !attachment?.id) return
+  isUploadingRoleUseCases.value = true
+  try {
+    await fetchApi<any>(
+      `/applications/${appId.value}/versions/${selectedVersionId.value}/role-usecases/${attachment.id}`,
+      {
+        method: 'DELETE',
+      }
+    )
+    await loadSections()
+    toast.success('Berhasil', 'Lampiran use case berhasil dihapus.')
+  } catch (err: any) {
+    toast.error(
+      'Gagal Menghapus',
+      err?.data?.message || err?.message || 'Gagal menghapus lampiran use case.'
+    )
+  } finally {
+    isUploadingRoleUseCases.value = false
+  }
 }
 
 const openDeleteFeatureModal = (feature: any) => {
@@ -2468,7 +2527,7 @@ onMounted(loadApp)
             <span>Segarkan Mindmap</span>
           </button>
           <button
-            v-else-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify'"
+            v-else-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify' && activeTab !== 'roles'"
             @click="openSectionEditor"
             class="button button-primary text-xs h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
           >
@@ -2525,7 +2584,21 @@ onMounted(loadApp)
               <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
               <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
               <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('links', item)" @delete="openDeleteLinkModal" /></div>
-              <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('roles', item)" @delete="openDeleteRoleModal" /></div>
+              <div v-show="activeTab === 'roles'">
+                <RolesSection
+                  :roles="sectionsData.roles || []"
+                  :features="sectionsData.features || []"
+                  :attachments="sectionsData.role_use_cases || []"
+                  :uploading="isUploadingRoleUseCases"
+                  :editable="isVersionEditable"
+                  @add-role="openSectionEditor"
+                  @edit="(item) => openEditItemModal('roles', item)"
+                  @delete="openDeleteRoleModal"
+                  @select-feature="activeTab = 'features'"
+                  @upload-attachments="handleUploadRoleUseCases"
+                  @delete-attachment="handleDeleteRoleUseCase"
+                />
+              </div>
               <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" :editable="isVersionEditable" @edit-feature="(item) => openEditItemModal('features', item)" @delete-feature="openDeleteFeatureModal" @add-flow="openAddFlowModal" @delete-flow="openDeleteFlowModal" @add-screen="openAddScreenModal" @delete-screen="openDeleteScreenModal" /></div>
               <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('architecture', item)" @delete="openDeleteArchModal" /></div>
               <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('tech_stacks', item)" @delete="openDeleteTechStackModal" /></div>
