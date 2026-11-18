@@ -48,6 +48,8 @@ onMounted(async () => {
 
 const isActive = (path: string) => {
   if (path === '/') return route.path === '/'
+  if (path === '/approvals') return route.path === '/approvals'
+  if (path === '/projects') return route.path.startsWith('/projects') || route.path.startsWith('/applications')
   return route.path.startsWith(path)
 }
 </script>
