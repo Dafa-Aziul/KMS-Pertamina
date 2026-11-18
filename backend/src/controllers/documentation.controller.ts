@@ -32,6 +32,16 @@ export class DocumentationController {
         // Ignore unlink errors
       }
     }
+    const files = Array.isArray(req.files) ? req.files : [];
+    for (const file of files) {
+      if (file?.path && fs.existsSync(file.path)) {
+        try {
+          fs.unlinkSync(file.path);
+        } catch {
+          // Ignore unlink errors
+        }
+      }
+    }
   }
 
   static async getAllSections(req: Request, res: Response, next: NextFunction) {
@@ -135,6 +145,48 @@ export class DocumentationController {
       const { appId, versionId, roleId } = req.params;
       await DocumentationService.deleteRole(appId, versionId, roleId);
       return ApiResponse.success(res, 'Peran aplikasi berhasil dihapus.', null);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async listRoleUseCases(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { appId, versionId } = req.params;
+      const data = await DocumentationService.listRoleUseCases(appId, versionId);
+      return ApiResponse.success(res, 'Daftar lampiran Use Case berhasil diambil.', data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async uploadRoleUseCases(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { appId, versionId } = req.params;
+      const files = Array.isArray(req.files) ? (req.files as Express.Multer.File[]) : [];
+      if (files.length === 0) {
+        return ApiResponse.error(
+          res,
+          'Minimal satu berkas gambar atau PDF wajib disertakan.',
+          'FILES_REQUIRED',
+          400
+        );
+      }
+
+      const title = typeof req.body?.title === 'string' ? req.body.title : undefined;
+      const data = await DocumentationService.uploadRoleUseCases(appId, versionId, files, title);
+      return ApiResponse.success(res, 'Lampiran Use Case berhasil diunggah.', data, 201);
+    } catch (error) {
+      DocumentationController.cleanupUploadedFile(req);
+      next(error);
+    }
+  }
+
+  static async deleteRoleUseCase(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { appId, versionId, attachmentId } = req.params;
+      await DocumentationService.deleteRoleUseCase(appId, versionId, attachmentId);
+      return ApiResponse.success(res, 'Lampiran Use Case berhasil dihapus.', null);
     } catch (error) {
       next(error);
     }

@@ -9,7 +9,8 @@ export type UploadTarget =
   | 'app-icon'
   | 'version-screen'
   | 'version-flow'
-  | 'version-document';
+  | 'version-document'
+  | 'version-role-usecase';
 
 export function resolveUploadDestination(req: Request, target: UploadTarget): string {
   const root = process.cwd();
@@ -34,6 +35,9 @@ export function resolveUploadDestination(req: Request, target: UploadTarget): st
       break;
     case 'version-document':
       subPath = path.join('storage', 'private', 'applications', appId, 'versions', versionId, 'documents');
+      break;
+    case 'version-role-usecase':
+      subPath = path.join('storage', 'public', 'applications', appId, 'versions', versionId, 'role-usecases');
       break;
   }
 
@@ -98,6 +102,25 @@ export const uploadDocument = multer({
       cb(null, true);
     } else {
       cb(new Error('INVALID_DOCUMENT_FORMAT: Format dokumen tidak didukung. Gunakan PDF, DOCX, XLSX, ZIP, PNG, atau JPEG.'));
+    }
+  }
+});
+
+export const uploadRoleUseCaseFiles = multer({
+  storage: createDiskStorage('version-role-usecase'),
+  limits: { fileSize: 15 * 1024 * 1024, files: 10 }, // 15 MB per file, max 10 files
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/svg+xml',
+      'application/pdf'
+    ];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('INVALID_ROLE_USECASE_FORMAT: Format berkas tidak didukung. Gunakan PNG, JPG, WEBP, SVG, atau PDF.'));
     }
   }
 });

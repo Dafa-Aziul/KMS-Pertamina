@@ -164,6 +164,21 @@ export class VersionHelper {
       await tx.application_roles.createMany({ data: rolesBatch });
     }
 
+    // Role use case attachments
+    if (sourceVersion.role_attachments?.length > 0) {
+      await tx.application_role_attachments.createMany({
+        data: sourceVersion.role_attachments.map((att: any) => ({
+          application_version_id: newVersionId,
+          title: att.title,
+          file_name: att.file_name,
+          file_url: att.file_url.replace(`/versions/${sourceVersion.id}/`, `/versions/${newVersionId}/`),
+          mime_type: att.mime_type,
+          file_size: att.file_size,
+          file_hash: att.file_hash
+        }))
+      });
+    }
+
     const featuresBatch: any[] = [];
     const flowsBatch: any[] = [];
     const screensBatch: any[] = [];
