@@ -10,18 +10,29 @@ description: >-
 
 This skill outlines the strict sequence and cryptographic integrity steps required when processing an approval in KMS.
 
-## 1. Approval Progression Pipeline
+## 1. Approval Progression Pipeline & Submission Rules
 
 Approval progression must follow the sequential order:
 $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow \text{Tier 3: MANAGER} \longrightarrow \text{Tier 4: VP}$$
 
-An approver can only act if all preceding tiers are marked `APPROVED`.
+- **Submission (`POST /api/v1/applications/:appId/versions/:versionId/submit`)**:
+  - Allowed callers: `ROLE_SUPER_ADMIN`, Application `pic_id`, assigned Application Members (`user_applications`), or Project `team_leader_id`. (Guarded by `authGuard` + `requireResourceAccess('application')` + `VersionService.submitForReview`, with no `requirePermission(VERSION_SUBMIT)` blocking app members).
+  - Validates 10-section completeness (`VersionHelper.verifyAllSectionsComplete`) AND approval-chain assignee completeness up to `approval_tier_target` (`ApprovalHelper.validateApprovalChainComplete` $\rightarrow$ throws HTTP `422 INCOMPLETE_APPROVAL_CHAIN` if any required slot is empty).
+  - Sets `status = 'IN_REVIEW'` **without** auto-approving Tier 1 (`PIC`) and **without** auto-publishing. Tier 1 (`PIC`) must review and approve manually.
+- **Strict Assignment & Strict Audit (Hardcoded)**:
+  - Tier authority (`ApprovalHelper.canUserApproveTier` / `verifyApproverAuthority`) is **hardcoded via explicit assignment only**:
+    - `PIC` $\rightarrow$ `app.pic_id === user.userId`
+    - `TEAM_LEADER` $\rightarrow$ `app.project.team_leader_id === user.userId`
+    - `MANAGER` $\rightarrow$ `app.project.manager_id === user.userId`
+    - `VP` $\rightarrow$ `app.project.vp_id === user.userId`
+  - **No** `APPROVAL_ACTION_*` PBAC checks, **no** division/function role fallback, and **no `ROLE_SUPER_ADMIN` bypass** (Super Admin can monitor `IN_REVIEW` read-only in `GET /approvals/pending?mode=all_in_review`).
+- An approver can only act if all preceding tiers are marked `APPROVED`.
 
 ## 2. Step-by-Step Execution Sequence
 
 1. **Guard Validations**:
    - Verify caller has active session (`authGuard`).
-   - Verify caller has permission for their tier (`requirePermission`).
+   - Verify caller matches the explicit assignee for the current `pendingTier` (`ApprovalHelper.verifyApproverAuthority` — no PBAC `APPROVAL_ACTION_*` check and no `SUPER_ADMIN` bypass).
    - Verify target application version status is `IN_REVIEW` (reject if `PUBLISHED` or `DRAFT`).
 
 2. **Sequential Precedence Check**:
@@ -81,8 +92,9 @@ An approver can only act if all preceding tiers are marked `APPROVED`.
    ```
 
 5. **Post-Commit Real-Time Notification Dispatch (`NotificationHelper`)**:
+   - `NotificationHelper.resolveTierApproverUserIds` targets **only** the explicitly assigned user (`pic_id`, `team_leader_id`, `manager_id`, `vp_id`) with zero division-wide fallback broadcast.
    - After `prisma.$transaction` commits:
-     - On `submitForReview`: Dispatches `APPROVAL_REQUIRED` (or `VERSION_RESUBMITTED` if previously `REJECTED`) to Tier 2 (`TEAM_LEADER`) and any prior rejector.
+     - On `submitForReview`: Dispatches `APPROVAL_REQUIRED` (or `VERSION_RESUBMITTED` if previously `REJECTED`) to **Tier 1 (`PIC`)** and any prior rejector.
      - On `APPROVED` (intermediate tier): Dispatches `APPROVAL_REQUIRED` to the next tier approver + `VERSION_APPROVED` to the PIC & author.
      - On `APPROVED` (final tier): Dispatches `VERSION_PUBLISHED` to PIC, author, application members, and project leadership.
      - On `REJECTED`: Dispatches `VERSION_REJECTED` (including rejection `comments`) to PIC, author, application members, and prior-tier approvers.

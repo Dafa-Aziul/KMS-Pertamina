@@ -7,7 +7,7 @@ Menentukan menu sidebar, halaman, tab, dan tombol aksi (Create / Edit / Delete /
 
 ## 2. Prasyarat
 - User sudah login dan frontend sudah menyimpan `user` serta `permissions: string[]` dari `POST /auth/login` atau `GET /auth/me`.
-- Lihat daftar lengkap 43 kode permission di [permissions-matrix.md](../permissions-matrix.md).
+- Lihat daftar lengkap 39 kode permission aktif (Role Management) di [permissions-matrix.md](../permissions-matrix.md). *(Catatan: 4 aksi approval berjenjang di-hardcode via assignment eksplisit, tidak diatur di Role Management).*
 
 ## 3. Diagram Alur Evaluasi Permission
 
@@ -33,7 +33,8 @@ flowchart TD
    - **Functions (Divisi)**: Tampil jika `can('FUNCTION_VIEW')`.
    - **Projects**: Tampil jika `can('PROJECT_VIEW')`.
    - **Applications**: Tampil jika `can('APPLICATION_VIEW')`.
-   - **Approvals & Audit**: Tampil jika `can('APPROVAL_VIEW_LOGS')` atau punya salah satu `APPROVAL_ACTION_*`.
+   - **Approval Inbox (`/approvals`)**: **Selalu tampil** untuk semua user yang login (tidak dikontrol PBAC Role Management); isi antreannya otomatis terfilter ke dokumen yang terkait dengan rantai approval user tersebut (`can_act_now` / `Terkait Saya`).
+   - **Audit & Verifikasi (`/approvals/audit`)**: Tampil jika `can('APPROVAL_VIEW_LOGS')` atau `can('APPROVAL_VERIFY_INTEGRITY')`.
    - **Users Management**: Tampil jika `can('USER_VIEW')`.
    - **Roles & Permissions**: Tampil jika `can('ROLE_VIEW')`.
 

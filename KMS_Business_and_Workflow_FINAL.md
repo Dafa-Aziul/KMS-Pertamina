@@ -298,9 +298,9 @@ sequenceDiagram
     participant SVR as KMS Backend Engine
     participant DB as MySQL Database
 
-    Note over PIC,SVR: Versi Berada dalam Status DRAFT
-    PIC->>SVR: Submit for Review (POST /versions/:id/submit)
-    SVR->>DB: Update status = 'IN_REVIEW'
+    Note over PIC,SVR: Versi Berada dalam Status DRAFT (10 Seksi & Pejabat Rantai Approval Lengkap)
+    PIC->>SVR: Submit for Review (POST /versions/:id/submit) — PIC/Member/TL/Admin
+    SVR->>DB: Validasi 10 Seksi + Kelengkapan Pejabat -> Update status = 'IN_REVIEW' (Tidak Auto-Approve PIC)
     
     alt Approval Target = PIC
         PIC->>SVR: Approve (POST /approvals/:id/action)
@@ -338,9 +338,10 @@ sequenceDiagram
     end
 ```
 
-#### Aturan Urutan & Validasi Persetujuan:
-1. **Urutan Wajib:** $\text{PIC (Tier 1)} \longrightarrow \text{ASST\_MANAGER (Tier 2)} \longrightarrow \text{MANAGER (Tier 3)} \longrightarrow \text{VP (Tier 4)}$.
-2. **Pemeriksaan Prasyarat:** Pejabat di Tier $N$ hanya dapat melakukan tindakan jika Tier $N-1$ telah berstatus `APPROVED`. Tindakan di luar urutan akan ditolak dengan error `400 BAD_REQUEST: PREVIOUS_TIER_NOT_APPROVED`.
+#### Aturan Urutan & Validasi Persetujuan (Strict Assignment & Strict Audit):
+1. **Urutan Wajib:** $\text{PIC (Tier 1)} \longrightarrow \text{TEAM\_LEADER (Tier 2)} \longrightarrow \text{MANAGER (Tier 3)} \longrightarrow \text{VP (Tier 4)}$ (berhenti dan auto-publish pada `applications.approval_tier_target`).
+2. **Strict Assignment (Tanpa Bypass Super Admin & Tanpa Role Management):** Wewenang approve/reject di-hardcode berdasarkan penugasan eksplisit (`app.pic_id`, `project.team_leader_id`, `project.manager_id`, `project.vp_id`). Tidak ada permission `APPROVAL_ACTION_*` di Role Management, tidak ada fallback role divisi, dan `ROLE_SUPER_ADMIN` hanya memantau *read-only* di tab kedua Approval Inbox kecuali terpasang langsung pada kolom tier terkait.
+3. **Pemeriksaan Prasyarat:** Pejabat di Tier $N$ hanya dapat melakukan tindakan jika Tier $N-1$ telah berstatus `APPROVED`. Sebelum submit berhasil, sistem juga memvalidasi kelengkapan pejabat hingga `approval_tier_target` (`422 INCOMPLETE_APPROVAL_CHAIN`). Tindakan di luar urutan atau oleh non-pejabat terkait akan ditolak (`400` / `403 FORBIDDEN_RESOURCE`).
 3. **Penyelesaian Otomatis (*Auto-Publish Transition*):**
    - Saat tier yang menyetujui cocok dengan nilai `applications.approval_tier_target`, sistem otomatis memicu prosedur publikasi dalam satu transaksi database:
      1. Menonaktifkan versi yang sebelumnya aktif: `UPDATE application_versions SET is_active = false WHERE application_id = :appId AND is_active = true`.

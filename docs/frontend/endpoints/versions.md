@@ -158,20 +158,20 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 
 ---
 
-### `POST /applications/:appId/versions/:versionId/submit` — Ajukan Versi ke Review (Tier 1 Sign-off)
+### `POST /applications/:appId/versions/:versionId/submit` — Ajukan Versi ke Review
 
-- **Tujuan:** Mengajukan versi berstatus `DRAFT` atau `REJECTED` ke alur persetujuan berjenjang.
-  - Hanya **PIC Utama (`app.pic_id`)** atau **`ROLE_SUPER_ADMIN`** yang boleh mengeksekusi endpoint ini.
-  - Backend menghitung SHA-256 `content_hash` + HMAC-SHA256 `signature_hash` atas seluruh 10 section, mencatat log approval **Tier 1 (`PIC` = `APPROVED`)**, dan mengubah status versi menjadi `IN_REVIEW` (atau langsung `PUBLISHED` + `is_active: true` jika `app.approval_tier_target === 'PIC'`).
-  - Memicu notifikasi `VERSION_SUBMITTED` atau `VERSION_RESUBMITTED` ke approver tier berikutnya (Team Leader).
-- **Auth/Guard:** `authGuard` · permission `VERSION_SUBMIT` · `requireResourceAccess('application')`
+- **Tujuan:** Mengajukan versi berstatus `DRAFT` atau `REJECTED` ke tahap peninjauan berjenjang (`IN_REVIEW`).
+  - Dapat dieksekusi oleh **PIC Utama (`app.pic_id`)**, **anggota pengembang aplikasi (`user_applications`)**, **Team Leader proyek (`project.team_leader_id`)**, atau **`ROLE_SUPER_ADMIN`**.
+  - Backend memvalidasi kelengkapan **10 seksi dokumentasi** dan kelengkapan **rantai pejabat persetujuan** hingga `app.approval_tier_target` (jika ada jabatan `pic_id` / `team_leader_id` / `manager_id` / `vp_id` yang masih kosong, pengajuan ditolak dengan `422 INCOMPLETE_APPROVAL_CHAIN`).
+  - Mengubah status versi murni menjadi **`IN_REVIEW`** **tanpa** auto-approve Tier 1 (`PIC`) dan **tanpa** auto-publish, lalu memicu notifikasi `APPROVAL_REQUIRED` atau `VERSION_RESUBMITTED` ke **Tier 1 (`PIC`)**.
+- **Auth/Guard:** `authGuard` · `requireResourceAccess('application')` · validasi pemanggil di `VersionService.submitForReview`
 - **Content-Type:** `application/json`
 
 #### Request Body (Opsional)
 
 | Field | Tipe | Wajib? | Aturan / Default |
 |---|---|---|---|
-| `comments` | `string` | Tidak | Catatan pengajuan dari PIC (default otomatis diisi jika dikosongkan) |
+| `comments` | `string` | Tidak | Catatan pengajuan opsional |
 
 #### Contoh Request
 
@@ -186,7 +186,7 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 ```json
 {
   "success": true,
-  "message": "Versi dokumen berhasil diajukan dan ditandatangani secara kriptografi oleh PIC (Tier 1).",
+  "message": "Versi dokumen berhasil diajukan untuk peninjauan (menunggu persetujuan Tier 1 PIC).",
   "data": {
     "id": "v2222222-3333-4444-5555-666666666666",
     "application_id": "cccccccc-dddd-eeee-ffff-000000000000",
@@ -200,15 +200,7 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
       "email": "pic.dev@pertamina.com"
     },
     "created_at": "2026-11-01T10:00:00.000Z",
-    "updated_at": "2026-11-01T11:00:00.000Z",
-    "tier_1_approval": {
-      "approval_code": "APR-20261101-F9E8D7",
-      "tier_level": "PIC",
-      "action": "APPROVED",
-      "content_hash": "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
-      "signature_hash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",
-      "action_at": "2026-11-01T11:00:00.000Z"
-    }
+    "updated_at": "2026-11-01T11:00:00.000Z"
   }
 }
 ```
@@ -218,8 +210,9 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
 | `400` | `INVALID_VERSION_STATE` | Versi sudah `IN_REVIEW` atau `PUBLISHED` |
-| `403` | `FORBIDDEN` | Pemanggil punya permission `VERSION_SUBMIT` tetapi **bukan** `app.pic_id` (dan bukan Super Admin) |
+| `403` | `FORBIDDEN` | Pemanggil bukan `app.pic_id`, anggota `user_applications`, `project.team_leader_id`, maupun Super Admin |
 | `404` | `VERSION_NOT_FOUND` | Versi tidak ditemukan |
+| `422` | `INCOMPLETE_SECTIONS` / `INCOMPLETE_APPROVAL_CHAIN` | Masih ada seksi dokumentasi yang kosong atau pejabat pada rantai approval sampai `approval_tier_target` belum ditugaskan |
 
 ---
 

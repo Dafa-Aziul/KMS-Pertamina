@@ -66,8 +66,7 @@ Status HTTP + `error` code. Yang spesifik endpoint ada di dokumen masing-masing.
 | 401 | `INVALID_CREDENTIALS` | Email/password salah (login) | Tampilkan di form login |
 | 403 | `ACCOUNT_DEACTIVATED` | User di-nonaktifkan (cookie dihapus) | Redirect login + info |
 | 403 | `FORBIDDEN` | Permission code tidak dimiliki role | Sembunyikan fitur, toast |
-| 403 | `FORBIDDEN_RESOURCE` | Punya permission tapi resource di luar scope (divisi/project/app lain) | Toast / halaman akses ditolak |
-| 403 | `FORBIDDEN_TIER_PERMISSION` | Bukan tier yang berhak approve | Lihat [flows/06-approval.md](./flows/06-approval.md) |
+| 403 | `FORBIDDEN_RESOURCE` | Resource di luar scope (divisi/project/app lain) atau bukan pejabat approval yang ditugaskan (`pic_id`/`team_leader_id`/`manager_id`/`vp_id`) | Toast / halaman akses ditolak |
 | 400 | `BAD_REQUEST` | ID project/app tidak disertakan | Bug FE |
 | 404 | `NOT_FOUND` | Route / record tidak ada | – |
 | 422 | `VALIDATION_ERROR` | Body/query gagal validasi Zod | Map `details[].field` ke input |
@@ -98,6 +97,7 @@ Status HTTP + `error` code. Yang spesifik endpoint ada di dokumen masing-masing.
 | 400 | `ACTIVE_DRAFT_EXISTS` | Sudah ada versi non-published (single pipeline) |
 | 400 | `VERSION_IN_REVIEW` | Versi sedang direview |
 | 422 | `IMMUTABLE_VERSION` | Versi bukan DRAFT sehingga tidak boleh diedit |
+| 422 | `INCOMPLETE_APPROVAL_CHAIN` | Pejabat pada rantai approval sampai `approval_tier_target` masih kosong saat submit |
 | 400 / 422 | `INVALID_VERSION_STATE` | Transisi status tidak valid |
 | 400 | `CANNOT_DELETE_PUBLISHED_VERSION` | Versi PUBLISHED permanen |
 | 400 | `ALL_TIERS_ALREADY_APPROVED` | Semua tier sudah approve |

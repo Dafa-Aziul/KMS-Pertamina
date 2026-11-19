@@ -62,7 +62,7 @@ Set-Cookie header otomatis dikirim oleh server:
 
 > [!NOTE]
 > - Untuk `ROLE_SUPER_ADMIN`, `permissions` berisi `["*"]` (wildcard penuh).
-> - Untuk role lain (mis. `ROLE_DEVELOPER`, `ROLE_MANAGER`, `ROLE_INTERN`), `permissions` berisi array kode permission eksplisit seperti `["APPLICATION_VIEW", "DOC_SECTION_ABOUT_EDIT"]`. Khusus aksi level aplikasi yang berkaitan dengan jabatan PIC (seperti `VERSION_SUBMIT`, `VERSION_CREATE`, `APPLICATION_ASSIGN_USER`), gunakan objek `app.user_access` dari `GET /applications/:appId`.
+> - Untuk role lain (mis. `ROLE_DEVELOPER`, `ROLE_MANAGER`, `ROLE_INTERN`), `permissions` berisi array kode permission eksplisit seperti `["APPLICATION_VIEW", "DOC_SECTION_ABOUT_EDIT"]`. Khusus aksi level aplikasi yang berkaitan dengan jabatan PIC & Anggota (seperti `can_submit_version`, `can_create_version`, `can_manage_members`), gunakan objek `app.user_access` dari `GET /applications/:appId`. Untuk aksi approval di `/approvals`, wewenang dicek secara strict dari assignment (`pic_id`, `team_leader_id`, `manager_id`, `vp_id`) tanpa permission `APPROVAL_ACTION_*`.
 
 #### Error yang Mungkin
 

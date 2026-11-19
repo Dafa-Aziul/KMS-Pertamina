@@ -49,8 +49,8 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
   "id": "9f8c7b6a-1234-4567-89ab-cdef01234567",
   "user_id": "11111111-2222-3333-4444-555555555555",
   "type": "APPROVAL_REQUIRED",
-  "title": "Menunggu Persetujuan Tier TEAM_LEADER: KMS Core API v1.0.0",
-  "message": "PIC (Budi Santoso) mengajukan Versi 1.0.0 aplikasi 'KMS Core API' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda.",
+  "title": "Menunggu Persetujuan Tier PIC: KMS Core API v1.0.0",
+  "message": "Budi Santoso mengajukan Versi 1.0.0 aplikasi 'KMS Core API' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda.",
   "reference_type": "VERSION",
   "reference_id": "c3d4e5f6-a7b8-4901-8234-567890abcdef",
   "project_id": "a1b2c3d4-e5f6-4789-8012-3456789abcde",
@@ -81,30 +81,30 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 
 1. **`APPROVAL_REQUIRED`** (`notifyVersionSubmitted` & `notifyNextTierApprovers`)
    - **When**:
-     - PIC submits a version for the first time (`POST /applications/:appId/versions/:versionId/submit`) $\rightarrow$ notifies Tier 2 (`TEAM_LEADER`).
-     - An approver approves a version on Tier 2 or Tier 3 (`POST /approvals/:versionId/action`) $\rightarrow$ notifies the next tier (`MANAGER` or `VP`).
+     - PIC, assigned app member, Team Leader, or Super Admin submits a version (`POST /applications/:appId/versions/:versionId/submit`) $\rightarrow$ notifies **Tier 1 (`PIC`)** (`app.pic_id`, without auto-approving Tier 1).
+     - An approver approves an intermediate tier (`PIC`, `TEAM_LEADER`, or `MANAGER` via `POST /approvals/:versionId/action`) $\rightarrow$ notifies ONLY the explicitly assigned next-tier approver (`team_leader_id`, `manager_id`, or `vp_id`).
    - **Title**: `"Menunggu Persetujuan Tier <NEXT_TIER>: <AppName> v<Ver>"`
    - **Message**:
-     - Initial submit: `"PIC (<Actor>) mengajukan Versi <Ver> aplikasi '<AppName>' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda."`
+     - Initial submit: `"<Actor> mengajukan Versi <Ver> aplikasi '<AppName>' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda."`
      - Next tier handoff: `"Versi <Ver> aplikasi '<AppName>' telah disetujui pada Tier <PrevTier> oleh <Actor> dan kini menunggu persetujuan Tier <NextTier> Anda."`
    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 2. **`VERSION_RESUBMITTED`** (`notifyVersionSubmitted` when `wasRejectedBefore === true`)
-   - **When**: A version previously in `REJECTED` status is revised and re-submitted by the PIC.
+   - **When**: A version previously in `REJECTED` status is revised and re-submitted (`POST .../submit`).
    - **Recipients & Messages**:
-     - To **Tier 2 (`TEAM_LEADER`)**: `"PIC (<Actor>) telah menyelesaikan revisi pada Versi <Ver> aplikasi '<AppName>' (sebelumnya ditolak oleh <Rejector> pada Tier <RejectTier>) dan kini menunggu persetujuan Tier TEAM_LEADER Anda."`
-     - To **Previous Rejector** (if rejected at `MANAGER` or `VP`): `"PIC (<Actor>) telah memperbaiki Versi <Ver> aplikasi '<AppName>' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang."`
+     - To **Tier 1 (`PIC`)**: `"<Actor> telah menyelesaikan revisi pada Versi <Ver> aplikasi '<AppName>' (sebelumnya ditolak oleh <Rejector> pada Tier <RejectTier>) dan kini menunggu persetujuan Tier PIC Anda."`
+     - To **Previous Rejector** (if outside Tier 1, e.g., `TEAM_LEADER`, `MANAGER`, or `VP`): `"<Actor> telah memperbaiki Versi <Ver> aplikasi '<AppName>' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang."`
    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 3. **`VERSION_APPROVED`** (`notifyNextTierApprovers`)
-   - **When**: A version passes an intermediate tier (e.g., `TEAM_LEADER` or `MANAGER`) and advances to the next tier.
+   - **When**: A version passes an intermediate tier (`PIC`, `TEAM_LEADER`, or `MANAGER`) and advances to the next tier.
    - **Recipients**: Application `pic_id` and Version `created_by`.
    - **Title**: `"Lolos Tier <ExecutedTier>: <AppName> v<Ver>"`
    - **Message**: `"<Actor> menyetujui Versi <Ver> aplikasi '<AppName>' pada Tier <ExecutedTier>. Giliran selanjutnya: Tier <NextTier>."`
    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 4. **`VERSION_REJECTED`** (`notifyVersionRejected`)
-   - **When**: Any tier (`TEAM_LEADER`, `MANAGER`, or `VP`) rejects a version (`action = 'REJECTED'`).
+   - **When**: Any tier (`PIC`, `TEAM_LEADER`, `MANAGER`, or `VP`) rejects a version (`action = 'REJECTED'`).
    - **Recipients**: Application `pic_id`, Version `created_by`, all Application `members` (including interns/collaborators), and any prior-tier approvers who already approved in that cycle.
    - **Title**: `"Versi <Ver> Ditolak pada Tier <ExecutedTier>: <AppName>"`
    - **Message**: `"<Actor> menolak Versi <Ver> aplikasi '<AppName>' pada Tier <ExecutedTier>. Catatan Revisi: \"<Comments>\""`

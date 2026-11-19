@@ -48,12 +48,16 @@ Evaluated via the enterprise organizational tree across 4 tiers:
 │      automatically gets full PIC authority on Application A (Submit Review, │
 │      Add/Delete Version, Manage App Members, Edit 10 Sections).             │
 │    - On Application B where the same user is ONLY in `user_applications`    │
-│      (not `pic_id`), they act as a `MEMBER` (can edit sections, cannot      │
-│      submit review, add/delete versions, or manage members).                │
+│      (not `pic_id`), they act as a `MEMBER` (can edit sections and submit   │
+│      versions for review via `can_submit_version`, but cannot add/delete    │
+│      versions, update app metadata, or manage members).                     │
 │    - Every Application DTO includes `user_access` (`is_pic`,                │
 │      `effective_role_in_app`, `can_submit_version`, `can_manage_members`,   │
 │      `can_create_version`, etc.) so the Frontend renders buttons dynamically│
 │      with zero hardcoded role checks.                                       │
+│    - Note: 4-tier approval actions are hardcoded via explicit assignment    │
+│      only (`pic_id`, `team_leader_id`, `manager_id`, `vp_id`) with strict   │
+│      audit (no `APPROVAL_ACTION_*` PBAC and no `ROLE_SUPER_ADMIN` bypass).  │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -105,7 +109,7 @@ erDiagram
 - `description` (TEXT)
 - Note: **PIC** is NOT a static system role; it is a contextual per-application appointment (`applications.pic_id`).
 
-#### 2. `permissions` (Granular Action Catalog — 43 Master Permissions)
+#### 2. `permissions` (Granular Action Catalog — 39 Active Permissions)
 - `id` (VARCHAR(36), PK)
 - `name` (VARCHAR(100))
 - `permission_code` (VARCHAR(100), UNIQUE: e.g. `USER_VIEW`, `APPLICATION_CREATE`, `DOC_SECTION_FILES_UPLOAD`)
@@ -450,7 +454,7 @@ Returns the user identity and flat array of authorized permission codes:
       "APPLICATION_CREATE",
       "VERSION_VIEW",
       "VERSION_CREATE",
-      "APPROVAL_ACTION_MGR"
+      "APPROVAL_VIEW_LOGS"
     ]
   }
 }
@@ -491,7 +495,7 @@ When implementing or reviewing changes to Auth and RBAC:
 2. **[ ] Dynamic Delegation:** Verify that granting `USER_VIEW` to `ROLE_MANAGER` immediately enables Manager to query `GET /api/v1/users` without restarting the backend.
 3. **[ ] Project View Only:** Verify a role with only `PROJECT_VIEW` can query `GET /projects` but receives `403` on `POST /projects`.
 4. **[ ] VP Cross-Function:** Verify `ROLE_VP` can view/edit projects across any `function_id`.
-5. **[ ] Manager Division Boundary:** Verify `ROLE_MANAGER` CAN access projects in their division and CANNOT access projects belonging to other divisions (`403 FORBIDDEN_RESOURCE`).
+5. **[ ] Manager & Below-VP Division Boundary:** Verify `ROLE_MANAGER` CAN access projects in their division and CANNOT access projects belonging to other divisions (`403 FORBIDDEN_RESOURCE`), `?function_id=` on `GET /projects` never overwrites division scope (`AND`-combined), and no role below `ROLE_VP` can create or move a project to another division.
 6. **[ ] Team Leader Project Boundary:** Verify Team Leader assigned to Project A can access all applications in Project A, but gets `403` when accessing applications in Project B.
 7. **[ ] PIC Application Boundary:** Verify PIC assigned to Application 1 gets `403` when accessing Application 2.
 8. **[ ] Zero DB Overhead:** Verify Guard 2 (`requirePermission`) does NOT invoke Prisma queries during request handling (reads strictly from `PermissionCache`).

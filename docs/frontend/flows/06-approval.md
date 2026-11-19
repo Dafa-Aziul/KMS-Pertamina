@@ -3,12 +3,12 @@
 ## 1. Tujuan & Aktor
 Menjelaskan cara kerja alur persetujuan berjenjang sekuensial (**Sequential 4-Tier Approval Engine**), otorisasi approver per tier, pencatatan log jejak audit bertanda tangan kriptografi (**HMAC-SHA256 & Canonical JSON SHA-256**), serta transisi otomatis ke status **`PUBLISHED`** pada tier target.
 
-- **Aktor & Urutan Tier:**
-  1. **Tier 1 (`PIC`)**: Diajukan & disetujui langsung oleh PIC Utama aplikasi (`POST .../submit`).
-  2. **Tier 2 (`TEAM_LEADER`)**: Disetujui oleh Team Leader atau anggota proyek induk yang berwenang.
-  3. **Tier 3 (`MANAGER`)**: Disetujui oleh Manager proyek atau Manager dari Divisi terkait.
-  4. **Tier 4 (`VP`)**: Disetujui oleh Vice President proyek atau VP Divisi.
-  *(Super Admin dapat mengambil tindakan di semua tier).*
+- **Aktor & Urutan Tier (Hardcoded Strict Assignment & Strict Audit):**
+  1. **Tier 1 (`PIC`)**: Disetujui secara eksplisit oleh user yang terpasang di `app.pic_id` (`POST /approvals/:versionId/action`). *Catatan: `POST .../submit` tidak lagi otomatis menyetujui Tier 1 PIC.*
+  2. **Tier 2 (`TEAM_LEADER`)**: Disetujui secara eksplisit oleh user yang terpasang di `project.team_leader_id`.
+  3. **Tier 3 (`MANAGER`)**: Disetujui secara eksplisit oleh user yang terpasang di `project.manager_id` (tanpa fallback manager divisi).
+  4. **Tier 4 (`VP`)**: Disetujui secara eksplisit oleh user yang terpasang di `project.vp_id` (tanpa fallback VP divisi).
+  *(Strict Audit: `ROLE_SUPER_ADMIN` tidak dapat mem-bypass aksi approve/reject kecuali ditugaskan langsung di slot terkait; Super Admin tetap dapat memantau seluruh dokumen `IN_REVIEW` secara read-only).*
 
 ## 2. Prasyarat & Penentuan Target Tier
 - Target akhir persetujuan ditentukan pada level aplikasi: `app.approval_tier_target` (`PIC`, `TEAM_LEADER`, `MANAGER`, atau `VP`).
@@ -21,27 +21,29 @@ Menjelaskan cara kerja alur persetujuan berjenjang sekuensial (**Sequential 4-Ti
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT
-    DRAFT --> IN_REVIEW: PIC Submit (Tier 1 APPROVED otomatis)
+    DRAFT --> IN_REVIEW: Submit (PIC / Member / TL / Admin)\n+ Validasi 10 Section & Rantai Pejabat
     
     state IN_REVIEW {
-        [*] --> Menunggu_Tier_2
-        Menunggu_Tier_2 --> Menunggu_Tier_3: TL Approve (Target >= MGR)
-        Menunggu_Tier_2 --> Auto_Publish: TL Approve (Target == TL)
-        Menunggu_Tier_3 --> Menunggu_Tier_4: MGR Approve (Target == VP)
-        Menunggu_Tier_3 --> Auto_Publish: MGR Approve (Target == MGR)
-        Menunggu_Tier_4 --> Auto_Publish: VP Approve
+        [*] --> Menunggu_Tier_1_PIC
+        Menunggu_Tier_1_PIC --> Menunggu_Tier_2_TL: PIC Approve (Target >= TL)
+        Menunggu_Tier_1_PIC --> Auto_Publish: PIC Approve (Target == PIC)
+        Menunggu_Tier_2_TL --> Menunggu_Tier_3_MGR: TL Approve (Target >= MGR)
+        Menunggu_Tier_2_TL --> Auto_Publish: TL Approve (Target == TL)
+        Menunggu_Tier_3_MGR --> Menunggu_Tier_4_VP: MGR Approve (Target == VP)
+        Menunggu_Tier_3_MGR --> Auto_Publish: MGR Approve (Target == MGR)
+        Menunggu_Tier_4_VP --> Auto_Publish: VP Approve
     }
 
     IN_REVIEW --> REJECTED: Reject di Tier mana pun (+ alasan wajib)
-    REJECTED --> DRAFT: Revisi 10 Section oleh PIC
-    DRAFT --> IN_REVIEW: PIC Resubmit
+    REJECTED --> DRAFT: Revisi 10 Section oleh PIC / Member
+    DRAFT --> IN_REVIEW: Resubmit
     Auto_Publish --> PUBLISHED: is_active = true & Versi lama dikunci
     PUBLISHED --> [*]
 ```
 
 ```mermaid
 sequenceDiagram
-    actor Approver as Approver Saat Ini (misal Team Leader)
+    actor Approver as Approver Saat Ini (PIC / TL / MGR / VP)
     participant FE as Frontend (Inbox / Review Modal)
     participant API as KMS Backend
     participant SSE as PIC & Stakeholders (SSE)
@@ -52,7 +54,7 @@ sequenceDiagram
     Approver->>FE: Klik "Setujui" (atau "Tolak" + isi alasan)
     FE->>API: POST /api/v1/approvals/:versionId/action<br/>{ action: "APPROVED", comments: "ACC" }
     
-    API->>API: 1. Cek permission APPROVAL_ACTION_*<br/>2. Cek wewenang struktural proyek<br/>3. Hitung SHA-256 + HMAC-SHA256 signature<br/>4. Catat approval_logs (ip, user_agent)<br/>5. Cek apakah ini tier final
+    API->>API: 1. Cek kecocokan assignment eksplisit tier aktif<br/>   (tanpa APPROVAL_ACTION_* & tanpa bypass Super Admin)<br/>2. Hitung SHA-256 + HMAC-SHA256 signature<br/>3. Catat approval_logs (ip, user_agent)<br/>4. Cek apakah ini tier final
     
     alt Jika Tier Final Tercapai
         API->>API: Ubah status -> PUBLISHED & is_active = true
@@ -71,7 +73,8 @@ sequenceDiagram
 ## 4. Langkah demi Langkah Implementasi UI
 
 1. **Kotak Masuk Persetujuan (`GET /approvals/pending`)**
-   - Panggil `GET /approvals/pending?mode=my_turn` untuk menampilkan daftar versi yang membutuhkan tanda tangan user saat ini.
+   - Menu **Approval Inbox** (`/approvals`) **selalu tampil** di Sidebar bagi seluruh user yang login.
+   - Panggil `GET /approvals/pending?mode=my_turn` untuk tab **"Menunggu Persetujuan Saya"** (`can_act_now === true`), dan `GET /approvals/pending?mode=all_in_review` untuk tab **"Terkait Saya"** (atau monitor seluruh `IN_REVIEW` read-only bagi Super Admin).
    - Periksa field `approval_progress`:
      - `completed_tiers`: array tier yang sudah lolos (misal `["PIC"]`).
      - `current_pending_tier`: tier yang sedang berjalan (misal `"TEAM_LEADER"`).
@@ -90,7 +93,7 @@ sequenceDiagram
 
 | Skenario | Error Code | Penanganan di UI |
 |---|---|---|
-| User menekan tombol Approve padahal bukan gilirannya | `403 FORBIDDEN_TIER_PERMISSION` atau `403 FORBIDDEN_RESOURCE` | Sembunyikan atau disable tombol aksi jika `approval_progress.can_act_now === false` |
+| User menekan tombol Approve padahal bukan pejabat yang ditugaskan pada tier tersebut | `403 FORBIDDEN_RESOURCE` | Sembunyikan atau disable tombol aksi jika `approval_progress.can_act_now === false` atau user ID tidak cocok dengan `pic_id` / `team_leader_id` / `manager_id` / `vp_id` |
 | Menolak dokumen tanpa menyertakan alasan | `422 VALIDATION_ERROR` | Tampilkan validasi merah pada textarea komentar jika aksi `REJECTED` |
 | Versi sudah selesai diapprove oleh orang lain sebelum user menekan tombol | `400 ALL_TIERS_ALREADY_APPROVED` atau `422 INVALID_VERSION_STATE` | Refresh daftar inbox dan tampilkan notifikasi toast bahwa status versi telah diperbarui |
 
