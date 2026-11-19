@@ -97,7 +97,7 @@ const closeLightbox = () => {
             type="button"
             @click.stop="emit('edit-feature', feature)"
             class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
-            title="Sunting fitur ini"
+            title="Edit fitur ini"
           >
             <Pencil class="w-4 h-4" />
           </button>

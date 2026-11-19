@@ -114,13 +114,15 @@ const runVerification = async (versionId: string) => {
 
       <button
         v-if="canViewAudit"
+        type="button"
         @click="handleRefresh"
         :disabled="isRefreshing"
-        class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+        class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-2xs hover:shadow-xs transition flex items-center justify-center cursor-pointer shrink-0"
         :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
+        title="Muat ulang data audit"
+        aria-label="Muat ulang data audit"
       >
         <RefreshCw class="h-4 w-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
-        <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Refresh' }}</span>
       </button>
     </div>
 

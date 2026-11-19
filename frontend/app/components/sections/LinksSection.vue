@@ -52,7 +52,7 @@ const emit = defineEmits<{
             type="button"
             @click.stop="emit('edit', link)"
             class="p-2 rounded-xl text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shadow-2xs"
-            title="Sunting tautan ini"
+            title="Edit tautan ini"
           >
             <Pencil class="w-4 h-4" />
           </button>

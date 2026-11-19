@@ -47,7 +47,7 @@ const emit = defineEmits<{
             type="button"
             @click="emit('edit', layer)"
             class="p-2 rounded-xl text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shrink-0 shadow-2xs"
-            title="Sunting layer arsitektur ini"
+            title="Edit layer arsitektur ini"
           >
             <Pencil class="w-4 h-4" />
           </button>

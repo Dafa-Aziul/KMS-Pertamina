@@ -37,7 +37,7 @@ const fields = computed(() => {
         type="button"
         @click="emit('edit')"
         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#0066b3] bg-blue-50 hover:bg-blue-100 border border-blue-200/60 transition cursor-pointer shadow-2xs"
-        title="Sunting Informasi Umum"
+        title="Edit Informasi Umum"
       >
         <Pencil class="w-3.5 h-3.5" />
         <span>Edit Informasi</span>

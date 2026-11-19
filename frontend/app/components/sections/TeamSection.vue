@@ -43,7 +43,7 @@ const emit = defineEmits<{
             type="button"
             @click.stop="emit('edit', member)"
             class="p-1 rounded text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
-            title="Sunting anggota tim ini"
+            title="Edit anggota tim ini"
           >
             <Pencil class="w-3.5 h-3.5" />
           </button>

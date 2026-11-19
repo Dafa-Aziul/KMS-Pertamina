@@ -357,7 +357,7 @@ const closeLightbox = () => {
                 type="button"
                 @click.stop="emit('edit', role)"
                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-[#0066B3] hover:bg-blue-50 transition cursor-pointer"
-                title="Sunting peran ini"
+                title="Edit peran ini"
               >
                 <Pencil class="w-3.5 h-3.5" />
                 <span>Edit</span>
