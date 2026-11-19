@@ -1,9 +1,6 @@
 import { UserSession } from '@/middlewares/auth.middleware';
-import { PermissionCache } from '@/utils/permission-cache';
 import { AppError } from '@/utils/app-error';
-import { PERMISSIONS } from '@/constants/permissions';
 import {
-  SYSTEM_ROLES,
   APPROVAL_TIER,
   APPROVAL_ACTION,
   ApprovalTier
@@ -16,11 +13,11 @@ export const TIER_SEQUENCE: ApprovalTier[] = [
   APPROVAL_TIER.VP
 ];
 
-export const TIER_PERMISSION_MAP: Record<ApprovalTier, string> = {
-  [APPROVAL_TIER.PIC]: PERMISSIONS.APPROVAL_ACTION_PIC,
-  [APPROVAL_TIER.TEAM_LEADER]: PERMISSIONS.APPROVAL_ACTION_ASST_MGR,
-  [APPROVAL_TIER.MANAGER]: PERMISSIONS.APPROVAL_ACTION_MGR,
-  [APPROVAL_TIER.VP]: PERMISSIONS.APPROVAL_ACTION_VP
+const TIER_LABELS: Record<ApprovalTier, string> = {
+  [APPROVAL_TIER.PIC]: 'PIC Utama',
+  [APPROVAL_TIER.TEAM_LEADER]: 'Team Leader',
+  [APPROVAL_TIER.MANAGER]: 'Manager',
+  [APPROVAL_TIER.VP]: 'Vice President (VP)'
 };
 
 export interface ApprovableAppScope {
@@ -34,6 +31,15 @@ export interface ApprovableAppScope {
     vp_id: string | null;
     vp?: { id: string; role?: { role_code: string } | null } | null;
     manager?: { id: string; role?: { role_code: string } | null } | null;
+  };
+}
+
+export interface ApprovalChainApp {
+  pic_id: string | null;
+  project: {
+    team_leader_id: string | null;
+    manager_id: string | null;
+    vp_id: string | null;
   };
 }
 
@@ -74,63 +80,57 @@ export class ApprovalHelper {
     return null;
   }
 
+  private static getTierAssigneeId(tier: ApprovalTier, app: ApprovalChainApp): string | null {
+    if (tier === APPROVAL_TIER.PIC) return app.pic_id;
+    if (tier === APPROVAL_TIER.TEAM_LEADER) return app.project.team_leader_id;
+    if (tier === APPROVAL_TIER.MANAGER) return app.project.manager_id;
+    if (tier === APPROVAL_TIER.VP) return app.project.vp_id;
+    return null;
+  }
+
   static canUserApproveTier(
     user: UserSession,
     pendingTier: ApprovalTier,
     app: ApprovableAppScope
   ): boolean {
-    if (user.roleCode === SYSTEM_ROLES.SUPER_ADMIN) {
-      return true;
-    }
+    const assigneeId = this.getTierAssigneeId(pendingTier, app);
+    return Boolean(assigneeId && assigneeId === user.userId);
+  }
 
-    const requiredPerm = TIER_PERMISSION_MAP[pendingTier];
-    if (!PermissionCache.hasPermission(user.roleId, requiredPerm)) {
-      return false;
-    }
+  static isUserInApprovalChain(
+    user: UserSession,
+    targetTier: string,
+    app: ApprovalChainApp
+  ): boolean {
+    const targetIdx = TIER_SEQUENCE.indexOf(targetTier as ApprovalTier);
+    const maxIdx = targetIdx >= 0 ? targetIdx : TIER_SEQUENCE.length - 1;
 
-    if (pendingTier === APPROVAL_TIER.PIC) {
-      return app.pic_id === user.userId;
-    }
-
-    if (pendingTier === APPROVAL_TIER.TEAM_LEADER) {
-      return app.project.team_leader_id === user.userId;
-    }
-
-    if (pendingTier === APPROVAL_TIER.MANAGER) {
-      // 1. Direct assignment match
-      if (app.project.manager_id === user.userId) {
+    for (let i = 0; i <= maxIdx; i++) {
+      if (this.getTierAssigneeId(TIER_SEQUENCE[i], app) === user.userId) {
         return true;
       }
-      // 2. If a specific Manager is assigned and it's another user, respect that assignment
-      if (app.project.manager_id && app.project.manager?.role?.role_code === SYSTEM_ROLES.MANAGER) {
-        return false;
-      }
-      // 3. Fallback: Function-level Manager authority
-      return (
-        (user.roleCode === SYSTEM_ROLES.MANAGER ||
-          PermissionCache.hasPermission(user.roleId, PERMISSIONS.APPROVAL_ACTION_MGR)) &&
-        app.project.function_id === user.functionId
-      );
     }
-
-    if (pendingTier === APPROVAL_TIER.VP) {
-      // 1. Direct assignment match
-      if (app.project.vp_id === user.userId) {
-        return true;
-      }
-      // 2. If a specific VP is assigned and it's another user, respect that assignment
-      if (app.project.vp_id && app.project.vp?.role?.role_code === SYSTEM_ROLES.VP) {
-        return false;
-      }
-      // 3. Fallback: Function-level VP authority
-      return (
-        (user.roleCode === SYSTEM_ROLES.VP ||
-          PermissionCache.hasPermission(user.roleId, PERMISSIONS.APPROVAL_ACTION_VP)) &&
-        app.project.function_id === user.functionId
-      );
-    }
-
     return false;
+  }
+
+  static validateApprovalChainComplete(targetTier: string, app: ApprovalChainApp): void {
+    const targetIdx = TIER_SEQUENCE.indexOf(targetTier as ApprovalTier);
+    const maxIdx = targetIdx >= 0 ? targetIdx : TIER_SEQUENCE.length - 1;
+
+    const missing: string[] = [];
+    for (let i = 0; i <= maxIdx; i++) {
+      const tier = TIER_SEQUENCE[i];
+      if (!this.getTierAssigneeId(tier, app)) {
+        missing.push(TIER_LABELS[tier]);
+      }
+    }
+
+    if (missing.length > 0) {
+      throw AppError.unprocessable(
+        'INCOMPLETE_APPROVAL_CHAIN',
+        `Tidak dapat mengajukan review karena pejabat persetujuan berikut belum ditugaskan pada aplikasi/proyek: ${missing.join(', ')}.`
+      );
+    }
   }
 
   static verifyApproverAuthority(
@@ -138,19 +138,6 @@ export class ApprovalHelper {
     pendingTier: ApprovalTier,
     app: ApprovableAppScope
   ): void {
-    if (user.roleCode === SYSTEM_ROLES.SUPER_ADMIN) {
-      return;
-    }
-
-    const requiredPerm = TIER_PERMISSION_MAP[pendingTier];
-    const hasPerm = PermissionCache.hasPermission(user.roleId, requiredPerm);
-    if (!hasPerm) {
-      throw AppError.forbidden(
-        'FORBIDDEN_TIER_PERMISSION',
-        `Akses ditolak. Anda tidak memiliki izin persetujuan pada tahap '${pendingTier}'.`
-      );
-    }
-
     if (!this.canUserApproveTier(user, pendingTier, app)) {
       if (pendingTier === APPROVAL_TIER.PIC) {
         throw AppError.forbidden('FORBIDDEN_RESOURCE', 'Hanya PIC Utama aplikasi yang dapat menyetujui tahap ini.');
@@ -164,13 +151,13 @@ export class ApprovalHelper {
       if (pendingTier === APPROVAL_TIER.MANAGER) {
         throw AppError.forbidden(
           'FORBIDDEN_RESOURCE',
-          'Anda tidak terdaftar sebagai Manager yang berwenang untuk proyek atau divisi ini.'
+          'Anda tidak terdaftar sebagai Manager pada proyek induk aplikasi ini.'
         );
       }
       if (pendingTier === APPROVAL_TIER.VP) {
         throw AppError.forbidden(
           'FORBIDDEN_RESOURCE',
-          'Anda tidak terdaftar sebagai Vice President (VP) yang berwenang untuk proyek atau divisi ini.'
+          'Anda tidak terdaftar sebagai Vice President (VP) pada proyek induk aplikasi ini.'
         );
       }
       throw AppError.forbidden('FORBIDDEN_RESOURCE', 'Akses persetujuan ditolak.');

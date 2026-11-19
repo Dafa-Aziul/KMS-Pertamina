@@ -34,8 +34,7 @@ export const CONTEXTUAL_PIC_EXCLUSIVE_PERMISSIONS: Set<string> = new Set([
   PERMISSIONS.APPLICATION_UPDATE,
   PERMISSIONS.APPLICATION_ASSIGN_USER,
   PERMISSIONS.VERSION_CREATE,
-  PERMISSIONS.VERSION_DELETE,
-  PERMISSIONS.VERSION_SUBMIT
+  PERMISSIONS.VERSION_DELETE
 ]);
 
 export const CONTEXTUAL_PIC_GRANTED_PERMISSIONS: Set<string> = new Set([
@@ -48,7 +47,6 @@ export const CONTEXTUAL_PIC_GRANTED_PERMISSIONS: Set<string> = new Set([
   PERMISSIONS.VERSION_DELETE,
   PERMISSIONS.VERSION_SUBMIT,
   PERMISSIONS.APPROVAL_VIEW_LOGS,
-  PERMISSIONS.APPROVAL_ACTION_PIC,
   ...DOC_EDIT_PERMISSIONS
 ]);
 
@@ -174,7 +172,7 @@ export class RbacHelper {
       can_manage_members: hasAppLeadership,
       can_create_version: hasAppLeadership,
       can_delete_version: hasAppLeadership,
-      can_submit_version: isSuperAdmin || isTeamLeader || isPic,
+      can_submit_version: isSuperAdmin || isTeamLeader || isPic || isMember,
       can_edit_sections: hasAppLeadership || (isMember && hasAnyDocEditPerm)
     };
   }

@@ -124,7 +124,6 @@ router.post(
   '/:appId/versions/:versionId/submit',
   uploadHeavyLimiter,
   requireResourceAccess('application'),
-  requirePermission(PERMISSIONS.VERSION_SUBMIT),
   ApplicationController.submitVersion
 );
 

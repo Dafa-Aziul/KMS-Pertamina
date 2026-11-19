@@ -12,9 +12,19 @@ import {
   UpdateRolePermissionsInput
 } from '@/validations/rbac.validation';
 
+const DEPRECATED_APPROVAL_ACTION_CODES: string[] = [
+  PERMISSIONS.APPROVAL_ACTION_PIC,
+  PERMISSIONS.APPROVAL_ACTION_ASST_MGR,
+  PERMISSIONS.APPROVAL_ACTION_MGR,
+  PERMISSIONS.APPROVAL_ACTION_VP
+];
+
 export class RoleService {
   static async getPermissionsCatalog() {
     const permissions = await prisma.permissions.findMany({
+      where: {
+        permission_code: { notIn: DEPRECATED_APPROVAL_ACTION_CODES }
+      },
       orderBy: [{ module: 'asc' }, { permission_code: 'asc' }]
     });
 

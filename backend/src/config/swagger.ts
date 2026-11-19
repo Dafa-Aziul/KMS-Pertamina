@@ -1814,7 +1814,7 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/submit': {
       post: {
         tags: ['6. Versions & Deep-Clone'],
-        summary: '[Izin: VERSION_SUBMIT] Submit Versi DRAFT/REJECTED ke IN_REVIEW (Mencatat tanda tangan kriptografi Tier 1 PIC)',
+        summary: '[Izin: PIC / Member / Team Leader / Super Admin] Submit Versi DRAFT/REJECTED ke IN_REVIEW (Menunggu Persetujuan Tier 1 PIC)',
         parameters: appVersionParams,
         requestBody: {
           required: false,
@@ -1822,13 +1822,14 @@ export const swaggerSpec = {
         },
         responses: {
           200: okResponse(
-            'Versi dokumen berhasil diajukan dan ditandatangani secara kriptografi oleh PIC (Tier 1).',
+            'Versi dokumen berhasil diajukan untuk peninjauan (status IN_REVIEW, menunggu persetujuan Tier 1 PIC).',
             refSchema('VersionItemDto')
           ),
           400: commonErrorResponses[400],
           401: commonErrorResponses[401],
           403: commonErrorResponses[403],
-          404: commonErrorResponses[404]
+          404: commonErrorResponses[404],
+          422: commonErrorResponses[422]
         }
       }
     },
@@ -2341,7 +2342,7 @@ export const swaggerSpec = {
     '/approvals/pending': {
       get: {
         tags: ['8. Multi-Tier Approvals'],
-        summary: '[Izin: APPROVAL_VIEW_LOGS] Kotak Masuk Antrean Persetujuan (mode=my_turn atau mode=all_in_review)',
+        summary: '[Auth: Terkait Rantai Approval] Kotak Masuk Antrean Persetujuan (mode=my_turn atau mode=all_in_review)',
         parameters: [
           {
             name: 'mode',
@@ -2383,7 +2384,7 @@ export const swaggerSpec = {
     '/approvals/{versionId}/action': {
       post: {
         tags: ['8. Multi-Tier Approvals'],
-        summary: '[Izin: APPROVAL_ACTION_PIC | ASST_MGR | MGR | VP] Eksekusi Persetujuan Berjenjang + Tanda Tangan Kriptografi',
+        summary: '[Strict Assignment: PIC | TEAM_LEADER | MANAGER | VP] Eksekusi Persetujuan Berjenjang + Tanda Tangan Kriptografi',
         parameters: [{ name: 'versionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         requestBody: {
           required: true,
