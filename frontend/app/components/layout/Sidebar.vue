@@ -18,16 +18,7 @@ const { isCollapsed, isMobileOpen, toggleCollapse, closeMobile } = useSidebar()
 
 const pendingApprovalsCount = useState<number>('global_pending_approvals_count', () => 0)
 
-const canAccessApprovalInbox = computed(() => {
-  if (isSuperAdmin.value) return true
-  return (
-    hasPermission('APPROVAL_ACTION_PIC') ||
-    hasPermission('APPROVAL_ACTION_ASST_MGR') ||
-    hasPermission('APPROVAL_ACTION_MGR') ||
-    hasPermission('APPROVAL_ACTION_VP') ||
-    pendingApprovalsCount.value > 0
-  )
-})
+const canAccessApprovalInbox = computed(() => Boolean(user.value))
 
 const canAccessAudit = computed(() => {
   if (isSuperAdmin.value) return true
@@ -35,7 +26,7 @@ const canAccessAudit = computed(() => {
 })
 
 onMounted(async () => {
-  if (!canAccessApprovalInbox.value && !isSuperAdmin.value) return
+  if (!user.value) return
   try {
     const res = await fetchApi<any>('/approvals/pending?mode=my_turn')
     if (res.success && res.data) {
@@ -49,6 +40,9 @@ onMounted(async () => {
 const isActive = (path: string) => {
   if (path === '/') {
     return route.path === '/' || route.path === '/dashboard' || route.path.startsWith('/dashboard/')
+  }
+  if (path === '/projects') {
+    return route.path.startsWith('/projects') || route.path.startsWith('/applications')
   }
   return route.path.startsWith(path)
 }

@@ -194,8 +194,10 @@ const canSubmit = computed(() => {
   if (!currentVersion.value) return false
   const status = currentVersion.value.status
   if (status !== 'DRAFT' && status !== 'REJECTED') return false
-  if (isSuperAdmin.value) return true
-  return app.value?.pic?.id === user.value?.id || hasPermission('VERSION_SUBMIT')
+  if (app.value?.user_access?.can_submit_version !== undefined) {
+    return Boolean(app.value.user_access.can_submit_version)
+  }
+  return isSuperAdmin.value || app.value?.pic?.id === user.value?.id
 })
 
 const canCreateNewVersion = computed(() => {
@@ -282,6 +284,7 @@ const editAppForm = reactive({
 
 // Confirmation Modals
 const isSubmitModalOpen = ref(false)
+const submitModalError = ref('')
 const isDeleteAppModalOpen = ref(false)
 const isDeletingApp = ref(false)
 
@@ -393,9 +396,9 @@ const handleDocumentFileChange = (e: Event) => {
 const sectionButtonLabel = computed(() => {
   switch (activeTab.value) {
     case 'about':
-      return 'Sunting Ringkasan'
+      return 'Edit Ringkasan'
     case 'information':
-      return 'Sunting Informasi'
+      return 'Edit Informasi'
     case 'links':
       return 'Tambah Tautan'
     case 'roles':
@@ -421,33 +424,33 @@ const sectionModalTitle = computed(() => {
   if (editingItemId.value) {
     switch (activeTab.value) {
       case 'about':
-        return 'Sunting Ringkasan (About)'
+        return 'Edit Ringkasan (About)'
       case 'information':
-        return 'Sunting Informasi Umum'
+        return 'Edit Informasi Umum'
       case 'links':
-        return 'Sunting Tautan Referensi'
+        return 'Edit Tautan Referensi'
       case 'roles':
-        return 'Sunting Peran Aplikasi (Role)'
+        return 'Edit Peran Aplikasi (Role)'
       case 'features':
-        return 'Sunting Fitur Aplikasi'
+        return 'Edit Fitur Aplikasi'
       case 'architecture':
-        return 'Sunting Layer Arsitektur'
+        return 'Edit Layer Arsitektur'
       case 'tech_stacks':
-        return 'Sunting Stack Teknologi'
+        return 'Edit Stack Teknologi'
       case 'history':
-        return 'Sunting Riwayat Pengembangan'
+        return 'Edit Riwayat Pengembangan'
       case 'team':
-        return 'Sunting Anggota Tim Pengembang'
+        return 'Edit Anggota Tim Pengembang'
       default:
-        return 'Sunting Item Dokumentasi'
+        return 'Edit Item Dokumentasi'
     }
   }
 
   switch (activeTab.value) {
     case 'about':
-      return 'Sunting Ringkasan (About)'
+      return 'Edit Ringkasan (About)'
     case 'information':
-      return 'Sunting Informasi Umum'
+      return 'Edit Informasi Umum'
     case 'links':
       return 'Tambah Tautan Referensi'
     case 'roles':
@@ -465,7 +468,7 @@ const sectionModalTitle = computed(() => {
     case 'documents':
       return 'Unggah Dokumen Teknis'
     default:
-      return `Sunting Seksi: ${tabs.value.find((t) => t.id === activeTab.value)?.label || ''}`
+      return `Edit Seksi: ${tabs.value.find((t) => t.id === activeTab.value)?.label || ''}`
   }
 })
 
@@ -645,49 +648,21 @@ const canUserActOnAppItem = (item: any): boolean => {
   // Must be marked can_act_now by backend
   if (!item.approval_progress.can_act_now) return false
 
-  // Super Admin can always approve/reject
-  if (isSuperAdmin.value) return true
-
   const currentTier = item.approval_progress.current_pending_tier
   if (!currentTier) return false
 
-  // Strict role & resource assignment verification
+  // Strict explicit assignment verification (no role/Super Admin bypass)
   if (currentTier === 'PIC') {
-    if (!hasPermission('APPROVAL_ACTION_PIC')) return false
-    return app.value?.pic_id === user.value?.id
+    return (item.application?.pic_id || app.value?.pic?.id) === user.value?.id
   }
-
   if (currentTier === 'TEAM_LEADER') {
-    if (!hasPermission('APPROVAL_ACTION_ASST_MGR')) return false
-    return app.value?.project?.team_leader_id === user.value?.id
+    return item.application?.team_leader_id === user.value?.id
   }
-
   if (currentTier === 'MANAGER') {
-    if (!hasPermission('APPROVAL_ACTION_MGR')) return false
-    if (app.value?.project?.manager_id === user.value?.id) {
-      return true
-    }
-    if (app.value?.project?.manager_id && (app.value?.project as any)?.manager?.role?.role_code === 'ROLE_MANAGER') {
-      return false
-    }
-    const matchesFunction =
-      (app.value?.project?.function_id && user.value?.function_id && app.value?.project?.function_id === user.value?.function_id) ||
-      ((app.value?.project as any)?.function?.name && user.value?.division && (app.value?.project as any)?.function?.name === user.value?.division)
-    return (user.value?.role === 'ROLE_MANAGER' || hasPermission('APPROVAL_ACTION_MGR')) && matchesFunction
+    return item.application?.manager_id === user.value?.id
   }
-
   if (currentTier === 'VP') {
-    if (!hasPermission('APPROVAL_ACTION_VP')) return false
-    if (app.value?.project?.vp_id === user.value?.id) {
-      return true
-    }
-    if (app.value?.project?.vp_id && (app.value?.project as any)?.vp?.role?.role_code === 'ROLE_VP') {
-      return false
-    }
-    const matchesFunction =
-      (app.value?.project?.function_id && user.value?.function_id && app.value?.project?.function_id === user.value?.function_id) ||
-      ((app.value?.project as any)?.function?.name && user.value?.division && (app.value?.project as any)?.function?.name === user.value?.division)
-    return (user.value?.role === 'ROLE_VP' || hasPermission('APPROVAL_ACTION_VP')) && matchesFunction
+    return item.application?.vp_id === user.value?.id
   }
 
   return false
@@ -1783,6 +1758,7 @@ const handleConfirmSubmitForReview = async () => {
 
   isSubmitting.value = true
   errorMessage.value = ''
+  submitModalError.value = ''
   successMessage.value = ''
   try {
     const res = await fetchApi<any>(
@@ -1793,7 +1769,8 @@ const handleConfirmSubmitForReview = async () => {
     successMessage.value = res.message || 'Versi berhasil diajukan untuk review.'
     await loadApp()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal mengajukan review versi.'
+    submitModalError.value = err.message || 'Gagal mengajukan review versi.'
+    errorMessage.value = submitModalError.value
   } finally {
     isSubmitting.value = false
   }
@@ -2142,7 +2119,7 @@ onMounted(loadApp)
           <button
             v-if="canSubmit"
             :disabled="isSubmitting"
-            @click="isSubmitModalOpen = true"
+            @click="submitModalError = ''; isSubmitModalOpen = true"
             class="button button-primary w-full h-10 text-xs font-semibold shadow-2xs cursor-pointer"
           >
             <Send class="h-3.5 w-3.5" :class="{ 'animate-pulse': isSubmitting }" />
@@ -2204,7 +2181,7 @@ onMounted(loadApp)
                 Sedang dalam proses review persetujuan bertingkat. Seluruh konten terkunci dalam mode baca.
               </template>
               <template v-else-if="currentVersion.status === 'REJECTED'">
-                Pengajuan ditolak. Silakan periksa catatan revisi dan lakukan submit ulang setelah disunting.
+                Pengajuan ditolak. Silakan periksa catatan revisi dan lakukan submit ulang setelah diperbarui.
               </template>
               <template v-else>
                 Tahap penyusunan draf. Konten dapat diedit oleh PIC dan pengembang sebelum diajukan.
@@ -2245,7 +2222,7 @@ onMounted(loadApp)
                 Ditinjau oleh: <strong>{{ latestRejectionLog.approver.name }}</strong> ({{ latestRejectionLog.approver.job_title || 'Reviewer' }})
               </span>
               <span class="text-xs text-red-600 font-semibold">
-                Silakan sunting seksi dokumentasi di bawah, lalu klik <strong>Submit for Review</strong>.
+                Silakan ubah atau lengkapi seksi dokumentasi di bawah, lalu klik <strong>Submit for Review</strong>.
               </span>
             </div>
           </div>
@@ -2499,20 +2476,12 @@ onMounted(loadApp)
         <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-slate-200/80">
           <div class="flex items-center gap-2.5">
             <span class="text-sm font-bold text-slate-800">
-              {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : (activeTab === 'verify' ? 'Audit & Verifikasi Integritas Kriptografi' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}`) }}
+              {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : (activeTab === 'verify' ? 'Audit & Verifikasi Integritas Kriptografi' : tabs.find(t => t.id === activeTab)?.label) }}
             </span>
             <span v-if="activeTab === 'verify'" class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
               <ShieldCheck class="w-3.5 h-3.5 text-emerald-600" /> Kriptografi & Sidik Jari File
             </span>
-            <template v-else-if="activeTab !== 'mindmap'">
-              <span v-if="isVersionEditable" class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Mode Sunting Aktif
-              </span>
-              <span v-else class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">
-                Terkunci (Read-Only)
-              </span>
-            </template>
-            <span v-else class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
+            <span v-else-if="activeTab === 'mindmap'" class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
               <Sparkles class="w-3.5 h-3.5 text-purple-600" /> Agregasi Real-Time (4 Cabang)
             </span>
           </div>
@@ -2520,11 +2489,13 @@ onMounted(loadApp)
           <!-- Section Action Buttons -->
           <button
             v-if="activeTab === 'mindmap'"
+            type="button"
             @click="handleRefreshMindmap"
-            class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            class="button button-secondary h-9 w-9 !p-0 rounded-xl flex items-center justify-center cursor-pointer shadow-2xs"
+            title="Muat ulang Mindmap"
+            aria-label="Muat ulang Mindmap"
           >
-            <RefreshCw class="w-3.5 h-3.5" />
-            <span>Segarkan Mindmap</span>
+            <RefreshCw class="w-4 h-4" />
           </button>
           <button
             v-else-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify' && activeTab !== 'roles'"
@@ -3506,6 +3477,14 @@ onMounted(loadApp)
           >
             <ShieldCheck class="w-4 h-4 text-[#0066b3] shrink-0 mt-0.5" />
             <span>Setelah diajukan, status versi akan beralih ke <strong>IN_REVIEW</strong> dan seluruh seksi dokumentasi akan terkunci otomatis (<em>read-only</em>) hingga disetujui.</span>
+          </div>
+
+          <div
+            v-if="submitModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed flex items-start gap-2"
+          >
+            <XCircle class="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <span>{{ submitModalError }}</span>
           </div>
 
           <!-- Action Buttons -->

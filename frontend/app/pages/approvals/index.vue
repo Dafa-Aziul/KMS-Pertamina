@@ -33,15 +33,7 @@ const { fetchApi } = useApi()
 const { user, isSuperAdmin, hasPermission } = useAuth()
 const { usePendingApprovals, useApprovalAction } = useApprovalQueries()
 
-const canAccessApprovalInbox = computed(() => {
-  if (isSuperAdmin.value) return true
-  return (
-    hasPermission('APPROVAL_ACTION_PIC') ||
-    hasPermission('APPROVAL_ACTION_ASST_MGR') ||
-    hasPermission('APPROVAL_ACTION_MGR') ||
-    hasPermission('APPROVAL_ACTION_VP')
-  )
-})
+const canAccessApprovalInbox = computed(() => Boolean(user.value))
 
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
 
@@ -192,50 +184,14 @@ const canUserActOnItem = (item: any): boolean => {
   // Must be marked can_act_now by backend
   if (!item.approval_progress.can_act_now) return false
 
-  // Super Admin can always approve or reject
-  if (isSuperAdmin.value) return true
-
   const currentTier = item.approval_progress.current_pending_tier
   if (!currentTier) return false
 
-  // Strict role & resource assignment verification
-  if (currentTier === 'PIC') {
-    if (!hasPermission('APPROVAL_ACTION_PIC')) return false
-    return item.application?.pic_id === user.value?.id
-  }
-
-  if (currentTier === 'TEAM_LEADER') {
-    if (!hasPermission('APPROVAL_ACTION_ASST_MGR')) return false
-    return item.application?.team_leader_id === user.value?.id
-  }
-
-  if (currentTier === 'MANAGER') {
-    if (!hasPermission('APPROVAL_ACTION_MGR')) return false
-    if (item.application?.manager_id === user.value?.id) {
-      return true
-    }
-    if (item.application?.manager_id && item.application?.manager_role_code === 'ROLE_MANAGER') {
-      return false
-    }
-    const matchesFunction =
-      (item.application?.function_id && user.value?.function_id && item.application?.function_id === user.value?.function_id) ||
-      (item.application?.division && user.value?.division && item.application?.division === user.value?.division)
-    return (user.value?.role === 'ROLE_MANAGER' || hasPermission('APPROVAL_ACTION_MGR')) && matchesFunction
-  }
-
-  if (currentTier === 'VP') {
-    if (!hasPermission('APPROVAL_ACTION_VP')) return false
-    if (item.application?.vp_id === user.value?.id) {
-      return true
-    }
-    if (item.application?.vp_id && item.application?.vp_role_code === 'ROLE_VP') {
-      return false
-    }
-    const matchesFunction =
-      (item.application?.function_id && user.value?.function_id && item.application?.function_id === user.value?.function_id) ||
-      (item.application?.division && user.value?.division && item.application?.division === user.value?.division)
-    return (user.value?.role === 'ROLE_VP' || hasPermission('APPROVAL_ACTION_VP')) && matchesFunction
-  }
+  // Strict explicit assignment verification (no role/Super Admin bypass)
+  if (currentTier === 'PIC') return item.application?.pic_id === user.value?.id
+  if (currentTier === 'TEAM_LEADER') return item.application?.team_leader_id === user.value?.id
+  if (currentTier === 'MANAGER') return item.application?.manager_id === user.value?.id
+  if (currentTier === 'VP') return item.application?.vp_id === user.value?.id
 
   return false
 }
@@ -259,14 +215,15 @@ const canUserActOnItem = (item: any): boolean => {
 
       <div v-if="canAccessApprovalInbox" class="flex items-center gap-2">
         <button
+          type="button"
           @click="handleRefresh"
           :disabled="isRefreshing"
-          class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+          class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-2xs hover:shadow-xs transition flex items-center justify-center cursor-pointer"
           :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
-          title="Segarkan Kotak Masuk"
+          title="Muat ulang kotak masuk"
+          aria-label="Muat ulang kotak masuk"
         >
           <RefreshCw class="h-4 w-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
-          <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Refresh' }}</span>
         </button>
       </div>
     </div>
@@ -309,7 +266,7 @@ const canUserActOnItem = (item: any): boolean => {
           : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
       >
         <Clock class="h-4 w-4" />
-        <span>Semua Sedang Ditinjau (All In Review)</span>
+        <span>{{ isSuperAdmin ? 'Semua Sedang Ditinjau (Monitor)' : 'Terkait Saya' }}</span>
       </button>
     </div>
 
@@ -329,10 +286,12 @@ const canUserActOnItem = (item: any): boolean => {
     >
       <EmptyState
         :icon="ClipboardCheck"
-        :title="mode === 'my_turn' ? 'Tidak ada antrean giliran Anda' : 'Tidak ada dokumen yang sedang direview'"
+        :title="mode === 'my_turn' ? 'Tidak ada antrean giliran Anda' : 'Tidak ada dokumen terkait dalam peninjauan'"
         :description="mode === 'my_turn'
           ? 'Bagus sekali! Semua dokumen yang memerlukan tanda tangan persetujuan Anda telah selesai ditinjau.'
-          : 'Seluruh versi aplikasi dalam cakupan wewenang Anda telah terpublikasi atau dalam tahap draf.'"
+          : (isSuperAdmin
+            ? 'Seluruh versi aplikasi dalam sistem telah terpublikasi atau masih dalam tahap draf.'
+            : 'Tidak ada dokumen dalam proses review di mana Anda tercatat sebagai PIC, Team Leader, Manager, atau VP.')"
       />
     </div>
 
