@@ -234,7 +234,8 @@ export class AiService {
       const sandboxedPrompt = AiRagHelper.buildSandboxedPrompt(
         formattedContext,
         history,
-        userMessage
+        userMessage,
+        user
       );
 
       let accumulatedAnswer = '';
@@ -262,7 +263,8 @@ export class AiService {
           usedIndices.includes(c.index)
         );
 
-        if (!isRbacInquiry) {
+        const isConnectionError = accumulatedAnswer.includes('kendala koneksi');
+        if (!isRbacInquiry && !isConnectionError) {
           AiQueryCache.set(cacheKey, {
             answer: accumulatedAnswer,
             citations: filteredCitations.length > 0 ? filteredCitations : citations,

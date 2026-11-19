@@ -16,7 +16,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().default(''),
   AI_PROVIDER: z.enum(['gemini', 'local']).default('gemini'),
   AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
-  AI_CHAT_MODEL: z.string().default('gemini-3.8-flash'),
+  AI_CHAT_MODEL: z.string().default('gemini-2.5-flash'),
   VECTOR_STORAGE_PATH: z.string().default('./storage/vectors'),
   AI_AUDIT_LOG_PATH: z.string().default('./storage/logs/ai-audit.jsonl'),
   RATE_LIMIT_ENABLED: z
