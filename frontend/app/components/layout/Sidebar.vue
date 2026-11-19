@@ -41,6 +41,9 @@ const isActive = (path: string) => {
   if (path === '/') {
     return route.path === '/' || route.path === '/dashboard' || route.path.startsWith('/dashboard/')
   }
+  if (path === '/approvals') {
+    return route.path === '/approvals'
+  }
   if (path === '/projects') {
     return route.path.startsWith('/projects') || route.path.startsWith('/applications')
   }
