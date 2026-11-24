@@ -59,7 +59,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
         // Manager division access
         if (roleCode === SYSTEM_ROLES.MANAGER) {
-          if (app.project.function_id === functionId || app.project.manager_id === userId) {
+          if (app.project.function_id === functionId) {
             next();
             return;
           }
@@ -81,6 +81,14 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         if (appAccess.is_pic || appAccess.is_member) {
           next();
           return;
+        }
+
+        // Custom Roles (e.g. ROLE_INTERN, Auditor, Viewer, Staff): Division-level read access
+        if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.TEAM_LEADER) {
+          if (app.project.function_id === functionId) {
+            next();
+            return;
+          }
         }
 
         ApiResponse.error(res, 'Anda tidak memiliki hak akses ke aplikasi ini.', 'FORBIDDEN_RESOURCE', 403);
@@ -125,6 +133,14 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         if (project.team_leader_id === userId) {
           next();
           return;
+        }
+
+        // Custom Roles (e.g. ROLE_INTERN, Auditor, Viewer, Staff): Division-level read access
+        if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.TEAM_LEADER) {
+          if (project.function_id === functionId) {
+            next();
+            return;
+          }
         }
 
         // Allow parent project access if user is assigned to any child application

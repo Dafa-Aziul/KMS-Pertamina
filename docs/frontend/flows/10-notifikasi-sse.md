@@ -11,8 +11,8 @@ Setiap aksi backend yang relevan memicu penulisan notifikasi ke DB sekaligus pus
 
 | No | Kode Tipe (`type`) | Kapan Terjadi | Siapa Penerimanya |
 |---|---|---|---|
-| **1** | `APPROVAL_REQUIRED` | Versi diajukan (`submit`) atau lolos ke tier berikutnya | Approver tier berikutnya |
-| **2** | `VERSION_RESUBMITTED` | Versi yang pernah ditolak selesai direvisi & diajukan lagi | Approver tier berikutnya & penolak sebelumnya |
+| **1** | `APPROVAL_REQUIRED` | Versi diajukan (`submit`) atau lolos ke tier berikutnya | Saat submit: **Tier 1 (`PIC`)**; saat approve tier: pejabat eksplisit pada tier berikutnya |
+| **2** | `VERSION_RESUBMITTED` | Versi yang pernah ditolak selesai direvisi & diajukan lagi | **Tier 1 (`PIC`)** & penolak sebelumnya (jika di luar Tier 1) |
 | **3** | `VERSION_APPROVED` | Suatu tier berhasil disetujui (sebelum tier akhir) | PIC Utama & pembuat versi |
 | **4** | `VERSION_REJECTED` | Versi ditolak oleh approver tier mana pun | PIC Utama, author, anggota app, dan approver sebelumnya |
 | **5** | `VERSION_PUBLISHED` | Versi berhasil disetujui di tier akhir | PIC, Team Leader, Manager, VP, dan semua anggota aplikasi |

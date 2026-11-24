@@ -2,8 +2,7 @@ import crypto from 'crypto';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { SseManager } from '@/utils/sse-manager';
-import { PermissionCache } from '@/utils/permission-cache';
-import { TIER_PERMISSION_MAP, ApprovalHelper } from '@/helpers/approval.helper';
+import { ApprovalHelper } from '@/helpers/approval.helper';
 import {
   SYSTEM_ROLES,
   APPROVAL_TIER,
@@ -115,8 +114,6 @@ export class NotificationHelper {
       };
     }
   ): Promise<string[]> {
-    const requiredPerm = TIER_PERMISSION_MAP[targetTier];
-
     if (targetTier === APPROVAL_TIER.PIC) {
       return app.pic_id ? [app.pic_id] : [];
     }
@@ -126,65 +123,11 @@ export class NotificationHelper {
     }
 
     if (targetTier === APPROVAL_TIER.MANAGER) {
-      const mgrIds = new Set<string>();
-      if (app.project.manager_id) {
-        mgrIds.add(app.project.manager_id);
-      }
-      // Also notify all active managers in project function
-      const divManagers = await prisma.users.findMany({
-        where: {
-          function_id: app.project.function_id,
-          status: 'ACTIVE',
-          role: {
-            is: {
-              OR: [
-                { role_code: SYSTEM_ROLES.MANAGER },
-                {
-                  role_permissions: {
-                    some: { permission: { permission_code: requiredPerm } }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        select: { id: true }
-      });
-      for (const u of divManagers) {
-        mgrIds.add(u.id);
-      }
-      return Array.from(mgrIds);
+      return app.project.manager_id ? [app.project.manager_id] : [];
     }
 
     if (targetTier === APPROVAL_TIER.VP) {
-      const vpIds = new Set<string>();
-      if (app.project.vp_id) {
-        vpIds.add(app.project.vp_id);
-      }
-      // Also notify all active VPs in project function
-      const divVps = await prisma.users.findMany({
-        where: {
-          function_id: app.project.function_id,
-          status: 'ACTIVE',
-          role: {
-            is: {
-              OR: [
-                { role_code: SYSTEM_ROLES.VP },
-                {
-                  role_permissions: {
-                    some: { permission: { permission_code: requiredPerm } }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        select: { id: true }
-      });
-      for (const u of divVps) {
-        vpIds.add(u.id);
-      }
-      return Array.from(vpIds);
+      return app.project.vp_id ? [app.project.vp_id] : [];
     }
 
     return [];
@@ -327,15 +270,9 @@ export class NotificationHelper {
       const projectId = version.application.project_id;
       const appId = version.application_id;
 
-      // Notify immediately if target tier is PIC and version auto-published
-      if (version.status === 'PUBLISHED') {
-        await this.notifyVersionPublished(versionId, APPROVAL_TIER.PIC, actor);
-        return;
-      }
-
-      // Resolve next tier approvers (Tier 2: TEAM_LEADER)
+      // Resolve first tier approvers (Tier 1: PIC)
       const nextTierApprovers = await this.resolveTierApproverUserIds(
-        APPROVAL_TIER.TEAM_LEADER,
+        APPROVAL_TIER.PIC,
         version.application
       );
 
@@ -345,13 +282,13 @@ export class NotificationHelper {
           ? ` (sebelumnya ditolak oleh ${lastRejection.approver.name} pada Tier ${lastRejection.tier_level})`
           : '';
 
-        // Notify Tier 2 approvers of resubmission
+        // Notify Tier 1 approvers (PIC) of resubmission
         await this.dispatch({
           recipientIds: nextTierApprovers,
           actor,
           type: NOTIFICATION_TYPES.VERSION_RESUBMITTED,
           title: `Revisi Selesai & Diajukan Kembali: ${appName} v${verNum}`,
-          message: `PIC (${actor.name}) telah menyelesaikan revisi pada Versi ${verNum} aplikasi '${appName}'${rejectorInfo} dan kini menunggu persetujuan Tier TEAM_LEADER Anda.`,
+          message: `${actor.name} telah menyelesaikan revisi pada Versi ${verNum} aplikasi '${appName}'${rejectorInfo} dan kini menunggu persetujuan Tier PIC Anda.`,
           referenceType: 'VERSION',
           referenceId: version.id,
           projectId,
@@ -359,7 +296,7 @@ export class NotificationHelper {
           versionId: version.id
         });
 
-        // Notify previous rejector if outside Tier 2
+        // Notify previous rejector if outside Tier 1
         if (
           lastRejection?.approver_id &&
           !nextTierApprovers.includes(lastRejection.approver_id)
@@ -369,7 +306,7 @@ export class NotificationHelper {
             actor,
             type: NOTIFICATION_TYPES.VERSION_RESUBMITTED,
             title: `Tindak Lanjut Revisi Anda: ${appName} v${verNum}`,
-            message: `PIC (${actor.name}) telah memperbaiki Versi ${verNum} aplikasi '${appName}' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang.`,
+            message: `${actor.name} telah memperbaiki Versi ${verNum} aplikasi '${appName}' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang.`,
             referenceType: 'VERSION',
             referenceId: version.id,
             projectId,
@@ -383,8 +320,8 @@ export class NotificationHelper {
           recipientIds: nextTierApprovers,
           actor,
           type: NOTIFICATION_TYPES.APPROVAL_REQUIRED,
-          title: `Menunggu Persetujuan Tier TEAM_LEADER: ${appName} v${verNum}`,
-          message: `PIC (${actor.name}) mengajukan Versi ${verNum} aplikasi '${appName}' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda.`,
+          title: `Menunggu Persetujuan Tier PIC: ${appName} v${verNum}`,
+          message: `${actor.name} mengajukan Versi ${verNum} aplikasi '${appName}' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda.`,
           referenceType: 'VERSION',
           referenceId: version.id,
           projectId,

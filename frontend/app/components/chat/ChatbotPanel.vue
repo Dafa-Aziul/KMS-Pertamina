@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import {
   Bot,
   X,
@@ -35,6 +35,27 @@ const {
 const messagesContainerRef = ref<HTMLDivElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const isUserScrolledUp = ref(false)
+const elapsedSeconds = ref(0)
+let elapsedTimer: ReturnType<typeof setInterval> | null = null
+
+watch(isGenerating, (generating) => {
+  if (elapsedTimer) {
+    clearInterval(elapsedTimer)
+    elapsedTimer = null
+  }
+  if (generating) {
+    elapsedSeconds.value = 0
+    elapsedTimer = setInterval(() => {
+      elapsedSeconds.value++
+    }, 1000)
+  } else {
+    elapsedSeconds.value = 0
+  }
+})
+
+onUnmounted(() => {
+  if (elapsedTimer) clearInterval(elapsedTimer)
+})
 
 // 3 concise, relevant enterprise KMS prompt suggestions
 const quickSuggestions = [
@@ -288,10 +309,11 @@ const handleQuickPrompt = (prompt: string) => {
               v-if="isGenerating"
               type="button"
               @click="stopGenerating"
-              class="w-6 h-6 rounded bg-red-600 hover:bg-red-700 text-white flex items-center justify-center transition cursor-pointer"
+              class="px-2 h-7 rounded bg-red-600 hover:bg-red-700 text-white flex items-center gap-1 text-[11px] font-semibold transition cursor-pointer"
               title="Hentikan Jawaban"
             >
               <Square class="w-3 h-3 fill-current" />
+              <span>Stop</span>
             </button>
 
             <!-- Send Message -->
@@ -309,7 +331,10 @@ const handleQuickPrompt = (prompt: string) => {
 
         <!-- Compact Hint -->
         <div class="flex items-center justify-between text-[9.5px] text-[#718096] px-1 mt-1">
-          <span>Enter kirim • Shift+Enter baris baru</span>
+          <span v-if="isGenerating" class="text-[#0066B3] font-medium">
+            Menyusun jawaban... ({{ elapsedSeconds }}d)
+          </span>
+          <span v-else>Enter kirim • Shift+Enter baris baru</span>
           <span v-if="draftMessage.length > 0" :class="{ 'text-amber-600 font-semibold': draftMessage.length > 450 }">
             {{ draftMessage.length }}/500
           </span>

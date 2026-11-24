@@ -1,14 +1,14 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
-import { SYSTEM_ROLES, VERSION_STATUS, APPROVAL_TIER, APPROVAL_ACTION } from '@/constants/status';
+import { SYSTEM_ROLES, VERSION_STATUS } from '@/constants/status';
 import { AppError } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { CreateVersionInput } from '@/validations/application.validation';
 import { copyVersionFiles, deleteDirectorySafe } from '@/utils/file-hash';
-import { computeVersionSnapshotIntegrity } from '@/utils/crypto-integrity';
 import { ApplicationMapper } from '@/mappers';
 import { VersionHelper } from '@/helpers/version.helper';
+import { ApprovalHelper } from '@/helpers/approval.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
 
 export class VersionService {
@@ -122,6 +122,7 @@ export class VersionService {
           information: true,
           links: true,
           roles: true,
+          role_attachments: true,
           features: {
             include: { flows: true, screens: true, role_accesses: true }
           },
@@ -186,7 +187,17 @@ export class VersionService {
           application_name: true,
           pic_id: true,
           approval_tier_target: true,
-          project: { select: { team_leader_id: true } }
+          project: {
+            select: {
+              team_leader_id: true,
+              manager_id: true,
+              vp_id: true
+            }
+          },
+          members: {
+            where: { user_id: user.userId },
+            select: { user_id: true }
+          }
         }
       });
 
@@ -197,11 +208,12 @@ export class VersionService {
       if (
         user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
         app.pic_id !== user.userId &&
-        app.project.team_leader_id !== user.userId
+        app.project.team_leader_id !== user.userId &&
+        app.members.length === 0
       ) {
         throw AppError.forbidden(
           'FORBIDDEN',
-          'Hanya PIC Utama aplikasi ini atau Team Leader proyek yang berwenang mengajukan versi dokumen ke tahap peninjauan (review).'
+          'Hanya PIC Utama, anggota pengembang aplikasi, Team Leader proyek, atau Super Admin yang berwenang mengajukan versi dokumen ke tahap peninjauan (review).'
         );
       }
 
@@ -221,46 +233,21 @@ export class VersionService {
       }
 
       await VersionHelper.verifyAllSectionsComplete(versionId, tx);
+      ApprovalHelper.validateApprovalChainComplete(app.approval_tier_target, app);
 
       const wasRejectedBefore = version.status === VERSION_STATUS.REJECTED;
-
-      const integrity = await computeVersionSnapshotIntegrity(tx, versionId);
-
-      const approvalLog = await tx.version_approval_logs.create({
-        data: {
-          application_version_id: versionId,
-          tier_level: APPROVAL_TIER.PIC,
-          approver_id: user.userId,
-          action: APPROVAL_ACTION.APPROVED,
-          approval_code: integrity.approvalCode,
-          content_hash: integrity.contentHash,
-          signature_hash: integrity.signatureHash,
-          ip_address: auditMeta?.ipAddress || '127.0.0.1',
-          user_agent: auditMeta?.userAgent || 'KMS-Internal-Client',
-          comments: auditMeta?.comments || 'Diajukan dan disetujui oleh PIC Utama (Tier 1 Submitter).'
-        }
-      });
-
-      const isFinalTier = app.approval_tier_target === APPROVAL_TIER.PIC;
-      if (isFinalTier) {
-        await tx.application_versions.updateMany({
-          where: { application_id: appId, is_active: true },
-          data: { is_active: false }
-        });
-      }
 
       const updated = await tx.application_versions.update({
         where: { id: versionId },
         data: {
-          status: isFinalTier ? VERSION_STATUS.PUBLISHED : VERSION_STATUS.IN_REVIEW,
-          ...(isFinalTier ? { is_active: true } : {})
+          status: VERSION_STATUS.IN_REVIEW
         },
         include: {
           author: { select: { id: true, name: true, email: true } }
         }
       });
 
-      return { updated, approvalLog, wasRejectedBefore };
+      return { updated, wasRejectedBefore };
     }, {
       maxWait: 5000,
       timeout: 15000,
@@ -270,17 +257,7 @@ export class VersionService {
     // Dispatch post-commit submission notification
     await NotificationHelper.notifyVersionSubmitted(versionId, user, result.wasRejectedBefore);
 
-    return {
-      ...ApplicationMapper.toVersionDto(result.updated),
-      tier_1_approval: {
-        approval_code: result.approvalLog.approval_code,
-        tier_level: result.approvalLog.tier_level,
-        action: result.approvalLog.action,
-        content_hash: result.approvalLog.content_hash,
-        signature_hash: result.approvalLog.signature_hash,
-        action_at: result.approvalLog.action_at
-      }
-    };
+    return ApplicationMapper.toVersionDto(result.updated);
   }
 
   static async deleteDraftVersion(appId: string, versionId: string) {

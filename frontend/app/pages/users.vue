@@ -16,9 +16,11 @@ import {
   Sparkles,
   Check,
   Loader2,
+  AlertTriangle,
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import { useFormValidation, validateRequired, validateMinMax, validateEmail } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
 
@@ -27,8 +29,23 @@ import { queryKeys } from '~/constants/queryKeys'
 
 const rolesOptions = ref<any[]>([])
 const functionsOptions = ref<any[]>([])
+const toast = useToast()
 const errorMessage = ref('')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg) {
+    toast.error('Terjadi Kesalahan', msg)
+    errorMessage.value = ''
+  }
+})
 
 // Filters
 const search = ref('')
@@ -73,6 +90,7 @@ const meta = computed(() => usersQueryData.value?.meta || null)
 // Create User Modal
 const showCreateModal = ref(false)
 const isCreating = ref(false)
+const createModalError = ref('')
 const newUser = ref({
   name: '',
   email: '',
@@ -81,10 +99,34 @@ const newUser = ref({
   role_id: '',
   function_id: '',
 })
+const {
+  errors: createFieldErrors,
+  setFieldError: setCreateFieldError,
+  clearFieldError: clearCreateFieldError,
+  clearErrors: clearCreateErrors,
+  hasErrors: hasCreateErrors,
+  applyServerValidationErrors: applyCreateServerErrors,
+} = useFormValidation()
+
+const openCreateModal = () => {
+  newUser.value = {
+    name: '',
+    email: '',
+    password: '',
+    job_title: '',
+    role_id: '',
+    function_id: '',
+  }
+  clearCreateErrors()
+  createModalError.value = ''
+  errorMessage.value = ''
+  showCreateModal.value = true
+}
 
 // Edit User Modal
 const showEditModal = ref(false)
 const isUpdating = ref(false)
+const editModalError = ref('')
 const editUser = ref({
   id: '',
   name: '',
@@ -94,6 +136,14 @@ const editUser = ref({
   role_id: '',
   function_id: '',
 })
+const {
+  errors: editFieldErrors,
+  setFieldError: setEditFieldError,
+  clearFieldError: clearEditFieldError,
+  clearErrors: clearEditErrors,
+  hasErrors: hasEditErrors,
+  applyServerValidationErrors: applyEditServerErrors,
+} = useFormValidation()
 
 const openEditUser = (u: any) => {
   editUser.value = {
@@ -105,14 +155,33 @@ const openEditUser = (u: any) => {
     role_id: u.role_id || (rolesOptions.value.find(r => r.role_code === u.role)?.id || ''),
     function_id: u.function_id || (functionsOptions.value.find(f => f.name === u.division)?.id || ''),
   }
+  clearEditErrors()
+  editModalError.value = ''
   showEditModal.value = true
 }
 
 const handleUpdateUser = async () => {
-  if (!editUser.value.name || !editUser.value.email || !editUser.value.role_id) {
-    alert('Mohon lengkapi field wajib.')
-    return
+  clearEditErrors()
+  editModalError.value = ''
+
+  const nameErr = validateMinMax(editUser.value.name, 'Nama lengkap', 2, 150, true)
+  if (nameErr) setEditFieldError('name', nameErr)
+
+  const emailErr = validateEmail(editUser.value.email, true)
+  if (emailErr) setEditFieldError('email', emailErr)
+
+  if (editUser.value.password) {
+    const passErr = validateMinMax(editUser.value.password, 'Kata sandi baru', 6, 100, false)
+    if (passErr) setEditFieldError('password', passErr)
   }
+
+  const jobErr = validateMinMax(editUser.value.job_title, 'Jabatan', 0, 100, false)
+  if (jobErr) setEditFieldError('job_title', jobErr)
+
+  const roleErr = validateRequired(editUser.value.role_id, 'Peran (Role)')
+  if (roleErr) setEditFieldError('role_id', roleErr)
+
+  if (hasEditErrors.value) return
 
   isUpdating.value = true
   errorMessage.value = ''
@@ -124,7 +193,7 @@ const handleUpdateUser = async () => {
       email: editUser.value.email.trim(),
       job_title: editUser.value.job_title.trim() || undefined,
       role_id: editUser.value.role_id,
-      function_id: editUser.value.function_id || null,
+      function_id: editUser.value.function_id || undefined,
     }
     if (editUser.value.password?.trim()) {
       payload.password = editUser.value.password.trim()
@@ -138,7 +207,7 @@ const handleUpdateUser = async () => {
     showEditModal.value = false
     queryClient.invalidateQueries({ queryKey: queryKeys.admin.users({}) }); await loadUsers()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal memperbarui pengguna.'
+    editModalError.value = applyEditServerErrors(err)
   } finally {
     isUpdating.value = false
   }
@@ -270,29 +339,78 @@ watch([selectedRole, selectedFunction], () => {
   loadUsers()
 })
 
-const toggleUserStatus = async (user: any) => {
-  const newStatus = user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
-  const actionText = newStatus === 'ACTIVE' ? 'mengaktifkan' : 'menonaktifkan'
-  if (!confirm(`Apakah Anda yakin ingin ${actionText} akun ${user.name}?`)) return
+// Status Confirmation Modal
+const showStatusModal = ref(false)
+const statusTargetUser = ref<any>(null)
+const statusTargetNext = ref<'ACTIVE' | 'INACTIVE'>('INACTIVE')
+const isUpdatingStatus = ref(false)
+const statusModalError = ref('')
+
+const openStatusModal = (user: any) => {
+  const isCurrentlyActive = user.status === 'ACTIVE' || user.is_active
+  statusTargetUser.value = user
+  statusTargetNext.value = isCurrentlyActive ? 'INACTIVE' : 'ACTIVE'
+  statusModalError.value = ''
+  showStatusModal.value = true
+}
+
+const closeStatusModal = () => {
+  if (isUpdatingStatus.value) return
+  showStatusModal.value = false
+  statusTargetUser.value = null
+  statusModalError.value = ''
+}
+
+const confirmToggleUserStatus = async () => {
+  if (!statusTargetUser.value || isUpdatingStatus.value) return
+  const target = statusTargetUser.value
+  const newStatus = statusTargetNext.value
+
+  isUpdatingStatus.value = true
+  statusModalError.value = ''
+  errorMessage.value = ''
+  successMessage.value = ''
 
   try {
-    const res = await fetchApi<any>(`/users/${user.id}`, {
+    const res = await fetchApi<any>(`/users/${target.id}`, {
       method: 'PUT',
       body: { status: newStatus },
     })
-    successMessage.value = res.message || `Status user ${user.name} berhasil diubah.`
-    user.status = newStatus
-    user.is_active = newStatus === 'ACTIVE'
+    successMessage.value = res.message || `Status user ${target.name} berhasil diubah.`
+    target.status = newStatus
+    target.is_active = newStatus === 'ACTIVE'
+    showStatusModal.value = false
+    statusTargetUser.value = null
   } catch (err: any) {
-    alert(err.message || 'Gagal mengubah status pengguna.')
+    statusModalError.value = err.message || 'Gagal mengubah status pengguna.'
+  } finally {
+    isUpdatingStatus.value = false
   }
 }
 
 const handleCreateUser = async () => {
-  if (!newUser.value.name || !newUser.value.email || !newUser.value.password || !newUser.value.role_id) {
-    alert('Mohon lengkapi seluruh field wajib.')
-    return
-  }
+  clearCreateErrors()
+  createModalError.value = ''
+
+  const nameErr = validateMinMax(newUser.value.name, 'Nama lengkap', 2, 150, true)
+  if (nameErr) setCreateFieldError('name', nameErr)
+
+  const emailErr = validateEmail(newUser.value.email, true)
+  if (emailErr) setCreateFieldError('email', emailErr)
+
+  const passErr = validateMinMax(newUser.value.password, 'Kata sandi awal', 6, 100, true)
+  if (passErr) setCreateFieldError('password', passErr)
+
+  const jobErr = validateMinMax(newUser.value.job_title, 'Jabatan', 0, 100, false)
+  if (jobErr) setCreateFieldError('job_title', jobErr)
+
+  const roleErr = validateRequired(newUser.value.role_id, 'Peran (Role)')
+  if (roleErr) setCreateFieldError('role_id', roleErr)
+
+  const fnErr = validateRequired(newUser.value.function_id, 'Divisi (Function)')
+  if (fnErr) setCreateFieldError('function_id', fnErr)
+
+  if (hasCreateErrors.value) return
 
   isCreating.value = true
   errorMessage.value = ''
@@ -307,7 +425,7 @@ const handleCreateUser = async () => {
         password: newUser.value.password,
         job_title: newUser.value.job_title.trim() || undefined,
         role_id: newUser.value.role_id,
-        function_id: newUser.value.function_id || undefined,
+        function_id: newUser.value.function_id,
       },
     })
     successMessage.value = res.message || 'Pengguna baru berhasil ditambahkan.'
@@ -315,7 +433,7 @@ const handleCreateUser = async () => {
     newUser.value = { name: '', email: '', password: '', job_title: '', role_id: '', function_id: '' }
     await loadUsers()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal membuat pengguna baru.'
+    createModalError.value = applyCreateServerErrors(err)
   } finally {
     isCreating.value = false
   }
@@ -349,30 +467,13 @@ onMounted(() => {
           <span>{{ isReindexingAllAi ? 'Menyinkronkan AI...' : 'Sinkronkan Semua AI' }}</span>
         </button>
         <button
-          @click="showCreateModal = true"
+          @click="openCreateModal"
           class="button button-primary text-xs shadow-sm"
         >
           <UserPlus class="h-3.5 w-3.5" />
           <span>Tambah Pengguna</span>
         </button>
       </div>
-    </div>
-
-    <!-- Alert Messages -->
-    <div
-      v-if="successMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-    >
-      <span>{{ successMessage }}</span>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-    </div>
-
-    <div
-      v-if="errorMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-    >
-      <span>{{ errorMessage }}</span>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
     </div>
 
     <!-- Search & Filter Toolbar -->
@@ -433,15 +534,15 @@ onMounted(() => {
       class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition-opacity duration-150"
       :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm text-slate-800">
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-800">
           <thead>
-            <tr class="border-b border-slate-200 bg-white text-sm font-semibold text-slate-900">
-              <th class="px-5 py-3.5">Karyawan</th>
-              <th class="px-5 py-3.5">Peran (Role)</th>
-              <th class="px-5 py-3.5">Divisi / Function</th>
-              <th class="px-5 py-3.5">Status Akun</th>
-              <th class="px-5 py-3.5 text-right">Aksi</th>
+            <tr class="border-b border-slate-200 bg-white text-xs font-semibold text-slate-900">
+              <th class="px-4 py-3">Karyawan</th>
+              <th class="px-3 py-3">Peran (Role)</th>
+              <th class="px-3 py-3 hidden lg:table-cell">Divisi / Function</th>
+              <th class="px-3 py-3">Status Akun</th>
+              <th class="px-4 py-3 text-right sticky right-0 z-10 bg-white border-l border-slate-100">Aksi</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -451,32 +552,32 @@ onMounted(() => {
               class="transition"
               :class="idx % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
             >
-              <td class="px-5 py-3.5">
-                <div class="flex items-center gap-3">
-                  <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 font-bold text-sm text-[#0066b3] border border-blue-100 shadow-2xs">
+              <td class="px-4 py-3 max-w-[260px]">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 font-bold text-xs text-[#0066b3] border border-blue-100 shadow-2xs">
                     {{ initials(u.name) }}
                   </div>
-                  <div>
-                    <p class="font-bold text-slate-900 text-sm leading-snug">{{ u.name }}</p>
-                    <p class="text-xs text-slate-500 mt-0.5">{{ u.email }}</p>
-                    <p v-if="u.job_title" class="text-xs text-slate-400 mt-0.5">{{ u.job_title }}</p>
+                  <div class="min-w-0">
+                    <p class="font-bold text-slate-900 text-xs leading-snug truncate">{{ u.name }}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5 truncate">{{ u.email }}</p>
+                    <p v-if="u.job_title" class="text-[10.5px] text-slate-400 mt-0.5 truncate">{{ u.job_title }}</p>
                   </div>
                 </div>
               </td>
 
-              <td class="px-5 py-3.5">
-                <span class="inline-flex items-center rounded-[30px] bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-semibold text-[#0066b3]">
+              <td class="px-3 py-3 whitespace-nowrap">
+                <span class="inline-flex items-center rounded-[30px] bg-blue-50 border border-blue-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-[#0066b3]">
                   {{ u.role_name || u.role }}
                 </span>
               </td>
 
-              <td class="px-5 py-3.5 text-slate-700 text-sm font-medium">
+              <td class="px-3 py-3 text-slate-700 text-xs font-medium hidden lg:table-cell max-w-[180px] truncate">
                 {{ u.division || '-' }}
               </td>
 
-              <td class="px-5 py-3.5">
+              <td class="px-3 py-3 whitespace-nowrap">
                 <span
-                  class="inline-flex items-center gap-1.5 rounded-[30px] border px-3 py-1 text-xs font-medium"
+                  class="inline-flex items-center gap-1.5 rounded-[30px] border px-2.5 py-0.5 text-[11px] font-medium"
                   :class="u.status === 'ACTIVE' || u.is_active
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                     : 'border-red-300 bg-red-50 text-red-700'"
@@ -486,11 +587,14 @@ onMounted(() => {
                 </span>
               </td>
 
-              <td class="px-5 py-3.5 text-right whitespace-nowrap">
-                <div class="inline-flex items-center gap-2">
+              <td
+                class="px-4 py-3 text-right whitespace-nowrap sticky right-0 z-10 border-l border-slate-100 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]"
+                :class="idx % 2 === 0 ? 'bg-slate-50' : 'bg-white'"
+              >
+                <div class="inline-flex items-center gap-1.5">
                   <button
                     @click="openManageUserApps(u)"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs cursor-pointer"
                     title="Kelola Penugasan Aplikasi Pengguna"
                   >
                     <Layers class="h-3 w-3 text-[#0066b3]" />
@@ -498,15 +602,15 @@ onMounted(() => {
                   </button>
                   <button
                     @click="openEditUser(u)"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs cursor-pointer"
                     title="Edit Profil & Scoping"
                   >
-                    <Edit2 class="h-3.5 w-3.5" />
+                    <Edit2 class="h-3 w-3" />
                     <span>Edit</span>
                   </button>
                   <button
-                    @click="toggleUserStatus(u)"
-                    class="text-xs font-semibold underline transition ml-1"
+                    @click="openStatusModal(u)"
+                    class="text-[11px] font-semibold underline transition ml-0.5 cursor-pointer"
                     :class="u.status === 'ACTIVE' || u.is_active ? 'text-red-600 hover:text-red-800' : 'text-emerald-600 hover:text-emerald-800'"
                   >
                     {{ u.status === 'ACTIVE' || u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
@@ -516,6 +620,40 @@ onMounted(() => {
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <!-- Mobile Card Layout (< 768px) -->
+      <div class="md:hidden divide-y divide-slate-100">
+        <div v-for="u in usersList" :key="`mob-${u.id}`" class="p-4 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 font-bold text-xs text-[#0066b3] border border-blue-100">
+                {{ initials(u.name) }}
+              </div>
+              <div class="min-w-0">
+                <p class="font-bold text-slate-900 text-sm truncate">{{ u.name }}</p>
+                <p class="text-xs text-slate-500 truncate">{{ u.email }}</p>
+              </div>
+            </div>
+            <span
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium shrink-0"
+              :class="u.status === 'ACTIVE' || u.is_active ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-red-300 bg-red-50 text-red-700'"
+            >
+              {{ u.status === 'ACTIVE' || u.is_active ? 'Aktif' : 'Nonaktif' }}
+            </span>
+          </div>
+          <div class="text-xs text-slate-600">
+            <span class="font-semibold text-[#0066b3]">{{ u.role_name || u.role }}</span>
+            <span v-if="u.division"> • {{ u.division }}</span>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button @click="openManageUserApps(u)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">Aplikasi</button>
+            <button @click="openEditUser(u)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">Edit</button>
+            <button @click="openStatusModal(u)" class="text-xs font-semibold underline cursor-pointer" :class="u.status === 'ACTIVE' || u.is_active ? 'text-red-600' : 'text-emerald-600'">
+              {{ u.status === 'ACTIVE' || u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Pagination -->
@@ -556,38 +694,62 @@ onMounted(() => {
             Pengguna baru akan otomatis berstatus AKTIF dan siap mengakses modul sesuai perannya.
           </p>
 
-          <form @submit.prevent="handleCreateUser" class="mt-4 space-y-3">
+          <div
+            v-if="createModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs"
+          >
+            {{ createModalError }}
+          </div>
+
+          <form autocomplete="off" novalidate @submit.prevent="handleCreateUser" class="mt-4 space-y-3">
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Nama Lengkap <span class="text-red-500">*</span>
+              </label>
               <input
                 v-model="newUser.name"
                 type="text"
-                required
+                autocomplete="off"
                 placeholder="Nama Karyawan"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearCreateFieldError('name')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="createFieldErrors.name ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="createFieldErrors.name" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.name }}</p>
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Email Korporat</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Email Korporat <span class="text-red-500">*</span>
+              </label>
               <input
                 v-model="newUser.email"
                 type="email"
-                required
+                name="kms_new_user_email"
+                autocomplete="off"
                 placeholder="nama@kms.local"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearCreateFieldError('email')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="createFieldErrors.email ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="createFieldErrors.email" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.email }}</p>
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Kata Sandi Awal</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Kata Sandi Awal <span class="text-red-500">*</span>
+              </label>
               <input
                 v-model="newUser.password"
                 type="password"
-                required
-                placeholder="Minimal 8 karakter"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                name="kms_new_user_password"
+                autocomplete="new-password"
+                placeholder="Minimal 6 karakter"
+                @input="clearCreateFieldError('password')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="createFieldErrors.password ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="createFieldErrors.password" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.password }}</p>
             </div>
 
             <div>
@@ -596,32 +758,44 @@ onMounted(() => {
                 v-model="newUser.job_title"
                 type="text"
                 placeholder="Contoh: Solution Architect"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearCreateFieldError('job_title')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="createFieldErrors.job_title ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="createFieldErrors.job_title" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.job_title }}</p>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Peran (Role)</label>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                  Peran (Role) <span class="text-red-500">*</span>
+                </label>
                 <select
                   v-model="newUser.role_id"
-                  required
-                  class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0066b3]"
+                  @change="clearCreateFieldError('role_id')"
+                  class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                  :class="createFieldErrors.role_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
                   <option value="" disabled>Pilih Role</option>
                   <option v-for="r in rolesOptions" :key="r.id" :value="r.id">{{ r.role_name }}</option>
                 </select>
+                <p v-if="createFieldErrors.role_id" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.role_id }}</p>
               </div>
 
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Divisi (Function)</label>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                  Divisi (Function) <span class="text-red-500">*</span>
+                </label>
                 <select
                   v-model="newUser.function_id"
-                  class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0066b3]"
+                  @change="clearCreateFieldError('function_id')"
+                  class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                  :class="createFieldErrors.function_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
-                  <option value="">Tanpa Divisi (Cross-Div)</option>
+                  <option value="" disabled>Pilih Divisi</option>
                   <option v-for="f in functionsOptions" :key="f.id" :value="f.id">{{ f.name }}</option>
                 </select>
+                <p v-if="createFieldErrors.function_id" class="mt-1 text-[11px] font-medium text-red-600">{{ createFieldErrors.function_id }}</p>
               </div>
             </div>
 
@@ -659,27 +833,43 @@ onMounted(() => {
             Perbarui data identitas, jabatan, penugasan role, dan divisi scoping pengguna ini.
           </p>
 
-          <form @submit.prevent="handleUpdateUser" class="mt-4 space-y-3">
+          <div
+            v-if="editModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs"
+          >
+            {{ editModalError }}
+          </div>
+
+          <form autocomplete="off" novalidate @submit.prevent="handleUpdateUser" class="mt-4 space-y-3">
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Nama Lengkap <span class="text-red-500">*</span>
+              </label>
               <input
                 v-model="editUser.name"
                 type="text"
-                required
                 placeholder="Nama Karyawan"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearEditFieldError('name')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="editFieldErrors.name ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="editFieldErrors.name" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.name }}</p>
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Email Korporat</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Email Korporat <span class="text-red-500">*</span>
+              </label>
               <input
                 v-model="editUser.email"
                 type="email"
-                required
+                autocomplete="off"
                 placeholder="nama@kms.local"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearEditFieldError('email')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="editFieldErrors.email ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="editFieldErrors.email" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.email }}</p>
             </div>
 
             <div>
@@ -689,11 +879,14 @@ onMounted(() => {
               <input
                 v-model="editUser.password"
                 type="password"
-                minlength="6"
+                autocomplete="new-password"
                 placeholder="Kosongkan jika tidak ingin mengubah kata sandi"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearEditFieldError('password')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="editFieldErrors.password ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
-              <p class="text-[10px] text-slate-400 mt-0.5">Isi hanya jika ingin mengubah atau mereset kata sandi akun ini (min. 6 karakter).</p>
+              <p v-if="editFieldErrors.password" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.password }}</p>
+              <p v-else class="text-[10px] text-slate-400 mt-0.5">Isi hanya jika ingin mengubah atau mereset kata sandi akun ini (min. 6 karakter).</p>
             </div>
 
             <div>
@@ -702,32 +895,42 @@ onMounted(() => {
                 v-model="editUser.job_title"
                 type="text"
                 placeholder="Contoh: Solution Architect"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearEditFieldError('job_title')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                :class="editFieldErrors.job_title ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               />
+              <p v-if="editFieldErrors.job_title" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.job_title }}</p>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Peran (Role)</label>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                  Peran (Role) <span class="text-red-500">*</span>
+                </label>
                 <select
                   v-model="editUser.role_id"
-                  required
-                  class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0066b3]"
+                  @change="clearEditFieldError('role_id')"
+                  class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                  :class="editFieldErrors.role_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
                   <option value="" disabled>Pilih Role</option>
                   <option v-for="r in rolesOptions" :key="r.id" :value="r.id">{{ r.role_name }}</option>
                 </select>
+                <p v-if="editFieldErrors.role_id" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.role_id }}</p>
               </div>
 
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Divisi (Function)</label>
                 <select
                   v-model="editUser.function_id"
-                  class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0066b3]"
+                  @change="clearEditFieldError('function_id')"
+                  class="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                  :class="editFieldErrors.function_id ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
                 >
                   <option value="">Tanpa Divisi (Cross-Div)</option>
                   <option v-for="f in functionsOptions" :key="f.id" :value="f.id">{{ f.name }}</option>
                 </select>
+                <p v-if="editFieldErrors.function_id" class="mt-1 text-[11px] font-medium text-red-600">{{ editFieldErrors.function_id }}</p>
               </div>
             </div>
 
@@ -894,6 +1097,86 @@ onMounted(() => {
             >
               <Loader2 v-if="isSavingUserApps" class="w-3.5 h-3.5 animate-spin" />
               <span>{{ isSavingUserApps ? 'Menyimpan Penugasan...' : 'Simpan Penugasan' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- User Status Confirmation Modal -->
+    <Teleport to="body">
+      <div
+        v-if="showStatusModal"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="closeStatusModal"
+      >
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+          <div class="flex items-center gap-3 mb-3">
+            <div
+              class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+              :class="statusTargetNext === 'INACTIVE' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'"
+            >
+              <AlertTriangle v-if="statusTargetNext === 'INACTIVE'" class="w-5 h-5" />
+              <CheckCircle2 v-else class="w-5 h-5" />
+            </div>
+            <div>
+              <h3 class="font-bold text-slate-800 text-sm">
+                {{ statusTargetNext === 'INACTIVE' ? 'Nonaktifkan Pengguna' : 'Aktifkan Pengguna' }}
+              </h3>
+              <p class="text-xs text-slate-500">
+                {{
+                  statusTargetNext === 'INACTIVE'
+                    ? 'Pengguna tidak dapat mengakses sistem hingga diaktifkan kembali.'
+                    : 'Pengguna akan kembali memiliki akses masuk ke sistem.'
+                }}
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-if="statusModalError"
+            class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs"
+          >
+            {{ statusModalError }}
+          </div>
+
+          <p class="text-xs text-slate-600 leading-relaxed mb-4">
+            <template v-if="statusTargetNext === 'INACTIVE'">
+              Apakah Anda yakin ingin menonaktifkan akun <strong>{{ statusTargetUser?.name }}</strong>
+              <span v-if="statusTargetUser?.email" class="text-slate-500">({{ statusTargetUser.email }})</span>?
+              Sesi aktif pengguna ini akan langsung dihentikan.
+            </template>
+            <template v-else>
+              Apakah Anda yakin ingin mengaktifkan kembali akun <strong>{{ statusTargetUser?.name }}</strong>
+              <span v-if="statusTargetUser?.email" class="text-slate-500">({{ statusTargetUser.email }})</span>?
+            </template>
+          </p>
+
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              :disabled="isUpdatingStatus"
+              class="button button-secondary text-xs cursor-pointer"
+              @click="closeStatusModal"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              :disabled="isUpdatingStatus"
+              :class="statusTargetNext === 'INACTIVE' ? 'button button-danger text-xs font-semibold cursor-pointer' : 'button button-primary text-xs font-semibold cursor-pointer'"
+              @click="confirmToggleUserStatus"
+            >
+              <RefreshCw v-if="isUpdatingStatus" class="w-3.5 h-3.5 animate-spin" />
+              <span>
+                {{
+                  isUpdatingStatus
+                    ? 'Memproses...'
+                    : statusTargetNext === 'INACTIVE'
+                      ? 'Ya, Nonaktifkan'
+                      : 'Ya, Aktifkan'
+                }}
+              </span>
             </button>
           </div>
         </div>

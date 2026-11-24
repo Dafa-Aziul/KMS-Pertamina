@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const optionalUuidField = (label: string) =>
   z.preprocess(
-    (val) => (val === '' || val === 'null' || val === undefined ? null : val),
+    (val) => (val === undefined ? undefined : val === '' || val === 'null' ? null : val),
     z
       .string()
       .uuid({ message: `Format ID ${label} tidak valid (harus UUID).` })

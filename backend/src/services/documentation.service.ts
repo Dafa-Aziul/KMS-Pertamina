@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/config/database';
@@ -47,7 +48,8 @@ export class DocumentationService {
         tech_stacks: { orderBy: { category: 'asc' } },
         history: { orderBy: { history_date: 'desc' } },
         team: true,
-        documents: { orderBy: { last_updated: 'desc' } }
+        documents: { orderBy: { last_updated: 'desc' } },
+        role_attachments: { orderBy: { created_at: 'asc' } }
       }
     });
 
@@ -61,6 +63,7 @@ export class DocumentationService {
         information: data!.information ?? null,
         links: data!.links,
         roles: data!.roles,
+        role_use_cases: data!.role_attachments.map((a) => ApplicationMapper.toRoleAttachmentDto(a)),
         features: data!.features.map((f) => ApplicationMapper.toFeatureDto(f)),
         architecture: data!.layers,
         tech_stacks: data!.tech_stacks,
@@ -238,6 +241,70 @@ export class DocumentationService {
     if (!role) throw AppError.notFound('ROLE_NOT_FOUND', 'Peran aplikasi tidak ditemukan.');
 
     await prisma.application_roles.delete({ where: { id: roleId } });
+    return null;
+  }
+
+  static async listRoleUseCases(appId: string, versionId: string) {
+    await VersionHelper.verifyVersionExists(appId, versionId);
+
+    const attachments = await prisma.application_role_attachments.findMany({
+      where: { application_version_id: versionId },
+      orderBy: { created_at: 'asc' }
+    });
+
+    return attachments.map((a) => ApplicationMapper.toRoleAttachmentDto(a));
+  }
+
+  static async uploadRoleUseCases(
+    appId: string,
+    versionId: string,
+    files: Express.Multer.File[],
+    title?: string
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const hashedFiles = await Promise.all(
+      files.map(async (file) => ({
+        file,
+        hash: await calculateFileHash(file.path)
+      }))
+    );
+
+    const trimmedTitle = title?.trim();
+    const records = hashedFiles.map(({ file, hash }) => ({
+      id: crypto.randomUUID(),
+      application_version_id: versionId,
+      title: (trimmedTitle || file.originalname).slice(0, 150),
+      file_name: file.originalname,
+      file_url: `/storage/public/applications/${appId}/versions/${versionId}/role-usecases/${file.filename}`,
+      mime_type: file.mimetype,
+      file_size: BigInt(file.size),
+      file_hash: hash
+    }));
+
+    const created = await prisma.$transaction(async (tx) => {
+      await tx.application_role_attachments.createMany({ data: records });
+      return await tx.application_role_attachments.findMany({
+        where: { id: { in: records.map((r) => r.id) } },
+        orderBy: { created_at: 'asc' }
+      });
+    });
+
+    return created.map((a) => ApplicationMapper.toRoleAttachmentDto(a));
+  }
+
+  static async deleteRoleUseCase(appId: string, versionId: string, attachmentId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const existing = await prisma.application_role_attachments.findFirst({
+      where: { id: attachmentId, application_version_id: versionId }
+    });
+    if (!existing) {
+      throw AppError.notFound('ROLE_ATTACHMENT_NOT_FOUND', 'Lampiran Use Case tidak ditemukan.');
+    }
+
+    await prisma.application_role_attachments.delete({ where: { id: attachmentId } });
+    deleteFileSafe(existing.file_url);
     return null;
   }
 

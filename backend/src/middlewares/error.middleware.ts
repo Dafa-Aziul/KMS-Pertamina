@@ -15,10 +15,19 @@ export function errorHandler(
   // Zod validation error (422)
   if (err instanceof ZodError) {
     const formattedErrors = err.errors.map((e) => ({
-      field: e.path.join('.'),
+      field: e.path.length > 0 ? e.path.join('.') : 'input',
       message: e.message
     }));
-    ApiResponse.error(res, 'Validasi data input gagal.', 'VALIDATION_ERROR', 422, formattedErrors);
+    const preview = formattedErrors
+      .slice(0, 3)
+      .map((f) => `${f.field}: ${f.message}`)
+      .join('; ');
+    const extraCount = formattedErrors.length > 3 ? ` (+${formattedErrors.length - 3} lainnya)` : '';
+    const summaryMessage =
+      formattedErrors.length > 0
+        ? `Validasi gagal — ${preview}${extraCount}`
+        : 'Validasi data input gagal.';
+    ApiResponse.error(res, summaryMessage, 'VALIDATION_ERROR', 422, formattedErrors);
     return;
   }
 

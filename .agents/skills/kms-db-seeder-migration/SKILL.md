@@ -44,14 +44,11 @@ All operations across all modules are governed by 43 granular permissions in the
 | **APPLICATION** | `APPLICATION_ASSIGN_USER` | Assign PIC/developers to application (`user_applications`) |
 | **VERSION** | `VERSION_VIEW` | View versions list and metadata |
 | **VERSION** | `VERSION_CREATE` | Create draft version / trigger `addVersion` deep-clone |
-| **VERSION** | `VERSION_SUBMIT` | Submit DRAFT version for review (`IN_REVIEW`) |
+| **VERSION** | `VERSION_SUBMIT` | Legacy permission constant (submit route is guarded by `requireResourceAccess` + PIC/Member/TL check) |
 | **VERSION** | `VERSION_DELETE` | Delete unapproved draft version |
-| **APPROVAL** | `APPROVAL_VIEW_LOGS` | View sequential approval audit logs |
-| **APPROVAL** | `APPROVAL_ACTION_PIC` | Approve/Reject Tier 1 (PIC) |
-| **APPROVAL** | `APPROVAL_ACTION_ASST_MGR` | Approve/Reject Tier 2 (Team Leader) |
-| **APPROVAL** | `APPROVAL_ACTION_MGR` | Approve/Reject Tier 3 (Manager) |
-| **APPROVAL** | `APPROVAL_ACTION_VP` | Approve/Reject Tier 4 (Vice President) |
+| **APPROVAL** | `APPROVAL_VIEW_LOGS` | View sequential approval audit logs (`/approvals/audit`) |
 | **APPROVAL** | `APPROVAL_VERIFY_INTEGRITY` | On-demand cryptographic SHA-256 verification |
+*(Note: The 4 `APPROVAL_ACTION_*` codes are deprecated and excluded from `RoleService.getPermissionsCatalog()` & `prisma/seed.ts`; 4-tier approval authority is hardcoded via explicit assignment only.)*
 | **DOCS** | `DOC_SECTION_ABOUT_EDIT` | Edit About section (DRAFT only) |
 | **DOCS** | `DOC_SECTION_INFO_EDIT` | Edit Information section (DRAFT only) |
 | **DOCS** | `DOC_SECTION_LINKS_EDIT` | Edit Links section (DRAFT only) |
@@ -77,12 +74,12 @@ All operations across all modules are governed by 43 granular permissions in the
 
 ## 3. Default Role-Permission Seed Mapping & Dynamic Delegation
 
-### Default Seed Matrix
-- **`ROLE_SUPER_ADMIN`**: All 43 permissions.
-- **`ROLE_VP`**: `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_ACTION_VP`, `APPROVAL_VERIFY_INTEGRITY`. *(Zero administrative USER/ROLE access by default)*.
-- **`ROLE_MANAGER`**: Division-level project/app governance, Tier 3 approval, version submit, and all 10 doc section edits. *(Zero administrative USER/ROLE access by default; delegatable by Super Admin)*.
-- **`ROLE_TEAM_LEADER`**: `PROJECT_VIEW` (View-Only on projects), application management, Tier 2 approval, and doc section edits. *(Zero administrative USER/ROLE access by default)*.
-- **`ROLE_DEVELOPER`**: `PROJECT_VIEW` (View-Only on projects), `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, and doc section edits. *(Contextual PIC permissions `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_CREATE`, `VERSION_DELETE`, `VERSION_SUBMIT`, and `APPROVAL_ACTION_PIC` are granted dynamically per application when `applications.pic_id === user.userId`)*.
+### Default Seed Matrix (39 Active Permissions)
+- **`ROLE_SUPER_ADMIN`**: All 39 active permissions.
+- **`ROLE_VP`**: `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`. *(Zero administrative USER/ROLE access by default; approval authority on Tier 4 VP is determined strictly by `projects.vp_id === userId`)*.
+- **`ROLE_MANAGER`**: Division-level project/app governance, version submit, and all 10 doc section edits. *(Approval authority on Tier 3 Manager is determined strictly by `projects.manager_id === userId`)*.
+- **`ROLE_TEAM_LEADER`**: `PROJECT_VIEW` (View-Only on projects), application management, and doc section edits. *(Approval authority on Tier 2 Team Leader is determined strictly by `projects.team_leader_id === userId`)*.
+- **`ROLE_DEVELOPER`**: `PROJECT_VIEW` (View-Only on projects), `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, and doc section edits. *(Contextual PIC permissions `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_CREATE`, and `VERSION_DELETE` are granted dynamically per application when `applications.pic_id === user.userId`; both PIC and assigned `user_applications` members can submit versions for review, and Tier 1 approval is strictly checked via `applications.pic_id === user.userId`)*.
 
 ### Dynamic Runtime Delegation
 Super Admin can grant or revoke ANY permission (such as `USER_VIEW` or `ROLE_VIEW`) to ANY role at runtime via `PUT /api/v1/roles/:roleId/permissions`. When modified, the backend calls `PermissionCache.refresh()` immediately, invalidating the in-memory cache with 0 ms delay.
@@ -97,7 +94,7 @@ import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
-// 43 Master Granular Permissions
+// 39 Active Master Granular Permissions (4 deprecated APPROVAL_ACTION_* codes cleaned up via deleteMany)
 const MASTER_PERMISSIONS = [
   // FUNCTION MODULE
   { permission_code: 'FUNCTION_VIEW', name: 'View Functions', module_group: 'FUNCTION', description: 'Lihat daftar divisi/fungsi' },
@@ -124,12 +121,8 @@ const MASTER_PERMISSIONS = [
   { permission_code: 'VERSION_SUBMIT', name: 'Submit Version for Review', module_group: 'VERSION', description: 'Kirim draf versi ke alur peninjauan' },
   { permission_code: 'VERSION_DELETE', name: 'Delete Draft Version', module_group: 'VERSION', description: 'Hapus draf versi yang belum terbit' },
 
-  // APPROVAL ENGINE & AUDIT TRAIL
+  // APPROVAL ENGINE & AUDIT TRAIL (Actions per tier are hardcoded via explicit assignment)
   { permission_code: 'APPROVAL_VIEW_LOGS', name: 'View Approval Logs', module_group: 'APPROVAL', description: 'Lihat riwayat jejak audit persetujuan' },
-  { permission_code: 'APPROVAL_ACTION_PIC', name: 'Approve as PIC (Tier 1)', module_group: 'APPROVAL', description: 'Tindakan persetujuan Tier 1 PIC' },
-  { permission_code: 'APPROVAL_ACTION_ASST_MGR', name: 'Approve as Team Leader (Tier 2)', module_group: 'APPROVAL', description: 'Tindakan persetujuan Tier 2 Team Leader / Asst. Manager' },
-  { permission_code: 'APPROVAL_ACTION_MGR', name: 'Approve as Manager (Tier 3)', module_group: 'APPROVAL', description: 'Tindakan persetujuan Tier 3 Manager' },
-  { permission_code: 'APPROVAL_ACTION_VP', name: 'Approve as VP (Tier 4)', module_group: 'APPROVAL', description: 'Tindakan persetujuan Tier 4 VP' },
   { permission_code: 'APPROVAL_VERIFY_INTEGRITY', name: 'Verify Cryptographic Integrity', module_group: 'APPROVAL', description: 'Verifikasi on-demand sidik jari SHA-256 dokumen' },
 
   // 10 DOCUMENTATION SECTIONS (EDIT HANYA PADA DRAFT)
@@ -184,6 +177,15 @@ async function main() {
     }
   });
 
+  // Clean up deprecated APPROVAL_ACTION_* permissions
+  await prisma.permissions.deleteMany({
+    where: {
+      permission_code: {
+        in: ['APPROVAL_ACTION_PIC', 'APPROVAL_ACTION_ASST_MGR', 'APPROVAL_ACTION_MGR', 'APPROVAL_ACTION_VP']
+      }
+    }
+  });
+
   // 2. Seed Master Permissions
   console.log(`🔐 Seeding ${MASTER_PERMISSIONS.length} Master Permissions...`);
   const permissionMap = new Map<string, string>();
@@ -225,14 +227,14 @@ async function main() {
     } else if (code === 'ROLE_VP') {
       allowedCodes = [
         'FUNCTION_VIEW', 'PROJECT_VIEW', 'APPLICATION_VIEW', 'VERSION_VIEW',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_VP', 'APPROVAL_VERIFY_INTEGRITY'
+        'APPROVAL_VIEW_LOGS', 'APPROVAL_VERIFY_INTEGRITY'
       ];
     } else if (code === 'ROLE_MANAGER') {
       allowedCodes = [
         'FUNCTION_VIEW', 'PROJECT_VIEW', 'PROJECT_CREATE', 'PROJECT_UPDATE',
         'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE', 'APPLICATION_ASSIGN_USER',
         'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_MGR', 'APPROVAL_VERIFY_INTEGRITY',
+        'APPROVAL_VIEW_LOGS', 'APPROVAL_VERIFY_INTEGRITY',
         'DOC_SECTION_ABOUT_EDIT', 'DOC_SECTION_INFO_EDIT', 'DOC_SECTION_LINKS_EDIT',
         'DOC_SECTION_ROLES_EDIT', 'DOC_SECTION_FEATURES_EDIT', 'DOC_SECTION_ARCH_EDIT',
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',
@@ -242,7 +244,7 @@ async function main() {
       allowedCodes = [
         'PROJECT_VIEW', 'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE',
         'APPLICATION_ASSIGN_USER', 'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_ASST_MGR', 'APPROVAL_VERIFY_INTEGRITY',
+        'APPROVAL_VIEW_LOGS', 'APPROVAL_VERIFY_INTEGRITY',
         'DOC_SECTION_ABOUT_EDIT', 'DOC_SECTION_INFO_EDIT', 'DOC_SECTION_LINKS_EDIT',
         'DOC_SECTION_ROLES_EDIT', 'DOC_SECTION_FEATURES_EDIT', 'DOC_SECTION_ARCH_EDIT',
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',

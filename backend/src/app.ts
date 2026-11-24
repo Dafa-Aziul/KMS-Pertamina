@@ -70,7 +70,20 @@ if (env.NODE_ENV !== 'test') {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
-app.use(compression());
+app.use(
+  compression({
+    filter: (req, res) => {
+      const contentType = res.getHeader('Content-Type');
+      if (typeof contentType === 'string' && contentType.includes('text/event-stream')) {
+        return false;
+      }
+      if (req.path.endsWith('/ai/chat') || req.path.endsWith('/notifications/stream')) {
+        return false;
+      }
+      return compression.filter(req, res);
+    }
+  })
+);
 
 // Static public media storage
 app.use('/storage/public', express.static(path.join(process.cwd(), 'storage', 'public')));

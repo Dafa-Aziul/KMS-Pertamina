@@ -1,13 +1,13 @@
 # Matriks Hak Akses & Tombol UI (Permissions Matrix)
 
-KMS menerapkan **Dynamic Permission-Based Access Control (PBAC)** dengan 43 kode granular ditambah **Contextual PIC Engine (`app.user_access`)** per aplikasi. Halaman ini memetakan setiap kode permission terhadap:
+KMS menerapkan **Dynamic Permission-Based Access Control (PBAC)** dengan **39 kode granular aktif** di Role Management ditambah **Contextual PIC Engine (`app.user_access`)** per aplikasi serta **Strict Assignment Approval** (hardcoded tanpa Role Management). Halaman ini memetakan setiap kode permission terhadap:
 1. **Peran Bawaan Sistem (Default Seed Roles)**
 2. **Endpoint Backend yang Dilindungi**
 3. **Komponen UI / Tombol Aksi yang Terpengaruh** (untuk menyembunyikan/menonaktifkan tombol di frontend via helper `can(code)` dan `app.user_access`)
 
 > [!NOTE]
-> - `ROLE_SUPER_ADMIN` memiliki hak akses wildcard penuh (`["*"]`) ke seluruh permission.
-> - **Contextual PIC (`app.pic_id`)**: Jabatan PIC bukanlah role statis di tabel `roles`, melainkan penunjukan pada `applications.pic_id`. Pegawai dengan `ROLE_DEVELOPER` (atau role apa pun) yang ditunjuk sebagai `pic_id` pada Aplikasi A otomatis mendapat hak penuh PIC (`APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_CREATE`, `VERSION_DELETE`, `VERSION_SUBMIT`, `APPROVAL_ACTION_PIC`) **khusus di Aplikasi A** (tercermin pada `app.user_access`).
+> - `ROLE_SUPER_ADMIN` memiliki hak akses wildcard penuh (`["*"]`) ke seluruh permission PBAC (tetapi **tidak** bypass persetujuan 4-tier di `POST /approvals/:versionId/action` — Strict Audit).
+> - **Contextual PIC & Member (`app.pic_id` & `user_applications`)**: Jabatan PIC bukanlah role statis di tabel `roles`, melainkan penunjukan pada `applications.pic_id`. Pegawai dengan `ROLE_DEVELOPER` (atau role apa pun) yang ditunjuk sebagai `pic_id` pada Aplikasi A otomatis mendapat hak penuh PIC (`APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_CREATE`, `VERSION_DELETE`) khusus di Aplikasi A (`app.user_access`), sedangkan anggota `user_applications` juga berhak menekan **Submit for Review** (`can_submit_version: true`).
 > - Role custom (seperti `ROLE_INTERN`) dapat dikonfigurasi secara dinamis melalui menu Roles ([flows/08-role-permission.md](./flows/08-role-permission.md)).
 
 ---
@@ -52,20 +52,20 @@ KMS menerapkan **Dynamic Permission-Based Access Control (PBAC)** dengan 43 kode
 |---|---|---|---|---|---|
 | `VERSION_VIEW` | `VERSION` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `TEAM_LEADER`, `DEVELOPER` | `GET .../versions`, `GET .../versions/:id`, `GET .../sections` | Dropdown versi & tampilan halaman dokumentasi |
 | `VERSION_CREATE` | `VERSION` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `TEAM_LEADER` *(+ Contextual PIC)* | `POST .../versions` | Tombol **"Add New Version"** (`app.user_access.can_create_version`) |
-| `VERSION_SUBMIT` | `VERSION` | `ACTION` | `SUPER_ADMIN`, `MANAGER`, `TEAM_LEADER` *(+ Contextual PIC)* | `POST .../versions/:id/submit` | Tombol **"Submit for Review"** (`app.user_access.can_submit_version`) |
+| `VERSION_SUBMIT` | `VERSION` | `ACTION` | *(Digantikan oleh Contextual Access)* | `POST .../versions/:id/submit` | Tombol **"Submit for Review"** (`app.user_access.can_submit_version` — otomatis aktif untuk PIC, Member aplikasi, Team Leader, dan Super Admin) |
 | `VERSION_DELETE` | `VERSION` | `WRITE` | `SUPER_ADMIN` *(+ Contextual PIC)* | `DELETE .../versions/:id` | Tombol **"Hapus Versi Draft"** (`app.user_access.can_delete_version`) |
 
 ---
 
 ## 5. Modul Persetujuan & Jejak Audit (Approval Engine)
 
+> [!IMPORTANT]
+> **4-Tier Approval Actions Tidak Diatur di Role Management (Hardcoded via Assignment):**
+> Empat permission lama (`APPROVAL_ACTION_PIC`, `APPROVAL_ACTION_ASST_MGR`, `APPROVAL_ACTION_MGR`, `APPROVAL_ACTION_VP`) telah dihapus dari Role Management & seed. Menu **Approval Inbox** (`/approvals`) selalu tampil bagi semua user yang login dan antrean serta tombol **Setujui / Tolak** ditentukan **murni oleh penugasan eksplisit** (`app.pic_id`, `project.team_leader_id`, `project.manager_id`, `project.vp_id`) tanpa bypass `ROLE_SUPER_ADMIN`.
+
 | Permission Code | Modul | Tipe | Default Seed Roles | Endpoint Terkait | Elemen UI / Tombol Frontend |
 |---|---|---|---|---|---|
-| `APPROVAL_VIEW_LOGS` | `APPROVAL` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `TEAM_LEADER`, `DEVELOPER` | `GET /approvals` | Menu / Tab **"Riwayat Log Persetujuan"** |
-| `APPROVAL_ACTION_PIC` | `APPROVAL` | `ACTION` | `SUPER_ADMIN` *(+ Contextual PIC)* | Ditandatangani otomatis saat `POST .../submit` | Penandaan tanda tangan kriptografi Tier 1 |
-| `APPROVAL_ACTION_ASST_MGR` | `APPROVAL` | `ACTION` | `SUPER_ADMIN`, `TEAM_LEADER` | `POST /approvals/:versionId/action` | Tombol **"Setujui / Tolak"** saat versi berada di Tier 2 (`TEAM_LEADER`) |
-| `APPROVAL_ACTION_MGR` | `APPROVAL` | `ACTION` | `SUPER_ADMIN`, `MANAGER` | `POST /approvals/:versionId/action` | Tombol **"Setujui / Tolak"** saat versi berada di Tier 3 (`MANAGER`) |
-| `APPROVAL_ACTION_VP` | `APPROVAL` | `ACTION` | `SUPER_ADMIN`, `VP` | `POST /approvals/:versionId/action` | Tombol **"Setujui / Tolak"** saat versi berada di Tier 4 (`VP`) |
+| `APPROVAL_VIEW_LOGS` | `APPROVAL` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `TEAM_LEADER`, `DEVELOPER` | `GET /approvals` | Menu sidebar **Audit & Verifikasi** (`/approvals/audit`) & tab **"Riwayat Log Persetujuan"** |
 | `APPROVAL_VERIFY_INTEGRITY` | `APPROVAL` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `TEAM_LEADER`, `DEVELOPER` | `GET /approvals/:versionId/verify` | Tombol **"Verifikasi Keaslian Kriptografi (Audit)"** |
 
 ---

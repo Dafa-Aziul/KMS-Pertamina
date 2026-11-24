@@ -37,8 +37,24 @@ import { queryKeys } from '~/constants/queryKeys'
 const queryClient = useQueryClient()
 const permissionsCatalog = ref<any[]>([])
 const isFormSaving = ref(false)
+const formServerError = ref<unknown>(null)
+const toast = useToast()
 const errorMessage = ref('')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg) {
+    toast.error('Terjadi Kesalahan', msg)
+    errorMessage.value = ''
+  }
+})
 
 const {
   data: rolesQueryData,
@@ -175,18 +191,21 @@ const goToPage = (p: number) => {
 // Navigation Actions
 // -------------------------------------------------------------
 const openCreate = () => {
+  formServerError.value = null
   viewMode.value = 'CREATE'
   activeEditRole.value = null
   navigateTo({ query: { mode: 'create' } })
 }
 
 const openEdit = (role: any) => {
+  formServerError.value = null
   viewMode.value = 'EDIT'
   activeEditRole.value = role
   navigateTo({ query: { mode: 'edit', id: role.id } })
 }
 
 const handleBackToList = () => {
+  formServerError.value = null
   viewMode.value = 'LIST'
   activeEditRole.value = null
   navigateTo({ query: {} })
@@ -216,6 +235,7 @@ const handleFormSubmit = async (payload: {
   permission_ids: string[]
 }) => {
   isFormSaving.value = true
+  formServerError.value = null
   errorMessage.value = ''
   successMessage.value = ''
 
@@ -254,6 +274,7 @@ const handleFormSubmit = async (payload: {
     await loadData()
     handleBackToList()
   } catch (err: any) {
+    formServerError.value = err
     const detailMsg = err.details && Array.isArray(err.details)
       ? err.details.map((d: any) => `${d.field ? d.field + ': ' : ''}${d.message}`).join(', ')
       : ''
@@ -284,7 +305,28 @@ const handleDeleteRole = async () => {
   }
 }
 
-onMounted(loadData)
+const totalCatalogPermissions = computed(() => {
+  const count = permissionsCatalog.value.reduce(
+    (sum: number, g: any) => sum + (Array.isArray(g.permissions) ? g.permissions.length : 0),
+    0
+  )
+  return count > 0 ? count : 43
+})
+
+function handleDetailEscape(e: KeyboardEvent) {
+  if (e.key === 'Escape' && showDetailModal.value) {
+    showDetailModal.value = false
+  }
+}
+
+onMounted(() => {
+  loadData()
+  window.addEventListener('keydown', handleDetailEscape)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleDetailEscape)
+})
 </script>
 
 <template>
@@ -296,6 +338,7 @@ onMounted(loadData)
       :role-data="activeEditRole"
       :permissions-catalog="permissionsCatalog"
       :is-saving="isFormSaving"
+      :server-error="formServerError"
       @back="handleBackToList"
       @submit="handleFormSubmit"
     />
@@ -316,14 +359,15 @@ onMounted(loadData)
 
         <div class="flex items-center gap-2.5">
           <button
+            type="button"
             @click="handleRefresh"
             :disabled="isRefreshing"
-            class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+            class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-2xs hover:shadow-xs transition flex items-center justify-center cursor-pointer"
             :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
-            title="Segarkan Data"
+            title="Muat ulang data"
+            aria-label="Muat ulang data"
           >
             <RefreshCw class="h-4 w-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
-            <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Refresh' }}</span>
           </button>
 
           <button
@@ -334,29 +378,6 @@ onMounted(loadData)
             <span>Buat Role Baru</span>
           </button>
         </div>
-      </div>
-
-      <!-- Alert Messages -->
-      <div
-        v-if="successMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-      >
-        <div class="flex items-center gap-2">
-          <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>{{ successMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-      </div>
-
-      <div
-        v-if="errorMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-      >
-        <div class="flex items-center gap-2">
-          <AlertTriangle class="h-4 w-4 shrink-0 text-red-600" />
-          <span>{{ errorMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
       </div>
 
       <!-- Search & Filter Bar (PREMCO Enterprise Style) -->
@@ -442,18 +463,20 @@ onMounted(loadData)
         </div>
 
         <!-- Table View (Retains DOM smoothly during background filter / search) -->
-        <div v-else class="overflow-x-auto transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
-          <table class="w-full text-left text-sm text-slate-800 border-collapse">
+        <div v-else class="transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
+          <!-- Desktop & Tablet Table -->
+          <div class="hidden md:block overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-800 border-collapse">
             <thead>
-              <tr class="border-b border-slate-200 bg-white text-sm font-semibold text-slate-900 whitespace-nowrap">
-                <th class="py-3.5 px-4 text-center w-12">No.</th>
-                <th class="py-3.5 px-4 text-center w-28">Aksi</th>
-                <th class="py-3.5 px-4 min-w-[160px]">Kode Role</th>
-                <th class="py-3.5 px-4 min-w-[200px]">Nama Role</th>
-                <th class="py-3.5 px-4 min-w-[240px]">Deskripsi</th>
-                <th class="py-3.5 px-4 text-center min-w-[130px]">Jumlah Permissions</th>
-                <th class="py-3.5 px-4 text-center min-w-[120px]">Jumlah Pengguna</th>
-                <th class="py-3.5 px-4 text-center min-w-[110px]">Status</th>
+              <tr class="border-b border-slate-200 bg-white text-xs font-semibold text-slate-900 whitespace-nowrap">
+                <th class="py-3 px-2.5 text-center w-10">No.</th>
+                <th class="py-3 px-2.5 text-center w-24 sticky left-0 z-10 bg-white border-r border-slate-100">Aksi</th>
+                <th class="py-3 px-3">Kode Role</th>
+                <th class="py-3 px-3">Nama Role</th>
+                <th class="py-3 px-3 hidden xl:table-cell">Deskripsi</th>
+                <th class="py-3 px-3 text-center">Jumlah Izin</th>
+                <th class="py-3 px-3 text-center hidden lg:table-cell">Jumlah Pengguna</th>
+                <th class="py-3 px-3 text-center">Status</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -464,18 +487,22 @@ onMounted(loadData)
                 :class="index % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
               >
                 <!-- 1. No. -->
-                <td class="py-3.5 px-4 text-center font-mono text-slate-500 font-semibold">
+                <td class="py-3 px-2.5 text-center font-mono text-slate-500 font-semibold">
                   {{ (currentPage - 1) * perPage + index + 1 }}
                 </td>
 
-                <!-- 2. Aksi -->
-                <td class="py-3.5 px-4">
-                  <div class="flex items-center justify-center gap-1.5">
+                <!-- 2. Aksi (Sticky Left) -->
+                <td
+                  class="py-3 px-2.5 sticky left-0 z-10 border-r border-slate-100"
+                  :class="index % 2 === 0 ? 'bg-slate-50' : 'bg-white'"
+                >
+                  <div class="flex items-center justify-center gap-1">
                     <!-- Detail Button -->
                     <button
                       @click="openDetail(role)"
-                      class="h-7 w-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-[#0066b3] hover:text-[#0066b3] hover:bg-blue-50/50 flex items-center justify-center transition shadow-2xs"
+                      class="h-7 w-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-[#0066b3] hover:text-[#0066b3] hover:bg-blue-50/50 flex items-center justify-center transition shadow-2xs cursor-pointer"
                       title="Lihat Detail & Hak Akses"
+                      aria-label="Lihat Detail & Hak Akses"
                     >
                       <Eye class="h-3.5 w-3.5" />
                     </button>
@@ -483,8 +510,9 @@ onMounted(loadData)
                     <!-- Edit Button (Directs to PREMCO Full Edit Form) -->
                     <button
                       @click="openEdit(role)"
-                      class="h-7 w-7 rounded-lg border border-blue-200 bg-blue-50/60 text-[#0066b3] hover:bg-blue-100/80 flex items-center justify-center transition shadow-2xs"
+                      class="h-7 w-7 rounded-lg border border-blue-200 bg-blue-50/60 text-[#0066b3] hover:bg-blue-100/80 flex items-center justify-center transition shadow-2xs cursor-pointer"
                       title="Edit Role & Matriks PBAC"
+                      aria-label="Edit Role & Matriks PBAC"
                     >
                       <Pencil class="h-3.5 w-3.5" />
                     </button>
@@ -493,8 +521,9 @@ onMounted(loadData)
                     <button
                       v-if="!role.is_system"
                       @click="confirmDelete(role)"
-                      class="h-7 w-7 rounded-lg border border-red-200 bg-red-50/60 text-red-600 hover:bg-red-100/80 flex items-center justify-center transition shadow-2xs"
+                      class="h-7 w-7 rounded-lg border border-red-200 bg-red-50/60 text-red-600 hover:bg-red-100/80 flex items-center justify-center transition shadow-2xs cursor-pointer"
                       title="Hapus Role Kustom"
+                      aria-label="Hapus Role Kustom"
                     >
                       <Trash2 class="h-3.5 w-3.5" />
                     </button>
@@ -511,43 +540,43 @@ onMounted(loadData)
                 </td>
 
                 <!-- 3. Kode Role -->
-                <td class="py-3.5 px-4">
+                <td class="py-3 px-3 whitespace-nowrap">
                   <span class="inline-block rounded-md bg-[#eaf1f6] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#004B87]">
                     {{ role.role_code }}
                   </span>
                 </td>
 
                 <!-- 4. Nama Role -->
-                <td class="py-3.5 px-4 font-bold text-slate-800">
-                  <div class="flex items-center gap-2">
+                <td class="py-3 px-3 font-bold text-slate-800">
+                  <div class="flex items-center gap-2 min-w-0">
                     <div
                       class="grid h-7 w-7 place-items-center rounded-lg text-[10px] font-bold shrink-0"
                       :class="role.is_system ? 'bg-[#004B87] text-white' : 'bg-emerald-600 text-white'"
                     >
                       {{ role.role_name.slice(0, 2).toUpperCase() }}
                     </div>
-                    <span class="text-xs">{{ role.role_name }}</span>
+                    <span class="text-xs truncate max-w-[160px]">{{ role.role_name }}</span>
                   </div>
                 </td>
 
                 <!-- 5. Deskripsi -->
-                <td class="py-3.5 px-4 text-slate-500 max-w-xs truncate" :title="role.description">
-                  {{ role.description || '-' }}
+                <td class="py-3 px-3 text-slate-500 max-w-[220px] truncate hidden xl:table-cell" :title="role.description ? role.description.replace(/applications\.pic_id/g, 'penanggung jawab (PIC) aplikasi') : ''">
+                  {{ role.description ? role.description.replace(/applications\.pic_id/g, 'penanggung jawab (PIC) aplikasi') : '-' }}
                 </td>
 
-                <!-- 6. Jumlah Permissions -->
-                <td class="py-3.5 px-4 text-center">
+                <!-- 6. Jumlah Izin -->
+                <td class="py-3 px-3 text-center whitespace-nowrap">
                   <span
                     class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold font-mono"
                     :class="role.role_code === 'ROLE_SUPER_ADMIN' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100/80 text-[#0066b3]'"
                   >
                     <ShieldCheck class="h-3 w-3" />
-                    <span>{{ role.role_code === 'ROLE_SUPER_ADMIN' ? '44 (Wildcard)' : `${role.permissions_count ?? role.permissions?.length ?? 0} Izin` }}</span>
+                    <span>{{ role.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} (Wildcard)` : `${role.permissions_count ?? role.permissions?.length ?? 0} Izin` }}</span>
                   </span>
                 </td>
 
                 <!-- 7. Jumlah Pengguna -->
-                <td class="py-3.5 px-4 text-center">
+                <td class="py-3 px-3 text-center whitespace-nowrap hidden lg:table-cell">
                   <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
                     <Users class="h-3 w-3 text-slate-400" />
                     <span>{{ role.users_count ?? 0 }} Pengguna</span>
@@ -555,9 +584,9 @@ onMounted(loadData)
                 </td>
 
                 <!-- 8. Status -->
-                <td class="py-3.5 px-4 text-center">
+                <td class="py-3 px-3 text-center whitespace-nowrap">
                   <span
-                    class="inline-flex items-center gap-1.5 rounded-[30px] px-3 py-1 text-xs font-semibold uppercase tracking-wider border shadow-2xs"
+                    class="inline-flex items-center gap-1.5 rounded-[30px] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider border shadow-2xs"
                     :class="role.is_system ? 'bg-blue-50 text-[#004B87] border-blue-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
                   >
                     <span class="h-1.5 w-1.5 rounded-full" :class="role.is_system ? 'bg-[#004B87]' : 'bg-emerald-600'"></span>
@@ -567,6 +596,46 @@ onMounted(loadData)
               </tr>
             </tbody>
           </table>
+          </div>
+
+          <!-- Mobile Card Layout (< 768px) -->
+          <div class="md:hidden divide-y divide-slate-100">
+            <div v-for="role in paginatedRoles" :key="`mob-${role.id}`" class="p-4 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-slate-900 truncate">{{ role.role_name }}</p>
+                  <span class="inline-block mt-1 rounded bg-[#eaf1f6] px-2 py-0.5 font-mono text-[10px] font-bold text-[#004B87]">
+                    {{ role.role_code }}
+                  </span>
+                </div>
+                <span
+                  class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase border shrink-0"
+                  :class="role.is_system ? 'bg-blue-50 text-[#004B87] border-blue-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
+                >
+                  {{ role.is_system ? 'SISTEM' : 'KUSTOM' }}
+                </span>
+              </div>
+              <p v-if="role.description" class="text-xs text-slate-500 line-clamp-2">
+                {{ role.description.replace(/applications\.pic_id/g, 'penanggung jawab (PIC) aplikasi') }}
+              </p>
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-[11px] font-semibold text-[#0066b3]">
+                  {{ role.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} Izin (Wildcard)` : `${role.permissions_count ?? role.permissions?.length ?? 0} Izin` }} • {{ role.users_count ?? 0 }} Pengguna
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <button @click="openDetail(role)" class="h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 flex items-center justify-center cursor-pointer" title="Lihat Detail">
+                    <Eye class="h-3.5 w-3.5" />
+                  </button>
+                  <button @click="openEdit(role)" class="h-8 w-8 rounded-lg border border-blue-200 bg-blue-50 text-[#0066b3] flex items-center justify-center cursor-pointer" title="Edit Role">
+                    <Pencil class="h-3.5 w-3.5" />
+                  </button>
+                  <button v-if="!role.is_system" @click="confirmDelete(role)" class="h-8 w-8 rounded-lg border border-red-200 bg-red-50 text-red-600 flex items-center justify-center cursor-pointer" title="Hapus Role">
+                    <Trash2 class="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Pagination Footer (PREMCO Reference) -->
@@ -688,7 +757,7 @@ onMounted(loadData)
             >
               <span>Matriks Hak Akses PBAC</span>
               <span class="rounded-full bg-blue-100 px-1.5 py-0.2 text-[10px] font-mono text-[#0066b3]">
-                {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? '44 Wildcard' : (selectedRole.permissions?.length || 0) }}
+                {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} Wildcard` : (selectedRole.permissions?.length || 0) }}
               </span>
             </button>
           </div>
@@ -707,7 +776,7 @@ onMounted(loadData)
                 <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
                   <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Hak Akses (PBAC)</span>
                   <p class="mt-1 text-xl font-bold text-[#0066b3]">
-                    {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? '44 / 44' : `${selectedRole.permissions?.length || 0} / 44` }}
+                    {{ selectedRole.role_code === 'ROLE_SUPER_ADMIN' ? `${totalCatalogPermissions} / ${totalCatalogPermissions}` : `${selectedRole.permissions?.length || 0} / ${totalCatalogPermissions}` }}
                   </p>
                   <p class="text-[11px] text-slate-500 mt-0.5">Permission aktif di sistem</p>
                 </div>
@@ -737,7 +806,7 @@ onMounted(loadData)
                   <span>Karakteristik Hierarki & Scope Akses KMS</span>
                 </div>
                 <p class="text-[11px] text-slate-600 leading-relaxed">
-                  Peran ini tunduk pada aturan <strong>3 Mandatory Security Guards</strong> KMS: autentikasi sesi, verifikasi izin PBAC instan (0 ms in-memory), dan pembatasan cakupan penugasan (*Assignment-Driven Resource Scoping*).
+                  Peran ini tunduk pada aturan <strong>3 Mandatory Security Guards</strong> KMS: autentikasi sesi, verifikasi izin PBAC instan (0 ms in-memory), dan pembatasan cakupan penugasan (<em>Assignment-Driven Resource Scoping</em>).
                 </p>
               </div>
             </div>
@@ -753,7 +822,7 @@ onMounted(loadData)
                 <div>
                   <strong class="font-bold">Wildcard Access ("*") Penuh</strong>
                   <p class="mt-0.5 text-purple-700">
-                    Role Super Administrator memiliki izin mutlak ke seluruh 44 permissions dan melewati seluruh batasan scoping.
+                    Role Super Administrator memiliki izin mutlak ke seluruh {{ totalCatalogPermissions }} permissions dan melewati seluruh batasan scoping.
                   </p>
                 </div>
               </div>

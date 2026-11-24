@@ -114,6 +114,10 @@ export function useNotifications() {
         try {
           const rawItem = JSON.parse(e.data)
           prependNotificationToCache(rawItem)
+
+          // Trigger live real-time toast notification
+          const toast = useToast()
+          toast.fromSse(rawItem)
         } catch {}
       })
 

@@ -5,7 +5,7 @@ import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { AppError } from '@/utils/app-error';
-import { VERSION_STATUS, APPROVAL_ACTION, ApprovalTier } from '@/constants/status';
+import { VERSION_STATUS, APPROVAL_ACTION, ApprovalTier, SYSTEM_ROLES } from '@/constants/status';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { computeVersionSnapshotIntegrity } from '@/utils/crypto-integrity';
 import { calculateFileHash } from '@/utils/file-hash';
@@ -18,16 +18,29 @@ import { ApprovalActionInput } from '@/validations/approval.validation';
 export class ApprovalService {
   // List pending approvals
 
+  private static buildApprovalChainWhere(userId: string): Prisma.applicationsWhereInput {
+    return {
+      OR: [
+        { pic_id: userId },
+        { project: { team_leader_id: userId } },
+        { project: { manager_id: userId } },
+        { project: { vp_id: userId } }
+      ]
+    };
+  }
+
   static async listPendingApprovals(
     user: UserSession,
     pagination: PaginationParams,
     options?: { mode?: 'my_turn' | 'all_in_review'; applicationId?: string }
   ) {
     const mode = options?.mode === 'all_in_review' ? 'all_in_review' : 'my_turn';
-    const appScope = ResourceScopeHelper.buildApplicationScopeWhere(user);
+    const isSuperAdminMonitor = user.roleCode === SYSTEM_ROLES.SUPER_ADMIN && mode === 'all_in_review';
 
     const where: any = { status: VERSION_STATUS.IN_REVIEW };
-    if (Object.keys(appScope).length > 0) where.application = appScope;
+    if (!isSuperAdminMonitor) {
+      where.application = this.buildApprovalChainWhere(user.userId);
+    }
     if (options?.applicationId) where.application_id = options.applicationId;
 
     if (pagination.search) {
@@ -63,7 +76,13 @@ export class ApprovalService {
       }
     });
 
-    const mappedItems = versionsInReview.map((v) => {
+    const relevantVersions = isSuperAdminMonitor
+      ? versionsInReview
+      : versionsInReview.filter((v) =>
+          ApprovalHelper.isUserInApprovalChain(user, v.application.approval_tier_target, v.application)
+        );
+
+    const mappedItems = relevantVersions.map((v) => {
       const approvedTiersInCycle = ApprovalHelper.getCurrentCycleApprovedTiers(v.approval_logs);
       const currentPendingTier = ApprovalHelper.determineNextPendingTier(
         v.application.approval_tier_target,
@@ -97,9 +116,10 @@ export class ApprovalService {
   }
 
   static async countMyPendingApprovals(user: UserSession): Promise<number> {
-    const appScope = ResourceScopeHelper.buildApplicationScopeWhere(user);
-    const where: any = { status: VERSION_STATUS.IN_REVIEW };
-    if (Object.keys(appScope).length > 0) where.application = appScope;
+    const where: any = {
+      status: VERSION_STATUS.IN_REVIEW,
+      application: this.buildApprovalChainWhere(user.userId)
+    };
 
     const versionsInReview = await prisma.application_versions.findMany({
       where,

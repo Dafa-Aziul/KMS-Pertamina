@@ -9,9 +9,12 @@ Any code modification that violates these rules is considered a **CRITICAL SYSTE
 * **Single Pipeline Constraint**: An application can have at most **ONE non-published version (`DRAFT` or `IN_REVIEW`)** at any given time to eliminate documentation merge conflicts.
 * **Auto-Init v1.0.0**: `POST /applications` automatically initializes Version `1.0.0` in `DRAFT` status and registers `pic_id` to `user_applications`.
 
-### Golden Rule 2: Multi-Tier Approval Chain Sequence
+### Golden Rule 2: Multi-Tier Approval Chain Sequence (Strict Assignment & Strict Audit)
 * Approval progression must follow this exact order:
   $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow \text{Tier 3: MANAGER} \longrightarrow \text{Tier 4: VP}$$
+* **Submission (`POST .../submit`)**: Allowed for `ROLE_SUPER_ADMIN`, `app.pic_id`, `project.team_leader_id`, or assigned app members (`user_applications`). Must validate both 10-section completeness AND approval-chain assignee completeness up to `approval_tier_target` (`422 INCOMPLETE_APPROVAL_CHAIN` if any required slot is unassigned). Sets status to `IN_REVIEW` **without** auto-approving Tier 1 (`PIC`) and notifies Tier 1 (`PIC`).
+* **Strict Assignment Authority (Hardcoded)**: Tier approval authority is hardcoded via explicit assignee match ONLY (`app.pic_id`, `project.team_leader_id`, `project.manager_id`, `project.vp_id`) — **no** `APPROVAL_ACTION_*` PBAC checks, **no** division/function role fallback, and **no `ROLE_SUPER_ADMIN` bypass**.
+* **Approval Inbox (`/approvals`)**: Menu is visible to all logged-in users; `GET /approvals/pending` filters items strictly to versions where the user is in the active approval chain (`SUPER_ADMIN` may monitor all `IN_REVIEW` items read-only in `mode=all_in_review`).
 * An approver can only act if all preceding tiers are marked `APPROVED`.
 * When the tier matching `applications.approval_tier_target` approves, the system **MUST automatically execute the Publish Transition**:
   1. Deactivate old active version: `is_active = false`.
@@ -25,11 +28,12 @@ Any code modification that violates these rules is considered a **CRITICAL SYSTE
   4. `publishVersion`: Deactivating previous active version and activating the published version.
 * Never execute partial writes outside transactions.
 
-### Golden Rule 4: The 3 Mandatory Middleware Guards & Strict App Isolation
+### Golden Rule 4: The 3 Mandatory Middleware Guards & Strict App/Division Isolation
 Protected endpoints must pass through the pipeline in strict order:
 1. `authGuard`: Validates HttpOnly cookie JWT $\rightarrow$ attaches `req.user`.
-2. `requirePermission(code)`: Validates role permissions from DB or token. Super Admin (`ROLE_SUPER_ADMIN`) bypasses.
+2. `requirePermission(code)`: Validates role permissions from `PermissionCache` (39 active Role Management permissions; Audit Trail uses `APPROVAL_VIEW_LOGS` / `APPROVAL_VERIFY_INTEGRITY`, while 4-tier approval actions are hardcoded by explicit assignment). Super Admin (`ROLE_SUPER_ADMIN`) bypasses PBAC action checks.
 3. `requireResourceAccess('project' | 'application')`: Validates 4-tier hierarchy (`VP`, `MANAGER`, `team_leader_id`, `pic_id`) and application member assignment in `user_applications`.
+* **Strict Division Isolation Below VP**: `ROLE_MANAGER` is strictly locked to `function_id === user.functionId` on both `project` and `application` routes and list queries (`AND`-combined filters prevent `?function_id=` overwrites). All roles below VP are forbidden from creating or moving a project into another `function_id`.
 * **Strict App Isolation**: Collaborator developers and interns assigned via `user_applications` (including cross-division loans) can ONLY access the explicitly assigned application (and view its parent project container).
 * **Dual-Directional User Assignment**: Managed operationally by PIC/Team Leader at `POST /applications/:appId/users`, or centrally during onboarding by Super Admin at `POST /users/:userId/applications`.
 

@@ -10,20 +10,21 @@ target_route: "/applications"
 Setiap aplikasi di KMS dikelola melalui siklus versi formal:
 
 ```
-[ DRAFT ] ──(Submit for Review)──► [ IN_REVIEW ] ──(Approve: VP Tier)──► [ PUBLISHED ] (Permanen Aktif)
-    ▲                                     │
-    │                               (Reject)
-    └─────────────────────────────────────┘
+[ DRAFT ] ──(Submit: PIC/Member/TL)──► [ IN_REVIEW ] ──(Approve: PIC -> TL -> Mgr -> VP s/d Target)──► [ PUBLISHED ] (Permanen Aktif)
+    ▲                                         │
+    │                                   (Reject)
+    └─────────────────────────────────────────┘
 ```
 
 1. **DRAFT**:
    - Status awal saat versi dibuat atau di-clone.
    - Konten 10 seksi dokumentasi dapat diedit sepenuhnya oleh PIC atau kontributor pengembang yang berwenang.
 2. **IN_REVIEW**:
-   - Status saat versi diajukan oleh PIC untuk peninjauan bertingkat (Team Leader -> Manager -> VP).
+   - Status saat versi diajukan oleh PIC, anggota pengembang aplikasi (`user_applications`), Team Leader proyek, atau Super Admin untuk peninjauan berjenjang (`PIC` → `Team Leader` → `Manager` → `VP`, berhenti pada `approval_tier_target`).
+   - Pengajuan terlebih dahulu memvalidasi kelengkapan 10 seksi dan kelengkapan pejabat pada rantai persetujuan proyek/aplikasi.
    - Seluruh konten 10 seksi dikunci menjadi *read-only*.
 3. **PUBLISHED**:
-   - Status akhir setelah disetujui penuh oleh VP (tingkat approval terakhir).
+   - Status akhir setelah disetujui penuh hingga tier target (`approval_tier_target`) aplikasi.
    - Menjadi versi resmi yang aktif bagi pengguna umum dan menjadi acuan utama untuk AI Knowledge Assistant serta Virtual Mindmap.
    - Bersifat permanen dan tidak dapat diubah (*immutable*).
 4. **REJECTED**:

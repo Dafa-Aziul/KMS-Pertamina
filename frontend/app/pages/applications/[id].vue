@@ -34,6 +34,19 @@ import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
 import { assetUrl } from '~/composables/useApi'
+import {
+  useFormValidation,
+  validateRequired,
+  validateMinMax,
+  validateSemVer,
+  validateUrl,
+  validateFile,
+  ALLOWED_IMAGE_MIMES,
+  ALLOWED_DOCUMENT_MIMES,
+  ALLOWED_DOCUMENT_EXTENSIONS,
+  MAX_IMAGE_SIZE_MB,
+  MAX_DOCUMENT_SIZE_MB,
+} from '~/composables/useFormValidation'
 
 // Import 10 Section Components
 import AboutSection from '~/components/sections/AboutSection.vue'
@@ -66,12 +79,33 @@ const isLoadingSections = ref(false)
 const isSubmitting = ref(false)
 const isCloning = ref(false)
 const showCloneModal = ref(false)
+const cloneModalError = ref('')
 const newVersionNumber = ref('1.1.0')
 const newChangeNote = ref('')
+const toast = useToast()
 const errorMessage = ref('')
 const successMessage = ref('')
 
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg && app.value) {
+    toast.error('Terjadi Kesalahan', msg)
+    errorMessage.value = ''
+  }
+})
+
 // Tabs
+const canViewAudit = computed(() => {
+  if (isSuperAdmin.value) return true
+  return hasPermission('APPROVAL_VERIFY_INTEGRITY') || hasPermission('APPROVAL_VIEW_LOGS')
+})
+
 const activeTab = ref('about')
 const tabs = computed(() => [
   { id: 'about', label: '1. About' },
@@ -85,7 +119,7 @@ const tabs = computed(() => [
   { id: 'team', label: '9. Team' },
   { id: 'documents', label: '10. Documents' },
   { id: 'mindmap', label: 'Mindmap' },
-  { id: 'verify', label: 'Audit Kriptografi' },
+  ...(canViewAudit.value ? [{ id: 'verify', label: 'Audit Kriptografi' }] : []),
 ])
 
 // Current active version object
@@ -118,6 +152,15 @@ const previewMembers = computed(() => {
 })
 
 const mindmapSectionRef = ref<any>(null)
+const handleRefreshMindmap = async () => {
+  toast.info('Sinkronisasi Mindmap', 'Memperbarui diagram arsitektur dari 4 seksi sumber...')
+  try {
+    await mindmapSectionRef.value?.loadMindmap()
+    toast.success('Mindmap Terkini', 'Graf virtual arsitektur berhasil diperbarui.')
+  } catch (err: any) {
+    toast.error('Gagal Sinkronisasi', err.message || 'Tidak dapat memuat mindmap.')
+  }
+}
 const handleMindmapTabSelect = (tabId: string) => {
   activeTab.value = tabId
 }
@@ -151,8 +194,10 @@ const canSubmit = computed(() => {
   if (!currentVersion.value) return false
   const status = currentVersion.value.status
   if (status !== 'DRAFT' && status !== 'REJECTED') return false
-  if (isSuperAdmin.value) return true
-  return app.value?.pic?.id === user.value?.id || hasPermission('VERSION_SUBMIT')
+  if (app.value?.user_access?.can_submit_version !== undefined) {
+    return Boolean(app.value.user_access.can_submit_version)
+  }
+  return isSuperAdmin.value || app.value?.pic?.id === user.value?.id
 })
 
 const canCreateNewVersion = computed(() => {
@@ -196,6 +241,7 @@ const handleConfirmDeleteDraft = async () => {
     await loadApp()
   } catch (err: any) {
     deleteDraftError.value = err.message || 'Gagal menghapus draf versi.'
+    toast.error('Gagal Menghapus Draf', deleteDraftError.value)
   } finally {
     isDeletingDraft.value = false
   }
@@ -238,6 +284,7 @@ const editAppForm = reactive({
 
 // Confirmation Modals
 const isSubmitModalOpen = ref(false)
+const submitModalError = ref('')
 const isDeleteAppModalOpen = ref(false)
 const isDeletingApp = ref(false)
 
@@ -297,12 +344,13 @@ const goToIncompleteSection = (tabId: string) => {
 const isEditSectionOpen = ref(false)
 const isSubmittingSection = ref(false)
 const sectionEditError = ref('')
+const editingItemId = ref<string | null>(null)
 
 const aboutForm = reactive({ overview: '', objective: '', target_user: '' })
 const infoForm = reactive({ status: 'ACTIVE', first_developed: '', total_users: '', developer: '' })
 const linkForm = reactive({ title: '', url: '', type: 'REPOSITORY' })
 const techStackForm = reactive({ category: 'FRONTEND', stack_name: '', version: '', description: '' })
-const archLayerForm = reactive({ layer_order: 1, layer_name: '', description: '', technologies: '' })
+const archLayerForm = reactive({ layer_order: 1, layer_name: '', layer_type: 'Software Component', description: '', technologies: '' })
 const roleForm = reactive({ role_name: '', access_level: '', description: '' })
 const featureForm = reactive({ feature_name: '', description: '', build_date: '', role_ids: [] as string[] })
 const historyForm = reactive({ title: '', description: '', history_date: '' })
@@ -315,12 +363,32 @@ const documentForm = reactive({
   file: null as File | null,
 })
 
+const sectionValidation = useFormValidation()
+const editAppValidation = useFormValidation()
+const cloneValidation = useFormValidation()
+const appActionValidation = useFormValidation()
+const flowValidation = useFormValidation()
+const screenValidation = useFormValidation()
+
 const handleDocumentFileChange = (e: Event) => {
+  sectionValidation.clearFieldError('file')
   const target = e.target as HTMLInputElement
   if (target.files && target.files[0]) {
-    documentForm.file = target.files[0]
+    const file = target.files[0]
+    documentForm.file = file
     if (!documentForm.document_name) {
-      documentForm.document_name = target.files[0].name.replace(/\.[^/.]+$/, '')
+      documentForm.document_name = file.name.replace(/\.[^/.]+$/, '')
+      sectionValidation.clearFieldError('document_name')
+    }
+    const fileErr = validateFile(file, {
+      required: true,
+      allowedTypes: ALLOWED_DOCUMENT_MIMES,
+      allowedExtensions: ALLOWED_DOCUMENT_EXTENSIONS,
+      maxSizeMb: MAX_DOCUMENT_SIZE_MB,
+      label: 'Berkas dokumen',
+    })
+    if (fileErr) {
+      sectionValidation.setFieldError('file', fileErr)
     }
   }
 }
@@ -328,9 +396,9 @@ const handleDocumentFileChange = (e: Event) => {
 const sectionButtonLabel = computed(() => {
   switch (activeTab.value) {
     case 'about':
-      return 'Sunting Ringkasan'
+      return 'Edit Ringkasan'
     case 'information':
-      return 'Sunting Informasi'
+      return 'Edit Informasi'
     case 'links':
       return 'Tambah Tautan'
     case 'roles':
@@ -353,11 +421,36 @@ const sectionButtonLabel = computed(() => {
 })
 
 const sectionModalTitle = computed(() => {
+  if (editingItemId.value) {
+    switch (activeTab.value) {
+      case 'about':
+        return 'Edit Ringkasan (About)'
+      case 'information':
+        return 'Edit Informasi Umum'
+      case 'links':
+        return 'Edit Tautan Referensi'
+      case 'roles':
+        return 'Edit Peran Aplikasi (Role)'
+      case 'features':
+        return 'Edit Fitur Aplikasi'
+      case 'architecture':
+        return 'Edit Layer Arsitektur'
+      case 'tech_stacks':
+        return 'Edit Stack Teknologi'
+      case 'history':
+        return 'Edit Riwayat Pengembangan'
+      case 'team':
+        return 'Edit Anggota Tim Pengembang'
+      default:
+        return 'Edit Item Dokumentasi'
+    }
+  }
+
   switch (activeTab.value) {
     case 'about':
-      return 'Sunting Ringkasan (About)'
+      return 'Edit Ringkasan (About)'
     case 'information':
-      return 'Sunting Informasi Umum'
+      return 'Edit Informasi Umum'
     case 'links':
       return 'Tambah Tautan Referensi'
     case 'roles':
@@ -375,7 +468,7 @@ const sectionModalTitle = computed(() => {
     case 'documents':
       return 'Unggah Dokumen Teknis'
     default:
-      return `Sunting Seksi: ${tabs.value.find((t) => t.id === activeTab.value)?.label || ''}`
+      return `Edit Seksi: ${tabs.value.find((t) => t.id === activeTab.value)?.label || ''}`
   }
 })
 
@@ -424,6 +517,14 @@ const loadApp = async () => {
       await loadSections()
     }
   } catch (err: any) {
+    if (err?.status === 403 || err?.status === 404) {
+      showError({
+        statusCode: err.status,
+        statusMessage: err.status === 403 ? 'Akses Ditolak' : 'Aplikasi Tidak Ditemukan',
+        message: err.message,
+      })
+      return
+    }
     errorMessage.value = err.message || 'Gagal memuat detail aplikasi.'
   } finally {
     isLoadingApp.value = false
@@ -464,6 +565,7 @@ const openApproveAction = () => {
   appActionType.value = 'APPROVED'
   appActionComments.value = ''
   appActionError.value = ''
+  appActionValidation.clearErrors()
   showAppActionModal.value = true
 }
 
@@ -471,21 +573,20 @@ const openRejectAction = () => {
   appActionType.value = 'REJECTED'
   appActionComments.value = ''
   appActionError.value = ''
+  appActionValidation.clearErrors()
   showAppActionModal.value = true
 }
 
 const handleProcessAppAction = async () => {
   if (!currentVersion.value) return
   appActionError.value = ''
+  appActionValidation.clearErrors()
 
   const trimmedComments = appActionComments.value.trim()
   if (appActionType.value === 'REJECTED') {
-    if (!trimmedComments) {
-      appActionError.value = 'Alasan penolakan wajib diisi untuk memberi tahu poin revisi.'
-      return
-    }
-    if (trimmedComments.length < 5) {
-      appActionError.value = 'Alasan penolakan (comments) wajib diisi minimal 5 karakter.'
+    const commentErr = validateMinMax(appActionComments.value, 'Alasan penolakan', 5, undefined, true)
+    if (commentErr) {
+      appActionValidation.setFieldError('comments', commentErr)
       return
     }
   }
@@ -506,7 +607,7 @@ const handleProcessAppAction = async () => {
     showAppActionModal.value = false
     await loadApp()
   } catch (err: any) {
-    appActionError.value = err.message || 'Gagal memproses aksi persetujuan.'
+    appActionError.value = appActionValidation.applyServerValidationErrors(err) || 'Gagal memproses aksi persetujuan.'
   } finally {
     isActingAppAction.value = false
   }
@@ -547,49 +648,21 @@ const canUserActOnAppItem = (item: any): boolean => {
   // Must be marked can_act_now by backend
   if (!item.approval_progress.can_act_now) return false
 
-  // Super Admin can always approve/reject
-  if (isSuperAdmin.value) return true
-
   const currentTier = item.approval_progress.current_pending_tier
   if (!currentTier) return false
 
-  // Strict role & resource assignment verification
+  // Strict explicit assignment verification (no role/Super Admin bypass)
   if (currentTier === 'PIC') {
-    if (!hasPermission('APPROVAL_ACTION_PIC')) return false
-    return app.value?.pic_id === user.value?.id
+    return (item.application?.pic_id || app.value?.pic?.id) === user.value?.id
   }
-
   if (currentTier === 'TEAM_LEADER') {
-    if (!hasPermission('APPROVAL_ACTION_ASST_MGR')) return false
-    return app.value?.project?.team_leader_id === user.value?.id
+    return item.application?.team_leader_id === user.value?.id
   }
-
   if (currentTier === 'MANAGER') {
-    if (!hasPermission('APPROVAL_ACTION_MGR')) return false
-    if (app.value?.project?.manager_id === user.value?.id) {
-      return true
-    }
-    if (app.value?.project?.manager_id && (app.value?.project as any)?.manager?.role?.role_code === 'ROLE_MANAGER') {
-      return false
-    }
-    const matchesFunction =
-      (app.value?.project?.function_id && user.value?.function_id && app.value?.project?.function_id === user.value?.function_id) ||
-      ((app.value?.project as any)?.function?.name && user.value?.division && (app.value?.project as any)?.function?.name === user.value?.division)
-    return (user.value?.role === 'ROLE_MANAGER' || hasPermission('APPROVAL_ACTION_MGR')) && matchesFunction
+    return item.application?.manager_id === user.value?.id
   }
-
   if (currentTier === 'VP') {
-    if (!hasPermission('APPROVAL_ACTION_VP')) return false
-    if (app.value?.project?.vp_id === user.value?.id) {
-      return true
-    }
-    if (app.value?.project?.vp_id && (app.value?.project as any)?.vp?.role?.role_code === 'ROLE_VP') {
-      return false
-    }
-    const matchesFunction =
-      (app.value?.project?.function_id && user.value?.function_id && app.value?.project?.function_id === user.value?.function_id) ||
-      ((app.value?.project as any)?.function?.name && user.value?.division && (app.value?.project as any)?.function?.name === user.value?.division)
-    return (user.value?.role === 'ROLE_VP' || hasPermission('APPROVAL_ACTION_VP')) && matchesFunction
+    return item.application?.vp_id === user.value?.id
   }
 
   return false
@@ -661,13 +734,38 @@ const openEditAppModal = async () => {
   editAppForm.development_status = app.value?.development_status || 'DEVELOPMENT'
   editAppForm.description = app.value?.description || ''
   editAppError.value = ''
+  editAppValidation.clearErrors()
   isEditAppOpen.value = true
 }
 
 const handleUpdateApp = async () => {
   editAppError.value = ''
-  if (!editAppForm.application_name.trim()) {
-    editAppError.value = 'Nama aplikasi tidak boleh kosong.'
+  editAppValidation.clearErrors()
+
+  const nameErr = validateMinMax(editAppForm.application_name, 'Nama aplikasi', 3, 150, true)
+  if (nameErr) editAppValidation.setFieldError('application_name', nameErr)
+
+  const typeErr = validateRequired(editAppForm.application_type, 'Tipe aplikasi')
+  if (typeErr) editAppValidation.setFieldError('application_type', typeErr)
+
+  const picErr = validateRequired(editAppForm.pic_id, 'PIC Utama')
+  if (picErr) editAppValidation.setFieldError('pic_id', picErr)
+
+  const tierErr = validateRequired(editAppForm.approval_tier_target, 'Target Approval Tier')
+  if (tierErr) editAppValidation.setFieldError('approval_tier_target', tierErr)
+
+  const statusErr = validateRequired(editAppForm.development_status, 'Status Pengembangan')
+  if (statusErr) editAppValidation.setFieldError('development_status', statusErr)
+
+  const iconErr = validateFile(editAppIconFile.value, {
+    required: false,
+    allowedTypes: ALLOWED_IMAGE_MIMES,
+    maxSizeMb: MAX_IMAGE_SIZE_MB,
+    label: 'Ikon aplikasi',
+  })
+  if (iconErr) editAppValidation.setFieldError('icon', iconErr)
+
+  if (editAppValidation.hasErrors.value) {
     return
   }
 
@@ -696,7 +794,7 @@ const handleUpdateApp = async () => {
     isEditAppOpen.value = false
     await loadApp()
   } catch (err: any) {
-    editAppError.value = err.message || 'Gagal memperbarui aplikasi.'
+    editAppError.value = editAppValidation.applyServerValidationErrors(err) || 'Gagal memperbarui aplikasi.'
   } finally {
     isSubmittingEditApp.value = false
   }
@@ -721,8 +819,58 @@ const handleConfirmDeleteApp = async () => {
 // -------------------------------------------------------------------
 // SECTION EDITOR ACTIONS (Upsert Section Content)
 // -------------------------------------------------------------------
+const closeSectionEditorModal = () => {
+  isEditSectionOpen.value = false
+  editingItemId.value = null
+  sectionEditError.value = ''
+}
+
+const openEditItemModal = (tab: string, item: any) => {
+  activeTab.value = tab
+  editingItemId.value = item.id
+  sectionEditError.value = ''
+
+  if (tab === 'links') {
+    linkForm.title = item.label || ''
+    linkForm.url = item.url || ''
+    linkForm.type = item.link_type || 'REPOSITORY'
+  } else if (tab === 'roles') {
+    roleForm.role_name = item.role_name || ''
+    roleForm.access_level = item.access_level || ''
+    roleForm.description = item.description || ''
+  } else if (tab === 'features') {
+    featureForm.feature_name = item.feature_name || ''
+    featureForm.description = item.description || ''
+    featureForm.build_date = item.build_date ? item.build_date.split('T')[0] : ''
+    featureForm.role_ids = item.roles?.map((r: any) => r.id) || []
+  } else if (tab === 'architecture') {
+    archLayerForm.layer_order = item.layer_order || 1
+    archLayerForm.layer_name = item.layer_name || ''
+    archLayerForm.layer_type = item.layer_type || 'Software Component'
+    archLayerForm.description = item.description || ''
+    archLayerForm.technologies = ''
+  } else if (tab === 'tech_stacks') {
+    techStackForm.category = item.category || 'FRONTEND'
+    techStackForm.stack_name = item.technology_name || ''
+    techStackForm.version = item.value || ''
+    techStackForm.description = ''
+  } else if (tab === 'history') {
+    historyForm.title = item.title || ''
+    historyForm.description = item.description || ''
+    historyForm.history_date = item.history_date ? item.history_date.split('T')[0] : ''
+  } else if (tab === 'team') {
+    teamForm.name = item.name || ''
+    teamForm.role = item.role || ''
+    teamForm.contact = item.contact || ''
+  }
+
+  isEditSectionOpen.value = true
+}
+
 const openSectionEditor = () => {
   sectionEditError.value = ''
+  sectionValidation.clearErrors()
+  editingItemId.value = null
   const cur = sectionsData.value || {}
 
   if (activeTab.value === 'about') {
@@ -748,6 +896,7 @@ const openSectionEditor = () => {
   } else if (activeTab.value === 'architecture') {
     archLayerForm.layer_order = (cur.architecture?.length || 0) + 1
     archLayerForm.layer_name = ''
+    archLayerForm.layer_type = 'Software Component'
     archLayerForm.description = ''
     archLayerForm.technologies = ''
   } else if (activeTab.value === 'roles') {
@@ -778,8 +927,96 @@ const openSectionEditor = () => {
   isEditSectionOpen.value = true
 }
 
+const validateSectionForm = (): boolean => {
+  sectionValidation.clearErrors()
+
+  if (activeTab.value === 'about') {
+    const ovErr = validateMinMax(aboutForm.overview, 'Ringkasan sistem (Overview)', 5, undefined, true)
+    if (ovErr) sectionValidation.setFieldError('overview', ovErr)
+    const objErr = validateMinMax(aboutForm.objective, 'Tujuan aplikasi (Objective)', 5, undefined, true)
+    if (objErr) sectionValidation.setFieldError('objective', objErr)
+    const tuErr = validateMinMax(aboutForm.target_user, 'Target pengguna', 3, undefined, true)
+    if (tuErr) sectionValidation.setFieldError('target_user', tuErr)
+  } else if (activeTab.value === 'information') {
+    const statusErr = validateMinMax(infoForm.status, 'Status operasional', 1, 50, false)
+    if (statusErr) sectionValidation.setFieldError('status', statusErr)
+    const fdTrimmed = infoForm.first_developed.trim()
+    if (fdTrimmed && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(fdTrimmed)) {
+      sectionValidation.setFieldError('first_developed', 'Format harus YYYY atau YYYY-MM-DD.')
+    }
+    const tuErr = validateMinMax(infoForm.total_users, 'Estimasi total pengguna', 1, 50, false)
+    if (tuErr) sectionValidation.setFieldError('total_users', tuErr)
+    const devErr = validateMinMax(infoForm.developer, 'Pengembang / Vendor utama', 1, 150, false)
+    if (devErr) sectionValidation.setFieldError('developer', devErr)
+  } else if (activeTab.value === 'links') {
+    const labelErr = validateMinMax(linkForm.title, 'Judul link', 2, 100, true)
+    if (labelErr) sectionValidation.setFieldError('label', labelErr)
+    const urlErr = validateUrl(linkForm.url, true) || (linkForm.url.trim().length > 255 ? 'URL maksimal 255 karakter.' : null)
+    if (urlErr) sectionValidation.setFieldError('url', urlErr)
+    const typeErr = validateMinMax(linkForm.type, 'Kategori link', 2, 50, true)
+    if (typeErr) sectionValidation.setFieldError('link_type', typeErr)
+  } else if (activeTab.value === 'architecture') {
+    const orderNum = Number(archLayerForm.layer_order)
+    if (!Number.isInteger(orderNum) || orderNum < 1) {
+      sectionValidation.setFieldError('layer_order', 'Urutan layer minimal 1.')
+    }
+    const nameErr = validateMinMax(archLayerForm.layer_name, 'Nama layer arsitektur', 2, 100, true)
+    if (nameErr) sectionValidation.setFieldError('layer_name', nameErr)
+  } else if (activeTab.value === 'tech_stacks') {
+    const catErr = validateMinMax(techStackForm.category, 'Kategori stack', 2, 100, true)
+    if (catErr) sectionValidation.setFieldError('category', catErr)
+    const techErr = validateMinMax(techStackForm.stack_name, 'Nama teknologi', 1, 100, true)
+    if (techErr) sectionValidation.setFieldError('technology_name', techErr)
+  } else if (activeTab.value === 'roles') {
+    const roleErr = validateMinMax(roleForm.role_name, 'Nama peran', 2, 100, true)
+    if (roleErr) sectionValidation.setFieldError('role_name', roleErr)
+    const accErr = validateMinMax(roleForm.access_level, 'Level akses', 0, 100, false)
+    if (accErr) sectionValidation.setFieldError('access_level', accErr)
+  } else if (activeTab.value === 'features') {
+    const featErr = validateMinMax(featureForm.feature_name, 'Nama fitur', 2, 150, true)
+    if (featErr) sectionValidation.setFieldError('feature_name', featErr)
+    const descErr = validateMinMax(featureForm.description, 'Deskripsi fitur', 3, undefined, true)
+    if (descErr) sectionValidation.setFieldError('description', descErr)
+  } else if (activeTab.value === 'history') {
+    const titleErr = validateMinMax(historyForm.title, 'Judul riwayat', 2, 150, true)
+    if (titleErr) sectionValidation.setFieldError('title', titleErr)
+    const dateErr = validateRequired(historyForm.history_date, 'Tanggal riwayat')
+    if (dateErr) sectionValidation.setFieldError('history_date', dateErr)
+    const descErr = validateMinMax(historyForm.description, 'Deskripsi perubahan', 3, undefined, true)
+    if (descErr) sectionValidation.setFieldError('description', descErr)
+  } else if (activeTab.value === 'team') {
+    const nameErr = validateMinMax(teamForm.name, 'Nama pengembang', 2, 150, true)
+    if (nameErr) sectionValidation.setFieldError('name', nameErr)
+    const roleErr = validateMinMax(teamForm.role, 'Peran / Jabatan tim', 2, 100, true)
+    if (roleErr) sectionValidation.setFieldError('role', roleErr)
+    const contactErr = validateMinMax(teamForm.contact, 'Kontak / Email', 0, 150, false)
+    if (contactErr) sectionValidation.setFieldError('contact', contactErr)
+  } else if (activeTab.value === 'documents') {
+    const fileErr = validateFile(documentForm.file, {
+      required: true,
+      allowedTypes: ALLOWED_DOCUMENT_MIMES,
+      allowedExtensions: ALLOWED_DOCUMENT_EXTENSIONS,
+      maxSizeMb: MAX_DOCUMENT_SIZE_MB,
+      label: 'Berkas dokumen',
+    })
+    if (fileErr) sectionValidation.setFieldError('file', fileErr)
+    const docNameErr = validateMinMax(documentForm.document_name, 'Nama dokumen', 2, 150, true)
+    if (docNameErr) sectionValidation.setFieldError('document_name', docNameErr)
+    const catErr = validateMinMax(documentForm.category, 'Kategori dokumen', 2, 100, true)
+    if (catErr) sectionValidation.setFieldError('category', catErr)
+    const verErr = validateMinMax(documentForm.version_number, 'Versi dokumen', 0, 30, false)
+    if (verErr) sectionValidation.setFieldError('version_number', verErr)
+  }
+
+  return !sectionValidation.hasErrors.value
+}
+
 const handleSaveSection = async () => {
   sectionEditError.value = ''
+  if (!validateSectionForm()) {
+    return
+  }
+
   isSubmittingSection.value = true
 
   const vId = selectedVersionId.value
@@ -816,77 +1053,232 @@ const handleSaveSection = async () => {
       })
       successMessage.value = 'Informasi umum sistem berhasil disimpan.'
     } else if (activeTab.value === 'links') {
-      await fetchApi<any>(`${basePath}/links`, {
-        method: 'POST',
-        body: {
-          link_type: linkForm.type,
-          label: linkForm.title.trim(),
-          url: linkForm.url.trim(),
-        },
-      })
-      successMessage.value = 'Link rujukan baru berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.links || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              link_type: linkForm.type,
+              label: linkForm.title.trim(),
+              url: linkForm.url.trim(),
+            }
+          }
+          return {
+            link_type: item.link_type,
+            label: item.label,
+            url: item.url,
+          }
+        })
+        await fetchApi<any>(`${basePath}/links`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Tautan rujukan berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/links`, {
+          method: 'POST',
+          body: {
+            link_type: linkForm.type,
+            label: linkForm.title.trim(),
+            url: linkForm.url.trim(),
+          },
+        })
+        successMessage.value = 'Link rujukan baru berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'tech_stacks') {
-      await fetchApi<any>(`${basePath}/tech-stacks`, {
-        method: 'POST',
-        body: {
-          category: techStackForm.category,
-          technology_name: techStackForm.stack_name.trim(),
-          value: techStackForm.version.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Komponen stack teknologi berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.tech_stacks || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              category: techStackForm.category,
+              technology_name: techStackForm.stack_name.trim(),
+              value: techStackForm.version.trim() || undefined,
+            }
+          }
+          return {
+            category: item.category,
+            technology_name: item.technology_name,
+            value: item.value || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/tech-stacks`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Komponen stack teknologi berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/tech-stacks`, {
+          method: 'POST',
+          body: {
+            category: techStackForm.category,
+            technology_name: techStackForm.stack_name.trim(),
+            value: techStackForm.version.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Komponen stack teknologi berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'architecture') {
-      await fetchApi<any>(`${basePath}/architecture`, {
-        method: 'POST',
-        body: {
-          layer_order: Number(archLayerForm.layer_order) || 1,
-          layer_name: archLayerForm.layer_name.trim(),
-          layer_type: 'Software Component',
-          description: archLayerForm.description?.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Lapisan arsitektur sistem berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.architecture || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              layer_order: Number(archLayerForm.layer_order) || 1,
+              layer_name: archLayerForm.layer_name.trim(),
+              layer_type: archLayerForm.layer_type?.trim() || 'Software Component',
+              description: archLayerForm.description?.trim() || undefined,
+            }
+          }
+          return {
+            layer_order: Number(item.layer_order) || 1,
+            layer_name: item.layer_name,
+            layer_type: item.layer_type || 'Software Component',
+            description: item.description || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/architecture`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Lapisan arsitektur berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/architecture`, {
+          method: 'POST',
+          body: {
+            layer_order: Number(archLayerForm.layer_order) || 1,
+            layer_name: archLayerForm.layer_name.trim(),
+            layer_type: archLayerForm.layer_type?.trim() || 'Software Component',
+            description: archLayerForm.description?.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Lapisan arsitektur sistem berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'roles') {
-      await fetchApi<any>(`${basePath}/roles`, {
-        method: 'POST',
-        body: {
-          role_name: roleForm.role_name.trim(),
-          access_level: roleForm.access_level.trim() || undefined,
-          description: roleForm.description.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Peran aplikasi baru berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.roles || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              id: item.id,
+              role_name: roleForm.role_name.trim(),
+              access_level: roleForm.access_level.trim() || undefined,
+              description: roleForm.description.trim() || undefined,
+            }
+          }
+          return {
+            id: item.id,
+            role_name: item.role_name,
+            access_level: item.access_level || undefined,
+            description: item.description || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/roles`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Peran aplikasi berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/roles`, {
+          method: 'POST',
+          body: {
+            role_name: roleForm.role_name.trim(),
+            access_level: roleForm.access_level.trim() || undefined,
+            description: roleForm.description.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Peran aplikasi baru berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'features') {
-      await fetchApi<any>(`${basePath}/features`, {
-        method: 'POST',
-        body: {
-          feature_name: featureForm.feature_name.trim(),
-          description: featureForm.description.trim(),
-          build_date: featureForm.build_date || undefined,
-          role_ids: featureForm.role_ids.length ? featureForm.role_ids : undefined,
-        },
-      })
-      successMessage.value = 'Fitur aplikasi baru berhasil ditambahkan.'
+      if (editingItemId.value) {
+        await fetchApi<any>(`${basePath}/features/${editingItemId.value}`, {
+          method: 'PUT',
+          body: {
+            feature_name: featureForm.feature_name.trim(),
+            description: featureForm.description.trim(),
+            build_date: featureForm.build_date || undefined,
+            role_ids: featureForm.role_ids,
+          },
+        })
+        successMessage.value = 'Fitur aplikasi berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/features`, {
+          method: 'POST',
+          body: {
+            feature_name: featureForm.feature_name.trim(),
+            description: featureForm.description.trim(),
+            build_date: featureForm.build_date || undefined,
+            role_ids: featureForm.role_ids.length ? featureForm.role_ids : undefined,
+          },
+        })
+        successMessage.value = 'Fitur aplikasi baru berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'history') {
-      await fetchApi<any>(`${basePath}/history`, {
-        method: 'POST',
-        body: {
-          title: historyForm.title.trim(),
-          description: historyForm.description.trim(),
-          history_date: historyForm.history_date,
-        },
-      })
-      successMessage.value = 'Riwayat rilis aplikasi berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.history || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              history_date: historyForm.history_date,
+              title: historyForm.title.trim(),
+              description: historyForm.description.trim(),
+            }
+          }
+          return {
+            history_date: item.history_date ? item.history_date.split('T')[0] : item.history_date,
+            title: item.title,
+            description: item.description,
+          }
+        })
+        await fetchApi<any>(`${basePath}/history`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Riwayat pengembangan berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/history`, {
+          method: 'POST',
+          body: {
+            title: historyForm.title.trim(),
+            description: historyForm.description.trim(),
+            history_date: historyForm.history_date,
+          },
+        })
+        successMessage.value = 'Riwayat rilis aplikasi berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'team') {
-      await fetchApi<any>(`${basePath}/team`, {
-        method: 'POST',
-        body: {
-          name: teamForm.name.trim(),
-          role: teamForm.role.trim(),
-          contact: teamForm.contact.trim() || undefined,
-        },
-      })
-      successMessage.value = 'Anggota tim pengembang berhasil ditambahkan.'
+      if (editingItemId.value) {
+        const existingList = sectionsData.value?.team || []
+        const updatedList = existingList.map((item: any) => {
+          if (item.id === editingItemId.value) {
+            return {
+              role: teamForm.role.trim(),
+              name: teamForm.name.trim(),
+              contact: teamForm.contact.trim() || undefined,
+            }
+          }
+          return {
+            role: item.role,
+            name: item.name,
+            contact: item.contact || undefined,
+          }
+        })
+        await fetchApi<any>(`${basePath}/team`, {
+          method: 'PUT',
+          body: { items: updatedList },
+        })
+        successMessage.value = 'Anggota tim pengembang berhasil diperbarui.'
+      } else {
+        await fetchApi<any>(`${basePath}/team`, {
+          method: 'POST',
+          body: {
+            name: teamForm.name.trim(),
+            role: teamForm.role.trim(),
+            contact: teamForm.contact.trim() || undefined,
+          },
+        })
+        successMessage.value = 'Anggota tim pengembang berhasil ditambahkan.'
+      }
     } else if (activeTab.value === 'documents') {
       if (!documentForm.file) {
         throw new Error('Berkas dokumen wajib dipilih.')
@@ -907,14 +1299,12 @@ const handleSaveSection = async () => {
       successMessage.value = 'Dokumen teknis berhasil diunggah dengan verifikasi SHA-256.'
     }
 
+    editingItemId.value = null
     isEditSectionOpen.value = false
     await loadSections()
   } catch (err: any) {
-    if (err.details && Array.isArray(err.details)) {
-      sectionEditError.value = err.details.map((d: any) => `${d.field ? d.field + ': ' : ''}${d.message}`).join(', ')
-    } else {
-      sectionEditError.value = err.message || 'Gagal menyimpan konten seksi dokumentasi.'
-    }
+    sectionEditError.value = sectionValidation.applyServerValidationErrors(err) || 'Gagal menyimpan konten seksi dokumentasi.'
+    toast.error('Gagal Menyimpan Seksi', sectionEditError.value)
   } finally {
     isSubmittingSection.value = false
   }
@@ -965,6 +1355,57 @@ const openDeleteRoleModal = (role: any) => {
   }
   deleteSectionItemError.value = ''
   showDeleteSectionItemModal.value = true
+}
+
+const isUploadingRoleUseCases = ref(false)
+
+const handleUploadRoleUseCases = async (files: File[]) => {
+  if (!appId.value || !selectedVersionId.value || !files?.length) return
+  isUploadingRoleUseCases.value = true
+  try {
+    const formData = new FormData()
+    for (const file of files) {
+      formData.append('files', file)
+    }
+    await fetchApi<any>(
+      `/applications/${appId.value}/versions/${selectedVersionId.value}/role-usecases`,
+      {
+        method: 'POST',
+        body: formData,
+      }
+    )
+    await loadSections()
+    toast.success('Berhasil', `${files.length} berkas use case berhasil diunggah.`)
+  } catch (err: any) {
+    toast.error(
+      'Gagal Mengunggah',
+      err?.data?.message || err?.message || 'Gagal mengunggah berkas use case.'
+    )
+  } finally {
+    isUploadingRoleUseCases.value = false
+  }
+}
+
+const handleDeleteRoleUseCase = async (attachment: any) => {
+  if (!appId.value || !selectedVersionId.value || !attachment?.id) return
+  isUploadingRoleUseCases.value = true
+  try {
+    await fetchApi<any>(
+      `/applications/${appId.value}/versions/${selectedVersionId.value}/role-usecases/${attachment.id}`,
+      {
+        method: 'DELETE',
+      }
+    )
+    await loadSections()
+    toast.success('Berhasil', 'Lampiran use case berhasil dihapus.')
+  } catch (err: any) {
+    toast.error(
+      'Gagal Menghapus',
+      err?.data?.message || err?.message || 'Gagal menghapus lampiran use case.'
+    )
+  } finally {
+    isUploadingRoleUseCases.value = false
+  }
 }
 
 const openDeleteFeatureModal = (feature: any) => {
@@ -1156,25 +1597,53 @@ const openAddFlowModal = (feature: any) => {
   flowForm.description = ''
   flowForm.file = null
   flowModalError.value = ''
+  flowValidation.clearErrors()
   isAddFlowModalOpen.value = true
 }
 
 const handleFlowFileChange = (e: Event) => {
+  flowValidation.clearFieldError('file')
   const target = e.target as HTMLInputElement
   if (target.files && target.files[0]) {
-    flowForm.file = target.files[0]
+    const file = target.files[0]
+    flowForm.file = file
+    const fileErr = validateFile(file, {
+      required: false,
+      allowedTypes: ALLOWED_IMAGE_MIMES,
+      maxSizeMb: MAX_IMAGE_SIZE_MB,
+      label: 'Gambar diagram',
+    })
+    if (fileErr) flowValidation.setFieldError('file', fileErr)
   }
 }
 
 const handleSubmitFlow = async () => {
-  if (!flowForm.flow_name.trim()) {
-    flowModalError.value = 'Nama alur proses wajib diisi.'
+  flowModalError.value = ''
+  flowValidation.clearErrors()
+
+  const nameErr = validateMinMax(flowForm.flow_name, 'Nama alur proses', 2, 150, true)
+  if (nameErr) flowValidation.setFieldError('flow_name', nameErr)
+
+  const typeErr = validateMinMax(flowForm.flow_type, 'Tipe alur', 2, 50, true)
+  if (typeErr) flowValidation.setFieldError('flow_type', typeErr)
+
+  const urlErr = validateUrl(flowForm.source_url, false) || (flowForm.source_url.trim().length > 255 ? 'URL maksimal 255 karakter.' : null)
+  if (urlErr) flowValidation.setFieldError('source_url', urlErr)
+
+  const fileErr = validateFile(flowForm.file, {
+    required: false,
+    allowedTypes: ALLOWED_IMAGE_MIMES,
+    maxSizeMb: MAX_IMAGE_SIZE_MB,
+    label: 'Gambar diagram',
+  })
+  if (fileErr) flowValidation.setFieldError('file', fileErr)
+
+  if (flowValidation.hasErrors.value) {
     return
   }
   if (!selectedFeatureForFlow.value || !selectedVersionId.value) return
 
   isSubmittingFlow.value = true
-  flowModalError.value = ''
   try {
     const formData = new FormData()
     formData.append('flow_name', flowForm.flow_name.trim())
@@ -1192,7 +1661,7 @@ const handleSubmitFlow = async () => {
     isAddFlowModalOpen.value = false
     await loadSections()
   } catch (err: any) {
-    flowModalError.value = err.message || 'Gagal menambahkan diagram alur.'
+    flowModalError.value = flowValidation.applyServerValidationErrors(err) || 'Gagal menambahkan diagram alur.'
   } finally {
     isSubmittingFlow.value = false
   }
@@ -1215,28 +1684,51 @@ const openAddScreenModal = (feature: any) => {
   screenForm.description = ''
   screenForm.file = null
   screenModalError.value = ''
+  screenValidation.clearErrors()
   isAddScreenModalOpen.value = true
 }
 
 const handleScreenFileChange = (e: Event) => {
+  screenValidation.clearFieldError('file')
   const target = e.target as HTMLInputElement
   if (target.files && target.files[0]) {
-    screenForm.file = target.files[0]
+    const file = target.files[0]
+    screenForm.file = file
     if (!screenForm.screen_name) {
-      screenForm.screen_name = target.files[0].name.replace(/\.[^/.]+$/, '')
+      screenForm.screen_name = file.name.replace(/\.[^/.]+$/, '')
+      screenValidation.clearFieldError('screen_name')
     }
+    const fileErr = validateFile(file, {
+      required: false,
+      allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      maxSizeMb: MAX_IMAGE_SIZE_MB,
+      label: 'Mockup layar',
+    })
+    if (fileErr) screenValidation.setFieldError('file', fileErr)
   }
 }
 
 const handleSubmitScreen = async () => {
-  if (!screenForm.screen_name.trim()) {
-    screenModalError.value = 'Nama tampilan layar wajib diisi.'
+  screenModalError.value = ''
+  screenValidation.clearErrors()
+
+  const nameErr = validateMinMax(screenForm.screen_name, 'Nama tampilan layar', 2, 150, true)
+  if (nameErr) screenValidation.setFieldError('screen_name', nameErr)
+
+  const fileErr = validateFile(screenForm.file, {
+    required: false,
+    allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    maxSizeMb: MAX_IMAGE_SIZE_MB,
+    label: 'Mockup layar',
+  })
+  if (fileErr) screenValidation.setFieldError('file', fileErr)
+
+  if (screenValidation.hasErrors.value) {
     return
   }
   if (!selectedFeatureForScreen.value || !selectedVersionId.value) return
 
   isSubmittingScreen.value = true
-  screenModalError.value = ''
   try {
     const formData = new FormData()
     formData.append('screen_name', screenForm.screen_name.trim())
@@ -1252,7 +1744,7 @@ const handleSubmitScreen = async () => {
     isAddScreenModalOpen.value = false
     await loadSections()
   } catch (err: any) {
-    screenModalError.value = err.message || 'Gagal menambahkan mockup layar.'
+    screenModalError.value = screenValidation.applyServerValidationErrors(err) || 'Gagal menambahkan mockup layar.'
   } finally {
     isSubmittingScreen.value = false
   }
@@ -1266,6 +1758,7 @@ const handleConfirmSubmitForReview = async () => {
 
   isSubmitting.value = true
   errorMessage.value = ''
+  submitModalError.value = ''
   successMessage.value = ''
   try {
     const res = await fetchApi<any>(
@@ -1276,14 +1769,28 @@ const handleConfirmSubmitForReview = async () => {
     successMessage.value = res.message || 'Versi berhasil diajukan untuk review.'
     await loadApp()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal mengajukan review versi.'
+    submitModalError.value = err.message || 'Gagal mengajukan review versi.'
+    errorMessage.value = submitModalError.value
   } finally {
     isSubmitting.value = false
   }
 }
 
 const handleAddVersion = async () => {
-  if (!newVersionNumber.value.trim()) return
+  const versionTrimmed = newVersionNumber.value.trim()
+  const noteTrimmed = newChangeNote.value.trim()
+  cloneModalError.value = ''
+  cloneValidation.clearErrors()
+
+  const verErr = validateSemVer(newVersionNumber.value, true)
+  if (verErr) cloneValidation.setFieldError('version_number', verErr)
+
+  const noteErr = validateMinMax(newChangeNote.value, 'Catatan perubahan', 5, undefined, true)
+  if (noteErr) cloneValidation.setFieldError('change_note', noteErr)
+
+  if (cloneValidation.hasErrors.value) {
+    return
+  }
 
   isCloning.value = true
   errorMessage.value = ''
@@ -1292,16 +1799,17 @@ const handleAddVersion = async () => {
     const res = await fetchApi<any>(`/applications/${appId.value}/versions`, {
       method: 'POST',
       body: {
-        version_number: newVersionNumber.value.trim(),
-        change_note: newChangeNote.value.trim() || undefined,
+        version_number: versionTrimmed,
+        change_note: noteTrimmed,
       },
     })
     successMessage.value = res.message || 'Versi baru berhasil dibuat melalui deep-cloning.'
     showCloneModal.value = false
+    cloneModalError.value = ''
     selectedVersionId.value = res.data?.id
     await loadApp()
   } catch (err: any) {
-    errorMessage.value = err.message || 'Gagal membuat versi baru.'
+    cloneModalError.value = cloneValidation.applyServerValidationErrors(err) || 'Gagal membuat versi baru.'
   } finally {
     isCloning.value = false
   }
@@ -1508,29 +2016,6 @@ onMounted(loadApp)
     </div>
 
     <template v-else-if="app">
-      <!-- Success/Error Global Banners -->
-      <div
-        v-if="successMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-      >
-        <div class="flex items-center gap-2">
-          <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>{{ successMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-      </div>
-
-      <div
-        v-if="errorMessage"
-        class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-      >
-        <div class="flex items-center gap-2">
-          <AlertCircle class="h-4 w-4 shrink-0 text-red-600" />
-          <span>{{ errorMessage }}</span>
-        </div>
-        <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
-      </div>
-
       <!-- APPLICATION HERO HEADER (PREMCO Character) -->
       <div class="mb-5 flex flex-col gap-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs lg:flex-row lg:items-center">
         <!-- Logo Icon -->
@@ -1634,7 +2119,7 @@ onMounted(loadApp)
           <button
             v-if="canSubmit"
             :disabled="isSubmitting"
-            @click="isSubmitModalOpen = true"
+            @click="submitModalError = ''; isSubmitModalOpen = true"
             class="button button-primary w-full h-10 text-xs font-semibold shadow-2xs cursor-pointer"
           >
             <Send class="h-3.5 w-3.5" :class="{ 'animate-pulse': isSubmitting }" />
@@ -1644,7 +2129,7 @@ onMounted(loadApp)
           <!-- Add New Version (Deep Clone) Button -->
           <button
             v-if="canCreateNewVersion"
-            @click="showCloneModal = true"
+            @click="cloneModalError = ''; showCloneModal = true"
             class="button button-secondary w-full h-10 text-xs font-semibold shadow-2xs"
           >
             <PlusCircle class="h-3.5 w-3.5 text-[#0066b3]" />
@@ -1696,7 +2181,7 @@ onMounted(loadApp)
                 Sedang dalam proses review persetujuan bertingkat. Seluruh konten terkunci dalam mode baca.
               </template>
               <template v-else-if="currentVersion.status === 'REJECTED'">
-                Pengajuan ditolak. Silakan periksa catatan revisi dan lakukan submit ulang setelah disunting.
+                Pengajuan ditolak. Silakan periksa catatan revisi dan lakukan submit ulang setelah diperbarui.
               </template>
               <template v-else>
                 Tahap penyusunan draf. Konten dapat diedit oleh PIC dan pengembang sebelum diajukan.
@@ -1737,7 +2222,7 @@ onMounted(loadApp)
                 Ditinjau oleh: <strong>{{ latestRejectionLog.approver.name }}</strong> ({{ latestRejectionLog.approver.job_title || 'Reviewer' }})
               </span>
               <span class="text-xs text-red-600 font-semibold">
-                Silakan sunting seksi dokumentasi di bawah, lalu klik <strong>Submit for Review</strong>.
+                Silakan ubah atau lengkapi seksi dokumentasi di bawah, lalu klik <strong>Submit for Review</strong>.
               </span>
             </div>
           </div>
@@ -1991,20 +2476,12 @@ onMounted(loadApp)
         <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-slate-200/80">
           <div class="flex items-center gap-2.5">
             <span class="text-sm font-bold text-slate-800">
-              {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : (activeTab === 'verify' ? 'Audit & Verifikasi Integritas Kriptografi' : `Konten: ${tabs.find(t => t.id === activeTab)?.label}`) }}
+              {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : (activeTab === 'verify' ? 'Audit & Verifikasi Integritas Kriptografi' : tabs.find(t => t.id === activeTab)?.label) }}
             </span>
             <span v-if="activeTab === 'verify'" class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
               <ShieldCheck class="w-3.5 h-3.5 text-emerald-600" /> Kriptografi & Sidik Jari File
             </span>
-            <template v-else-if="activeTab !== 'mindmap'">
-              <span v-if="isVersionEditable" class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Mode Sunting Aktif
-              </span>
-              <span v-else class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">
-                Terkunci (Read-Only)
-              </span>
-            </template>
-            <span v-else class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
+            <span v-else-if="activeTab === 'mindmap'" class="px-2.5 py-0.5 rounded-[30px] text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
               <Sparkles class="w-3.5 h-3.5 text-purple-600" /> Agregasi Real-Time (4 Cabang)
             </span>
           </div>
@@ -2012,14 +2489,16 @@ onMounted(loadApp)
           <!-- Section Action Buttons -->
           <button
             v-if="activeTab === 'mindmap'"
-            @click="mindmapSectionRef?.loadMindmap()"
-            class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            type="button"
+            @click="handleRefreshMindmap"
+            class="button button-secondary h-9 w-9 !p-0 rounded-xl flex items-center justify-center cursor-pointer shadow-2xs"
+            title="Muat ulang Mindmap"
+            aria-label="Muat ulang Mindmap"
           >
-            <RefreshCw class="w-3.5 h-3.5" />
-            <span>Segarkan Mindmap</span>
+            <RefreshCw class="w-4 h-4" />
           </button>
           <button
-            v-else-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify'"
+            v-else-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify' && activeTab !== 'roles'"
             @click="openSectionEditor"
             class="button button-primary text-xs h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
           >
@@ -2049,7 +2528,7 @@ onMounted(loadApp)
           </div>
 
           <!-- CRYPTOGRAPHIC VERIFICATION PANEL -->
-          <div v-show="activeTab === 'verify'">
+          <div v-if="canViewAudit" v-show="activeTab === 'verify'">
             <VerificationSection
               :appId="appId"
               :versionId="selectedVersionId"
@@ -2073,15 +2552,29 @@ onMounted(loadApp)
 
             <!-- Content Panel (Retains existing content smoothly during section refetch) -->
             <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
-              <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" /></div>
-              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" /></div>
-              <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @delete="openDeleteLinkModal" /></div>
-              <div v-show="activeTab === 'roles'"><RolesSection :roles="sectionsData.roles || []" :editable="isVersionEditable" @delete="openDeleteRoleModal" /></div>
-              <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" :editable="isVersionEditable" @delete-feature="openDeleteFeatureModal" @add-flow="openAddFlowModal" @delete-flow="openDeleteFlowModal" @add-screen="openAddScreenModal" @delete-screen="openDeleteScreenModal" /></div>
-              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @delete="openDeleteArchModal" /></div>
-              <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" :editable="isVersionEditable" @delete="openDeleteTechStackModal" /></div>
-              <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" :editable="isVersionEditable" @delete="openDeleteHistoryModal" /></div>
-              <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" :editable="isVersionEditable" @delete="openDeleteTeamModal" /></div>
+              <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
+              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
+              <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('links', item)" @delete="openDeleteLinkModal" /></div>
+              <div v-show="activeTab === 'roles'">
+                <RolesSection
+                  :roles="sectionsData.roles || []"
+                  :features="sectionsData.features || []"
+                  :attachments="sectionsData.role_use_cases || []"
+                  :uploading="isUploadingRoleUseCases"
+                  :editable="isVersionEditable"
+                  @add-role="openSectionEditor"
+                  @edit="(item) => openEditItemModal('roles', item)"
+                  @delete="openDeleteRoleModal"
+                  @select-feature="activeTab = 'features'"
+                  @upload-attachments="handleUploadRoleUseCases"
+                  @delete-attachment="handleDeleteRoleUseCase"
+                />
+              </div>
+              <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" :editable="isVersionEditable" @edit-feature="(item) => openEditItemModal('features', item)" @delete-feature="openDeleteFeatureModal" @add-flow="openAddFlowModal" @delete-flow="openDeleteFlowModal" @add-screen="openAddScreenModal" @delete-screen="openDeleteScreenModal" /></div>
+              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('architecture', item)" @delete="openDeleteArchModal" /></div>
+              <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('tech_stacks', item)" @delete="openDeleteTechStackModal" /></div>
+              <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('history', item)" @delete="openDeleteHistoryModal" /></div>
+              <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('team', item)" @delete="openDeleteTeamModal" /></div>
               <div v-show="activeTab === 'documents'">
                 <DocumentsSection
                   :appId="appId"
@@ -2121,15 +2614,21 @@ onMounted(loadApp)
             {{ editAppError }}
           </div>
 
-          <form @submit.prevent="handleUpdateApp" class="mt-4 space-y-4">
+          <form novalidate @submit.prevent="handleUpdateApp" class="mt-4 space-y-4">
             <!-- Application Icon Upload (1:1 Square) -->
-            <ImageUpload
-              v-model="editAppIconFile"
-              :current-image-url="app?.image_url"
-              type="icon"
-              label="Ikon / Logo Aplikasi"
-              hint="Format PNG, JPG, WebP, SVG • Rasio 1:1 • Maks. 10MB"
-            />
+            <div>
+              <ImageUpload
+                v-model="editAppIconFile"
+                :current-image-url="app?.image_url"
+                type="icon"
+                label="Ikon / Logo Aplikasi"
+                hint="Format PNG, JPG, WebP, SVG • Rasio 1:1 • Maks. 10MB"
+                @update:model-value="editAppValidation.clearFieldError('icon')"
+              />
+              <p v-if="editAppValidation.errors.icon" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editAppValidation.errors.icon }}
+              </p>
+            </div>
 
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -2138,62 +2637,86 @@ onMounted(loadApp)
               <input
                 v-model="editAppForm.application_name"
                 type="text"
-                required
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+                @input="editAppValidation.clearFieldError('application_name')"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
+                :class="editAppValidation.errors.application_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               />
+              <p v-if="editAppValidation.errors.application_name" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editAppValidation.errors.application_name }}
+              </p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Aplikasi</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Aplikasi <span class="text-red-500">*</span></label>
                 <select
                   v-model="editAppForm.application_type"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="editAppValidation.clearFieldError('application_type')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="editAppValidation.errors.application_type ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="WEB_APPLICATION">Web Application</option>
                   <option value="MOBILE_APPLICATION">Mobile Application</option>
                   <option value="BACKEND_SERVICE">Backend Service / API</option>
                   <option value="INTEGRATION_SYSTEM">Integration System</option>
                 </select>
+                <p v-if="editAppValidation.errors.application_type" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editAppValidation.errors.application_type }}
+                </p>
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">PIC Utama</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">PIC Utama <span class="text-red-500">*</span></label>
                 <select
                   v-model="editAppForm.pic_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="editAppValidation.clearFieldError('pic_id')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="editAppValidation.errors.pic_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="" disabled>Pilih PIC Utama</option>
                   <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
                 </select>
+                <p v-if="editAppValidation.errors.pic_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editAppValidation.errors.pic_id }}
+                </p>
               </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Target Approval Tier</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Target Approval Tier <span class="text-red-500">*</span></label>
                 <select
                   v-model="editAppForm.approval_tier_target"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="editAppValidation.clearFieldError('approval_tier_target')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="editAppValidation.errors.approval_tier_target ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="PIC">PIC</option>
                   <option value="TEAM_LEADER">Team Leader</option>
                   <option value="MANAGER">Manager</option>
                   <option value="VP">Vice President (VP)</option>
                 </select>
+                <p v-if="editAppValidation.errors.approval_tier_target" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editAppValidation.errors.approval_tier_target }}
+                </p>
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Status Pengembangan</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Status Pengembangan <span class="text-red-500">*</span></label>
                 <select
                   v-model="editAppForm.development_status"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="editAppValidation.clearFieldError('development_status')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="editAppValidation.errors.development_status ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="DEVELOPMENT">DEVELOPMENT</option>
                   <option value="PRODUCTION">PRODUCTION</option>
                   <option value="MAINTENANCE">MAINTENANCE</option>
                   <option value="DEPRECATED">DEPRECATED</option>
                 </select>
+                <p v-if="editAppValidation.errors.development_status" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editAppValidation.errors.development_status }}
+                </p>
               </div>
             </div>
 
@@ -2225,7 +2748,7 @@ onMounted(loadApp)
       <div
         v-if="isEditSectionOpen"
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isEditSectionOpen = false"
+        @click.self="closeSectionEditorModal"
       >
         <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -2235,7 +2758,7 @@ onMounted(loadApp)
               </h3>
               <p class="text-xs text-slate-500 mt-0.5">Simpan perubahan langsung ke dalam draf versi ini.</p>
             </div>
-            <button @click="isEditSectionOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+            <button @click="closeSectionEditorModal" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer">
               <X class="w-4 h-4" />
             </button>
           </div>
@@ -2244,84 +2767,113 @@ onMounted(loadApp)
             {{ sectionEditError }}
           </div>
 
-          <form @submit.prevent="handleSaveSection" class="mt-4 space-y-4">
+          <form novalidate @submit.prevent="handleSaveSection" class="mt-4 space-y-4">
             <!-- SECTION 1: ABOUT FORM -->
             <template v-if="activeTab === 'about'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Ringkasan Sistem (Overview) *</label>
                 <textarea
                   v-model="aboutForm.overview"
-                  required
                   rows="4"
                   placeholder="Jelaskan gambaran umum sistem..."
-                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('overview')"
+                  class="w-full p-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.overview ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 ></textarea>
+                <p v-if="sectionValidation.errors.overview" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.overview }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Tujuan Aplikasi (Objective) *</label>
                 <textarea
                   v-model="aboutForm.objective"
-                  required
                   rows="3"
                   placeholder="Jelaskan tujuan bisnis aplikasi..."
-                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('objective')"
+                  class="w-full p-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.objective ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 ></textarea>
+                <p v-if="sectionValidation.errors.objective" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.objective }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Target Pengguna (Target User) *</label>
                 <textarea
                   v-model="aboutForm.target_user"
-                  required
                   rows="2"
                   placeholder="Contoh: Seluruh pekerja divisi IT, Auditor..."
-                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('target_user')"
+                  class="w-full p-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.target_user ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 ></textarea>
+                <p v-if="sectionValidation.errors.target_user" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.target_user }}
+                </p>
               </div>
             </template>
 
             <!-- SECTION 2: INFORMATION FORM -->
             <template v-else-if="activeTab === 'information'">
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Status Operasional *</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Status Operasional</label>
                 <select
                   v-model="infoForm.status"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                  @change="sectionValidation.clearFieldError('status')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2"
+                  :class="sectionValidation.errors.status ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="INACTIVE">INACTIVE</option>
                   <option value="SUNSET">SUNSET</option>
                 </select>
+                <p v-if="sectionValidation.errors.status" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.status }}
+                </p>
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Tahun / Tanggal Awal Pengembangan *</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tahun / Tanggal Awal Pengembangan</label>
                 <input
                   v-model="infoForm.first_developed"
                   type="text"
-                  required
                   placeholder="Contoh: 2026 atau 2026-01-01"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('first_developed')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.first_developed ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.first_developed" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.first_developed }}
+                </p>
                 <p class="text-[10px] text-slate-400 mt-1">Dapat diisi tahun saja (misal: 2026) atau tanggal lengkap (YYYY-MM-DD).</p>
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Estimasi Total Pengguna *</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Estimasi Total Pengguna</label>
                 <input
                   v-model="infoForm.total_users"
                   type="text"
-                  required
                   placeholder="Contoh: 1,500+ Pekerja"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('total_users')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.total_users ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.total_users" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.total_users }}
+                </p>
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Pengembang / Vendor Utama *</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Pengembang / Vendor Utama</label>
                 <input
                   v-model="infoForm.developer"
                   type="text"
-                  required
                   placeholder="Contoh: Internal IT Digital Pertamina"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('developer')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.developer ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.developer" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.developer }}
+                </p>
               </div>
             </template>
 
@@ -2332,26 +2884,36 @@ onMounted(loadApp)
                 <input
                   v-model="linkForm.title"
                   type="text"
-                  required
                   placeholder="Contoh: Repository GitHub Backend"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('label')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.label ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.label" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.label }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">URL Lengkap *</label>
                 <input
                   v-model="linkForm.url"
                   type="url"
-                  required
                   placeholder="https://github.com/..."
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('url')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.url ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.url" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.url }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Link *</label>
                 <select
                   v-model="linkForm.type"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                  @change="sectionValidation.clearFieldError('link_type')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2"
+                  :class="sectionValidation.errors.link_type ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="REPOSITORY">Repository Source Code</option>
                   <option value="SWAGGER">Dokumentasi API / Swagger</option>
@@ -2360,6 +2922,9 @@ onMounted(loadApp)
                   <option value="FIGMA">Desain UI/UX Figma</option>
                   <option value="OTHER">Lainnya</option>
                 </select>
+                <p v-if="sectionValidation.errors.link_type" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.link_type }}
+                </p>
               </div>
             </template>
 
@@ -2371,26 +2936,35 @@ onMounted(loadApp)
                   v-model.number="archLayerForm.layer_order"
                   type="number"
                   min="1"
-                  required
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('layer_order')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.layer_order ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.layer_order" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.layer_order }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Layer Arsitektur *</label>
                 <input
                   v-model="archLayerForm.layer_name"
                   type="text"
-                  required
                   placeholder="Contoh: Presentation Layer / Frontend"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('layer_name')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.layer_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.layer_name" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.layer_name }}
+                </p>
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Teknologi Terkait</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tipe / Kategori Layer *</label>
                 <input
-                  v-model="archLayerForm.technologies"
+                  v-model="archLayerForm.layer_type"
                   type="text"
-                  placeholder="Contoh: Nuxt 3, Tailwind CSS, Pinia"
+                  required
+                  placeholder="Contoh: Software Component, Presentation Layer, Database, dll."
                   class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
                 />
               </div>
@@ -2411,7 +2985,9 @@ onMounted(loadApp)
                 <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Stack *</label>
                 <select
                   v-model="techStackForm.category"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                  @change="sectionValidation.clearFieldError('category')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2"
+                  :class="sectionValidation.errors.category ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="FRONTEND">Frontend Framework / Library</option>
                   <option value="BACKEND">Backend / Server Runtime</option>
@@ -2419,16 +2995,23 @@ onMounted(loadApp)
                   <option value="DEVOPS">DevOps & CI/CD</option>
                   <option value="INFRASTRUCTURE">Infrastruktur & Cloud</option>
                 </select>
+                <p v-if="sectionValidation.errors.category" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.category }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Teknologi *</label>
                 <input
                   v-model="techStackForm.stack_name"
                   type="text"
-                  required
                   placeholder="Contoh: Vue.js, Node.js, MySQL..."
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('technology_name')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.technology_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.technology_name" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.technology_name }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Versi Rilis</label>
@@ -2457,10 +3040,14 @@ onMounted(loadApp)
                 <input
                   v-model="roleForm.role_name"
                   type="text"
-                  required
                   placeholder="Contoh: Admin Divisi, Operator Lapangan, Auditor"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('role_name')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.role_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.role_name" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.role_name }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Level Akses</label>
@@ -2468,8 +3055,13 @@ onMounted(loadApp)
                   v-model="roleForm.access_level"
                   type="text"
                   placeholder="Contoh: Full Access, Read-Only, Approval Tier 1"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('access_level')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.access_level ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.access_level" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.access_level }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Hak Akses Peran</label>
@@ -2489,20 +3081,28 @@ onMounted(loadApp)
                 <input
                   v-model="featureForm.feature_name"
                   type="text"
-                  required
                   placeholder="Contoh: Autentikasi SSO & 2FA, Dashboard Real-Time"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('feature_name')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.feature_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.feature_name" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.feature_name }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Fitur *</label>
                 <textarea
                   v-model="featureForm.description"
-                  required
                   rows="3"
                   placeholder="Jelaskan fungsi fitur dan alur bisnis singkat..."
-                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('description')"
+                  class="w-full p-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.description ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 ></textarea>
+                <p v-if="sectionValidation.errors.description" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.description }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Implementasi / Rilis</label>
@@ -2540,29 +3140,41 @@ onMounted(loadApp)
                 <input
                   v-model="historyForm.title"
                   type="text"
-                  required
                   placeholder="Contoh: Rilis Versi 1.2.0 - Peningkatan Modul Notifikasi"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('title')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.title ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.title" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.title }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Riwayat *</label>
                 <input
                   v-model="historyForm.history_date"
                   type="date"
-                  required
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @change="sectionValidation.clearFieldError('history_date')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.history_date ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.history_date" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.history_date }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Perubahan *</label>
                 <textarea
                   v-model="historyForm.description"
-                  required
                   rows="3"
                   placeholder="Rincian catatan rilis, bug fix, atau fitur baru yang disertakan..."
-                  class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('description')"
+                  class="w-full p-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.description ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 ></textarea>
+                <p v-if="sectionValidation.errors.description" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.description }}
+                </p>
               </div>
             </template>
 
@@ -2573,20 +3185,28 @@ onMounted(loadApp)
                 <input
                   v-model="teamForm.name"
                   type="text"
-                  required
                   placeholder="Contoh: Ahmad Rizki, S.Kom"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('name')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.name" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.name }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Peran / Jabatan Tim *</label>
                 <input
                   v-model="teamForm.role"
                   type="text"
-                  required
                   placeholder="Contoh: Lead Architect, Backend Engineer, UI/UX Designer"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('role')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.role ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.role" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.role }}
+                </p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Kontak / Email</label>
@@ -2594,40 +3214,53 @@ onMounted(loadApp)
                   v-model="teamForm.contact"
                   type="text"
                   placeholder="Contoh: ahmad.rizki@pertamina.com atau +628123456789"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('contact')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.contact ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.contact" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.contact }}
+                </p>
               </div>
             </template>
 
             <!-- SECTION 10: DOCUMENTS FORM -->
             <template v-else-if="activeTab === 'documents'">
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Berkas Dokumen (PDF, DOC, XLS, ZIP) *</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Berkas Dokumen (PDF, DOC, XLS, ZIP, PNG, JPG) *</label>
                 <input
                   type="file"
-                  required
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.zip"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,.png,.jpg,.jpeg"
                   @change="handleDocumentFileChange"
                   class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
                 />
-                <p class="text-[10px] text-slate-400 mt-1">Ukuran maksimal berkas 50MB. Sidik jari kriptografi SHA-256 akan otomatis dihitung secara streaming.</p>
+                <p v-if="sectionValidation.errors.file" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.file }}
+                </p>
+                <p class="text-[10px] text-slate-400 mt-1">Ukuran maksimal berkas 25MB. Sidik jari kriptografi SHA-256 akan otomatis dihitung secara streaming.</p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Dokumen *</label>
                 <input
                   v-model="documentForm.document_name"
                   type="text"
-                  required
                   placeholder="Contoh: Dokumen FSD Sistem KMS"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  @input="sectionValidation.clearFieldError('document_name')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                  :class="sectionValidation.errors.document_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 />
+                <p v-if="sectionValidation.errors.document_name" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ sectionValidation.errors.document_name }}
+                </p>
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Dokumen *</label>
                   <select
                     v-model="documentForm.category"
-                    class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                    @change="sectionValidation.clearFieldError('category')"
+                    class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2"
+                    :class="sectionValidation.errors.category ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                   >
                     <option value="FSD">FSD (Functional Spec)</option>
                     <option value="BRD">BRD (Business Req)</option>
@@ -2637,6 +3270,9 @@ onMounted(loadApp)
                     <option value="USER_MANUAL">User Manual / Guide</option>
                     <option value="OTHER">Lainnya</option>
                   </select>
+                  <p v-if="sectionValidation.errors.category" class="mt-1 text-[11px] font-medium text-red-600">
+                    {{ sectionValidation.errors.category }}
+                  </p>
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">Versi Dokumen</label>
@@ -2644,8 +3280,13 @@ onMounted(loadApp)
                     v-model="documentForm.version_number"
                     type="text"
                     placeholder="1.0.0"
-                    class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    @input="sectionValidation.clearFieldError('version_number')"
+                    class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                    :class="sectionValidation.errors.version_number ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                   />
+                  <p v-if="sectionValidation.errors.version_number" class="mt-1 text-[11px] font-medium text-red-600">
+                    {{ sectionValidation.errors.version_number }}
+                  </p>
                 </div>
               </div>
               <div>
@@ -2660,10 +3301,10 @@ onMounted(loadApp)
             </template>
 
             <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button type="button" @click="isEditSectionOpen = false" class="button button-secondary text-xs">Batal</button>
-              <button type="submit" :disabled="isSubmittingSection" class="button button-primary text-xs flex items-center gap-2">
+              <button type="button" @click="closeSectionEditorModal" class="button button-secondary text-xs cursor-pointer">Batal</button>
+              <button type="submit" :disabled="isSubmittingSection" class="button button-primary text-xs flex items-center gap-2 cursor-pointer shadow-2xs">
                 <Loader2 v-if="isSubmittingSection" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingSection ? 'Menyimpan...' : (activeTab === 'documents' ? 'Unggah Dokumen' : (['about', 'information'].includes(activeTab) ? 'Simpan Perubahan' : 'Tambahkan Item')) }}</span>
+                <span>{{ isSubmittingSection ? 'Menyimpan...' : (activeTab === 'documents' ? 'Unggah Dokumen' : (editingItemId || ['about', 'information'].includes(activeTab) ? 'Simpan Perubahan' : 'Tambahkan Item')) }}</span>
               </button>
             </div>
           </form>
@@ -2684,26 +3325,44 @@ onMounted(loadApp)
             Seluruh 10 seksi dokumentasi dan file dari versi aktif saat ini akan di-kloning secara otomatis ke dalam versi draf baru.
           </p>
 
-          <form @submit.prevent="handleAddVersion" class="mt-4 space-y-4">
+          <div
+            v-if="cloneModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs leading-relaxed"
+          >
+            {{ cloneModalError }}
+          </div>
+
+          <form novalidate @submit.prevent="handleAddVersion" class="mt-4 space-y-4">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Versi (SemVer)</label>
               <input
                 v-model="newVersionNumber"
                 type="text"
-                required
                 placeholder="Contoh: 1.1.0 atau 2.0.0"
-                class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono outline-none focus:border-[#0066b3]"
+                @input="cloneValidation.clearFieldError('version_number')"
+                class="w-full rounded-xl border px-3.5 py-2 text-xs font-mono outline-none focus:ring-2"
+                :class="cloneValidation.errors.version_number ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               />
+              <p v-if="cloneValidation.errors.version_number" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ cloneValidation.errors.version_number }}
+              </p>
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Perubahan (Change Note)</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Catatan Perubahan (Change Note) <span class="text-slate-400 font-normal">(min. 5 karakter)</span>
+              </label>
               <textarea
                 v-model="newChangeNote"
                 rows="3"
-                placeholder="Jelaskan ringkasan perubahan di versi ini..."
-                class="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-[#0066b3]"
+                placeholder="Jelaskan ringkasan perubahan di versi ini (minimal 5 karakter)..."
+                @input="cloneValidation.clearFieldError('change_note')"
+                class="w-full rounded-xl border p-3 text-xs outline-none focus:ring-2"
+                :class="cloneValidation.errors.change_note ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               ></textarea>
+              <p v-if="cloneValidation.errors.change_note" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ cloneValidation.errors.change_note }}
+              </p>
             </div>
 
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -2818,6 +3477,14 @@ onMounted(loadApp)
           >
             <ShieldCheck class="w-4 h-4 text-[#0066b3] shrink-0 mt-0.5" />
             <span>Setelah diajukan, status versi akan beralih ke <strong>IN_REVIEW</strong> dan seluruh seksi dokumentasi akan terkunci otomatis (<em>read-only</em>) hingga disetujui.</span>
+          </div>
+
+          <div
+            v-if="submitModalError"
+            class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed flex items-start gap-2"
+          >
+            <XCircle class="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <span>{{ submitModalError }}</span>
           </div>
 
           <!-- Action Buttons -->
@@ -2982,7 +3649,7 @@ onMounted(loadApp)
             <span>{{ appActionError }}</span>
           </div>
 
-          <form @submit.prevent="handleProcessAppAction" class="space-y-4">
+          <form novalidate @submit.prevent="handleProcessAppAction" class="space-y-4">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">
                 Catatan Review {{ appActionType === 'REJECTED' ? '(Wajib Diisi minimal 5 karakter)' : '(Opsional)' }}
@@ -2990,10 +3657,14 @@ onMounted(loadApp)
               <textarea
                 v-model="appActionComments"
                 rows="3"
-                :required="appActionType === 'REJECTED'"
                 :placeholder="appActionType === 'APPROVED' ? 'Tambahkan catatan jika diperlukan...' : 'Tuliskan alasan penolakan dan poin revisi (min. 5 karakter)...'"
-                class="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-[#0066b3]"
+                @input="appActionValidation.clearFieldError('comments')"
+                class="w-full rounded-xl border p-3 text-xs outline-none focus:ring-2"
+                :class="appActionValidation.errors.comments ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               ></textarea>
+              <p v-if="appActionValidation.errors.comments" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ appActionValidation.errors.comments }}
+              </p>
             </div>
 
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -3607,23 +4278,29 @@ onMounted(loadApp)
             {{ flowModalError }}
           </div>
 
-          <form @submit.prevent="handleSubmitFlow" class="mt-4 space-y-3.5">
+          <form novalidate @submit.prevent="handleSubmitFlow" class="mt-4 space-y-3.5">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Nama Alur Proses *</label>
               <input
                 v-model="flowForm.flow_name"
                 type="text"
-                required
                 placeholder="Contoh: Alur Persetujuan Dokumen"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                @input="flowValidation.clearFieldError('flow_name')"
+                class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                :class="flowValidation.errors.flow_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               />
+              <p v-if="flowValidation.errors.flow_name" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ flowValidation.errors.flow_name }}
+              </p>
             </div>
 
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Tipe / Notasi Alur *</label>
               <select
                 v-model="flowForm.flow_type"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                @change="flowValidation.clearFieldError('flow_type')"
+                class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2"
+                :class="flowValidation.errors.flow_type ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               >
                 <option value="BPMN">BPMN (Business Process Model)</option>
                 <option value="UML_SEQUENCE">UML Sequence Diagram</option>
@@ -3633,6 +4310,9 @@ onMounted(loadApp)
                 <option value="ARCHITECTURE">System Architecture Flow</option>
                 <option value="OTHER">Lainnya</option>
               </select>
+              <p v-if="flowValidation.errors.flow_type" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ flowValidation.errors.flow_type }}
+              </p>
             </div>
 
             <div>
@@ -3641,8 +4321,13 @@ onMounted(loadApp)
                 v-model="flowForm.source_url"
                 type="url"
                 placeholder="https://www.figma.com/board/... atau Miro URL"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                @input="flowValidation.clearFieldError('source_url')"
+                class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                :class="flowValidation.errors.source_url ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               />
+              <p v-if="flowValidation.errors.source_url" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ flowValidation.errors.source_url }}
+              </p>
             </div>
 
             <div>
@@ -3663,7 +4348,10 @@ onMounted(loadApp)
                 @change="handleFlowFileChange"
                 class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
               />
-              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP, SVG (Maks. 5MB)</p>
+              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP, SVG (Maks. 10MB)</p>
+              <p v-if="flowValidation.errors.file" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ flowValidation.errors.file }}
+              </p>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -3712,16 +4400,20 @@ onMounted(loadApp)
             {{ screenModalError }}
           </div>
 
-          <form @submit.prevent="handleSubmitScreen" class="mt-4 space-y-3.5">
+          <form novalidate @submit.prevent="handleSubmitScreen" class="mt-4 space-y-3.5">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Nama Tampilan Layar *</label>
               <input
                 v-model="screenForm.screen_name"
                 type="text"
-                required
                 placeholder="Contoh: Formulir Pendaftaran Permohonan"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                @input="screenValidation.clearFieldError('screen_name')"
+                class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
+                :class="screenValidation.errors.screen_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               />
+              <p v-if="screenValidation.errors.screen_name" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ screenValidation.errors.screen_name }}
+              </p>
             </div>
 
             <div>
@@ -3742,7 +4434,10 @@ onMounted(loadApp)
                 @change="handleScreenFileChange"
                 class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
               />
-              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP (Maks. 5MB)</p>
+              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP (Maks. 10MB)</p>
+              <p v-if="screenValidation.errors.file" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ screenValidation.errors.file }}
+              </p>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">

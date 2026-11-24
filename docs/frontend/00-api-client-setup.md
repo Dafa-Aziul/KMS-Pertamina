@@ -29,9 +29,19 @@ Backend hanya mengizinkan **satu origin** (`CLIENT_URL` di `.env`, default `http
 - Header yang diizinkan: `Content-Type`, `Authorization`
 - Kalau FE jalan di port/origin lain, minta backend ubah `CLIENT_URL`, kalau tidak browser akan memblokir request dengan error CORS.
 
-## 4. Rate limit
+## 4. Rate limit (Per-Domain & Berbasis User)
 
-`1000 request / 15 menit / IP`. Kalau lewat: HTTP `429` dengan `{ "success": false, "error": "RATE_LIMIT_EXCEEDED" }`. Pakai debounce untuk search, dan jangan polling agresif (pakai SSE untuk notifikasi).
+Backend menerapkan rate limiting berjenjang per domain (bukan global IP tunggal) dengan header standar `RateLimit-*`. Untuk endpoint terautentikasi, kuota dihitung per `userId` agar pengguna di satu jaringan kantor/NAT tidak saling memblokir:
+
+- **Login (`POST /auth/login`)**: 10 percobaan gagal / 15 menit per `IP + email` + safety-net 50 req / 15 menit per `IP`.
+- **Ubah Password (`PATCH /auth/change-password`)**: 5 req / 15 menit per `userId`.
+- **AI Chat & Reindex**: 15 req / 1 menit (`/ai/chat`) & 5 req / 15 menit (`/ai/reindex*`) per `userId`.
+- **Upload & Transaksi Berat**: 30 req / 5 menit per `userId` (Multer upload, `addVersion`, `submit`, `approval action`).
+- **Search, Mindmap, Dashboard, & Verify**: 60 req / 1 menit per `userId`.
+- **CRUD Standar**: 120 req / 1 menit (Write) & 300 req / 1 menit (Read) per `userId`.
+- **Exempt**: `/storage/public/*`, `/api-docs*`, SSE `GET /notifications/stream`, dan `GET /`.
+
+Jika melewati batas: HTTP `429` dengan `{ "success": false, "error": "RATE_LIMIT_EXCEEDED" }` (atau kode spesifik tier seperti `AUTH_RATE_LIMIT_EXCEEDED`, `AI_RATE_LIMIT_EXCEEDED`). Pakai debounce untuk search, dan jangan polling agresif (pakai SSE untuk notifikasi).
 
 ## 5. Contoh API client (`fetch`, framework-agnostic)
 

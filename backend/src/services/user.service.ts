@@ -13,6 +13,29 @@ import {
 } from '@/validations/rbac.validation';
 
 export class UserService {
+  /**
+   * Ensures all target application IDs exist before writing user_applications records.
+   */
+  private static async validateApplicationIdsExist(
+    tx: any,
+    applicationIds: string[]
+  ): Promise<void> {
+    const uniqueIds = Array.from(new Set(applicationIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+
+    const existingApps = await tx.applications.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true }
+    });
+
+    if (existingApps.length !== uniqueIds.length) {
+      throw AppError.notFound(
+        'APPLICATION_NOT_FOUND',
+        'Satu atau lebih aplikasi yang dipilih tidak ditemukan.'
+      );
+    }
+  }
+
   static async listUserOptions(filters?: { search?: string; functionId?: string; roleCode?: string }) {
     const where: any = { status: 'ACTIVE' };
 
@@ -172,6 +195,7 @@ export class UserService {
       });
 
       if (input.application_ids && input.application_ids.length > 0) {
+        await this.validateApplicationIdsExist(tx, input.application_ids);
         await tx.user_applications.createMany({
           data: input.application_ids.map((appId) => ({
             user_id: newUser.id,
@@ -296,6 +320,21 @@ export class UserService {
     const result = await prisma.$transaction(async (tx) => {
       const user = await tx.users.findUnique({ where: { id: userId }, select: { id: true, name: true } });
       if (!user) throw AppError.notFound('USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
+
+      await this.validateApplicationIdsExist(tx, input.application_ids);
+
+      const picApps = await tx.applications.findMany({
+        where: { pic_id: userId },
+        select: { id: true, application_name: true }
+      });
+      const requestedSet = new Set(input.application_ids);
+      const missingPicApps = picApps.filter((a) => !requestedSet.has(a.id));
+      if (missingPicApps.length > 0) {
+        throw AppError.badRequest(
+          'CANNOT_REMOVE_PIC',
+          `Pengguna masih menjadi PIC Utama pada aplikasi ${missingPicApps.map((a) => a.application_name).join(', ')}. Ubah PIC aplikasi terlebih dahulu sebelum mencabut aksesnya.`
+        );
+      }
 
       await tx.user_applications.deleteMany({ where: { user_id: userId } });
 

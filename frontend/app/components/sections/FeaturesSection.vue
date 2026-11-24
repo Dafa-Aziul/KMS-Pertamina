@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Plus,
   Trash2,
+  Pencil,
   X,
   Maximize2,
 } from 'lucide-vue-next'
@@ -22,6 +23,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete-feature', feature: any): void
+  (e: 'edit-feature', feature: any): void
   (e: 'add-flow', feature: any): void
   (e: 'delete-flow', payload: { feature: any; flow: any }): void
   (e: 'add-screen', feature: any): void
@@ -89,7 +91,16 @@ const closeLightbox = () => {
           </div>
         </button>
 
-        <div class="flex items-center gap-2 shrink-0 ml-3">
+        <div class="flex items-center gap-1.5 shrink-0 ml-3">
+          <button
+            v-if="editable"
+            type="button"
+            @click.stop="emit('edit-feature', feature)"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+            title="Edit fitur ini"
+          >
+            <Pencil class="w-4 h-4" />
+          </button>
           <button
             v-if="editable"
             type="button"

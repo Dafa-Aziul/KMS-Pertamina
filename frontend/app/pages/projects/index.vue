@@ -19,6 +19,15 @@ import ImageUpload from '~/components/ui/ImageUpload.vue'
 import CardGridSkeleton from '~/components/skeletons/CardGridSkeleton.vue'
 import AppPagination from '~/components/ui/AppPagination.vue'
 import { assetUrl } from '~/composables/useApi'
+import {
+  useFormValidation,
+  validateRequired,
+  validateMinMax,
+  validateFile,
+  validateDistinctValues,
+  ALLOWED_PROJECT_IMAGE_MIMES,
+  MAX_IMAGE_SIZE_MB,
+} from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
@@ -27,8 +36,16 @@ import { useProjectQueries } from '~/composables/useProjectQueries'
 
 const functions = useState<any[]>('cached_functions_list', () => [])
 const userOptions = ref<any[]>([])
+const toast = useToast()
 const errorMessage = ref('')
 const formSuccess = ref('')
+
+watch(formSuccess, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    formSuccess.value = ''
+  }
+})
 
 const search = ref('')
 const functionId = ref('')
@@ -102,6 +119,72 @@ const loadUserOptions = async () => {
   }
 }
 
+const createValidation = useFormValidation()
+const editValidation = useFormValidation()
+
+const clearCreateLeadershipErrors = () => {
+  createValidation.clearFieldError('team_leader_id')
+  createValidation.clearFieldError('manager_id')
+  createValidation.clearFieldError('vp_id')
+}
+
+const clearEditLeadershipErrors = () => {
+  editValidation.clearFieldError('team_leader_id')
+  editValidation.clearFieldError('manager_id')
+  editValidation.clearFieldError('vp_id')
+}
+
+const getTeamLeaderOptions = (functionId: string, currentId?: string) => {
+  return userOptions.value.filter(
+    (u) =>
+      (currentId && u.id === currentId) ||
+      ((!functionId || u.function_id === functionId) &&
+        (u.role_code === 'ROLE_TEAM_LEADER' || u.role_code === 'ROLE_SUPER_ADMIN'))
+  )
+}
+
+const getManagerOptions = (functionId: string, currentId?: string) => {
+  return userOptions.value.filter(
+    (u) =>
+      (currentId && u.id === currentId) ||
+      ((!functionId || u.function_id === functionId) &&
+        (u.role_code === 'ROLE_MANAGER' || u.role_code === 'ROLE_SUPER_ADMIN'))
+  )
+}
+
+const getVpOptions = (currentId?: string) => {
+  return userOptions.value.filter(
+    (u) =>
+      (currentId && u.id === currentId) ||
+      u.role_code === 'ROLE_VP' ||
+      u.role_code === 'ROLE_SUPER_ADMIN'
+  )
+}
+
+const onCreateFunctionChange = () => {
+  createValidation.clearFieldError('function_id')
+  const validTl = getTeamLeaderOptions(projectForm.function_id)
+  if (projectForm.team_leader_id && !validTl.some((u) => u.id === projectForm.team_leader_id)) {
+    projectForm.team_leader_id = ''
+  }
+  const validMgr = getManagerOptions(projectForm.function_id)
+  if (projectForm.manager_id && !validMgr.some((u) => u.id === projectForm.manager_id)) {
+    projectForm.manager_id = ''
+  }
+}
+
+const onEditFunctionChange = () => {
+  editValidation.clearFieldError('function_id')
+  const validTl = getTeamLeaderOptions(editProjectForm.function_id)
+  if (editProjectForm.team_leader_id && !validTl.some((u) => u.id === editProjectForm.team_leader_id)) {
+    editProjectForm.team_leader_id = ''
+  }
+  const validMgr = getManagerOptions(editProjectForm.function_id)
+  if (editProjectForm.manager_id && !validMgr.some((u) => u.id === editProjectForm.manager_id)) {
+    editProjectForm.manager_id = ''
+  }
+}
+
 const resetForm = () => {
   projectForm.project_name = ''
   projectForm.function_id = functions.value[0]?.id || ''
@@ -111,6 +194,7 @@ const resetForm = () => {
   projectForm.vp_id = ''
   projectBannerFile.value = null
   formError.value = ''
+  createValidation.clearErrors()
 }
 
 const openCreateModal = async () => {
@@ -126,12 +210,30 @@ const openCreateModal = async () => {
 
 const handleCreateProject = async () => {
   formError.value = ''
-  if (!projectForm.project_name.trim()) {
-    formError.value = 'Nama proyek wajib diisi.'
-    return
-  }
-  if (!projectForm.function_id) {
-    formError.value = 'Divisi (Fungsi) wajib dipilih.'
+  createValidation.clearErrors()
+
+  const nameErr = validateMinMax(projectForm.project_name, 'Nama proyek', 3, 150, true)
+  if (nameErr) createValidation.setFieldError('project_name', nameErr)
+
+  const fnErr = validateRequired(projectForm.function_id, 'Divisi / Fungsi')
+  if (fnErr) createValidation.setFieldError('function_id', fnErr)
+
+  const distinctErrs = validateDistinctValues([
+    { field: 'team_leader_id', label: 'Team Leader', value: projectForm.team_leader_id },
+    { field: 'manager_id', label: 'Manager', value: projectForm.manager_id },
+    { field: 'vp_id', label: 'Vice President (VP)', value: projectForm.vp_id },
+  ])
+  Object.entries(distinctErrs).forEach(([field, msg]) => createValidation.setFieldError(field, msg))
+
+  const imgErr = validateFile(projectBannerFile.value, {
+    required: false,
+    allowedTypes: ALLOWED_PROJECT_IMAGE_MIMES,
+    maxSizeMb: MAX_IMAGE_SIZE_MB,
+    label: 'Banner proyek',
+  })
+  if (imgErr) createValidation.setFieldError('image', imgErr)
+
+  if (createValidation.hasErrors.value) {
     return
   }
 
@@ -165,7 +267,7 @@ const handleCreateProject = async () => {
     isCreateOpen.value = false
     invalidateProjects(); await loadProjects()
   } catch (err: any) {
-    formError.value = err.message || 'Gagal menambahkan proyek.'
+    formError.value = createValidation.applyServerValidationErrors(err) || 'Gagal menambahkan proyek.'
   } finally {
     isSubmitting.value = false
   }
@@ -190,13 +292,36 @@ const openEditModal = async (project: any) => {
   editProjectForm.manager_id = project.manager?.id || project.manager_id || ''
   editProjectForm.vp_id = project.vp?.id || project.vp_id || ''
   editFormError.value = ''
+  editValidation.clearErrors()
   isEditOpen.value = true
 }
 
 const handleUpdateProject = async () => {
   editFormError.value = ''
-  if (!editProjectForm.project_name.trim()) {
-    editFormError.value = 'Nama proyek wajib diisi.'
+  editValidation.clearErrors()
+
+  const nameErr = validateMinMax(editProjectForm.project_name, 'Nama proyek', 3, 150, true)
+  if (nameErr) editValidation.setFieldError('project_name', nameErr)
+
+  const fnErr = validateRequired(editProjectForm.function_id, 'Divisi / Fungsi')
+  if (fnErr) editValidation.setFieldError('function_id', fnErr)
+
+  const distinctErrs = validateDistinctValues([
+    { field: 'team_leader_id', label: 'Team Leader', value: editProjectForm.team_leader_id },
+    { field: 'manager_id', label: 'Manager', value: editProjectForm.manager_id },
+    { field: 'vp_id', label: 'Vice President (VP)', value: editProjectForm.vp_id },
+  ])
+  Object.entries(distinctErrs).forEach(([field, msg]) => editValidation.setFieldError(field, msg))
+
+  const imgErr = validateFile(editProjectBannerFile.value, {
+    required: false,
+    allowedTypes: ALLOWED_PROJECT_IMAGE_MIMES,
+    maxSizeMb: MAX_IMAGE_SIZE_MB,
+    label: 'Banner proyek',
+  })
+  if (imgErr) editValidation.setFieldError('image', imgErr)
+
+  if (editValidation.hasErrors.value) {
     return
   }
 
@@ -232,7 +357,7 @@ const handleUpdateProject = async () => {
     isEditOpen.value = false
     await loadProjects()
   } catch (err: any) {
-    editFormError.value = err.message || 'Gagal memperbarui proyek.'
+    editFormError.value = editValidation.applyServerValidationErrors(err) || 'Gagal memperbarui proyek.'
   } finally {
     isSubmittingEdit.value = false
   }
@@ -283,18 +408,6 @@ onMounted(() => {
         <Plus class="h-4 w-4" />
         <span>Tambah Proyek Baru</span>
       </button>
-    </div>
-
-    <!-- Success Feedback Banner -->
-    <div
-      v-if="formSuccess"
-      class="mb-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-    >
-      <div class="flex items-center gap-2">
-        <CheckCircle2 class="h-4 w-4 text-emerald-600" />
-        <span>{{ formSuccess }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="formSuccess = ''">✕</button>
     </div>
 
     <!-- Toolbar (Compact & Inline ala PREMCO) -->
@@ -453,142 +566,179 @@ onMounted(() => {
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
         @click.self="isCreateOpen = false"
       >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] flex flex-col overflow-hidden">
+          <!-- Sticky Header -->
+          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0 bg-white">
             <div>
               <h3 class="text-base font-bold text-slate-900">Tambah Proyek Baru</h3>
               <p class="text-xs text-slate-500 mt-0.5">Daftarkan inisiatif atau repositori proyek ke direktori KMS.</p>
             </div>
             <button
+              type="button"
               @click="isCreateOpen = false"
-              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+              aria-label="Tutup modal"
             >
               <X class="w-4 h-4" />
             </button>
           </div>
 
-          <div
-            v-if="formError"
-            class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
-          >
-            {{ formError }}
+          <!-- Scrollable Form Body -->
+          <div class="flex-1 overflow-y-auto px-6 py-4">
+            <div
+              v-if="formError"
+              class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
+            >
+              {{ formError }}
+            </div>
+
+            <form id="create-project-form" novalidate @submit.prevent="handleCreateProject" class="space-y-4">
+              <!-- Image Banner Upload -->
+              <div>
+                <ImageUpload
+                  v-model="projectBannerFile"
+                  type="banner"
+                  label="Banner Sampul Proyek"
+                  hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Format JPG, PNG, WebP • Maks. 10MB"
+                  @update:model-value="createValidation.clearFieldError('image')"
+                />
+                <p v-if="createValidation.errors.image" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createValidation.errors.image }}
+                </p>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Nama Proyek <span class="text-red-500">*</span>
+                </label>
+                <input
+                  v-model="projectForm.project_name"
+                  type="text"
+                  placeholder="Contoh: Digital Refinery Dashboard"
+                  @input="createValidation.clearFieldError('project_name')"
+                  class="w-full h-10 px-3.5 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
+                  :class="createValidation.errors.project_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                />
+                <p v-if="createValidation.errors.project_name" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createValidation.errors.project_name }}
+                </p>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Divisi / Fungsi <span class="text-red-500">*</span>
+                </label>
+                <select
+                  v-model="projectForm.function_id"
+                  @change="onCreateFunctionChange"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="createValidation.errors.function_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                >
+                  <option value="" disabled>Pilih divisi pengampu</option>
+                  <option v-for="fn in functions" :key="fn.id" :value="fn.id">
+                    {{ fn.name }}
+                  </option>
+                </select>
+                <p v-if="createValidation.errors.function_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createValidation.errors.function_id }}
+                </p>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Deskripsi Singkat
+                </label>
+                <textarea
+                  v-model="projectForm.description"
+                  rows="3"
+                  placeholder="Jelaskan tujuan dan ruang lingkup proyek..."
+                  class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10"
+                ></textarea>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">
+                    Team Leader
+                  </label>
+                  <select
+                    v-model="projectForm.team_leader_id"
+                    @change="clearCreateLeadershipErrors"
+                    class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                    :class="createValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                  >
+                    <option value="">Pilih Team Leader (Opsional)</option>
+                    <option v-for="u in getTeamLeaderOptions(projectForm.function_id, projectForm.team_leader_id)" :key="u.id" :value="u.id">
+                      {{ u.name }} ({{ u.role_name || u.role_code }})
+                    </option>
+                  </select>
+                  <p v-if="createValidation.errors.team_leader_id" class="mt-1 text-[11px] font-medium text-red-600">
+                    {{ createValidation.errors.team_leader_id }}
+                  </p>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">
+                    Manager
+                  </label>
+                  <select
+                    v-model="projectForm.manager_id"
+                    @change="clearCreateLeadershipErrors"
+                    class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                    :class="createValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                  >
+                    <option value="">Pilih Manager (Opsional)</option>
+                    <option v-for="u in getManagerOptions(projectForm.function_id, projectForm.manager_id)" :key="u.id" :value="u.id">
+                      {{ u.name }} ({{ u.role_name || u.role_code }})
+                    </option>
+                  </select>
+                  <p v-if="createValidation.errors.manager_id" class="mt-1 text-[11px] font-medium text-red-600">
+                    {{ createValidation.errors.manager_id }}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Vice President (VP)
+                </label>
+                <select
+                  v-model="projectForm.vp_id"
+                  @change="clearCreateLeadershipErrors"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="createValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                >
+                  <option value="">Pilih VP (Opsional)</option>
+                  <option v-for="u in getVpOptions(projectForm.vp_id)" :key="u.id" :value="u.id">
+                    {{ u.name }} ({{ u.role_name || u.role_code }})
+                  </option>
+                </select>
+                <p v-if="createValidation.errors.vp_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ createValidation.errors.vp_id }}
+                </p>
+              </div>
+            </form>
           </div>
 
-          <form @submit.prevent="handleCreateProject" class="mt-4 space-y-4">
-            <!-- Image Banner Upload -->
-            <ImageUpload
-              v-model="projectBannerFile"
-              type="banner"
-              label="Banner Sampul Proyek"
-              hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Maks. 10MB"
-            />
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Nama Proyek <span class="text-red-500">*</span>
-              </label>
-              <input
-                v-model="projectForm.project_name"
-                type="text"
-                required
-                placeholder="Contoh: Digital Refinery Dashboard"
-                class="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10"
-              />
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Divisi / Fungsi <span class="text-red-500">*</span>
-              </label>
-              <select
-                v-model="projectForm.function_id"
-                required
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10 bg-white"
-              >
-                <option value="" disabled>Pilih divisi pengampu</option>
-                <option v-for="fn in functions" :key="fn.id" :value="fn.id">
-                  {{ fn.name }}
-                </option>
-              </select>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Deskripsi Singkat
-              </label>
-              <textarea
-                v-model="projectForm.description"
-                rows="3"
-                placeholder="Jelaskan tujuan dan ruang lingkup proyek..."
-                class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10"
-              ></textarea>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Team Leader
-                </label>
-                <select
-                  v-model="projectForm.team_leader_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
-                >
-                  <option value="">Pilih Team Leader (Opsional)</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
-                    {{ u.name }} ({{ u.role_name || u.role_code }})
-                  </option>
-                </select>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Manager
-                </label>
-                <select
-                  v-model="projectForm.manager_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
-                >
-                  <option value="">Pilih Manager (Opsional)</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
-                    {{ u.name }} ({{ u.role_name || u.role_code }})
-                  </option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Vice President (VP)
-              </label>
-              <select
-                v-model="projectForm.vp_id"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
-              >
-                <option value="">Pilih VP (Opsional)</option>
-                <option v-for="u in userOptions" :key="u.id" :value="u.id">
-                  {{ u.name }} ({{ u.role_name || u.role_code }})
-                </option>
-              </select>
-            </div>
-
-            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                @click="isCreateOpen = false"
-                class="button button-secondary text-xs"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                :disabled="isSubmitting"
-                class="button button-primary text-xs flex items-center gap-2"
-              >
-                <Loader2 v-if="isSubmitting" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Proyek' }}</span>
-              </button>
-            </div>
-          </form>
+          <!-- Sticky Footer -->
+          <div class="flex items-center justify-end gap-3 px-6 py-3.5 border-t border-slate-100 bg-white shrink-0">
+            <button
+              type="button"
+              @click="isCreateOpen = false"
+              class="button button-secondary text-xs"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="create-project-form"
+              :disabled="isSubmitting"
+              class="button button-primary text-xs flex items-center gap-2"
+            >
+              <Loader2 v-if="isSubmitting" class="w-3.5 h-3.5 animate-spin" />
+              <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Proyek' }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>
@@ -600,61 +750,82 @@ onMounted(() => {
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
         @click.self="isEditOpen = false"
       >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] flex flex-col overflow-hidden">
+          <!-- Sticky Header -->
+          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0 bg-white">
             <div>
               <h3 class="text-base font-bold text-slate-900">Ubah Proyek & Penugasan</h3>
               <p class="text-xs text-slate-500 mt-0.5">Perbarui informasi dan pejabat berwenang (Team Leader, Manager, VP).</p>
             </div>
             <button
+              type="button"
               @click="isEditOpen = false"
-              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+              aria-label="Tutup modal"
             >
               <X class="w-4 h-4" />
             </button>
           </div>
 
+          <!-- Scrollable Form Body -->
+          <div class="flex-1 overflow-y-auto px-6 py-4">
           <div
             v-if="editFormError"
-            class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
+            class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
           >
             {{ editFormError }}
           </div>
 
-          <form @submit.prevent="handleUpdateProject" class="mt-4 space-y-4">
+          <form id="edit-project-form" novalidate @submit.prevent="handleUpdateProject" class="space-y-4">
             <!-- Image Banner Upload -->
-            <ImageUpload
-              v-model="editProjectBannerFile"
-              :current-image-url="editingProjectImageUrl"
-              type="banner"
-              label="Banner Sampul Proyek"
-              hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Maks. 10MB"
-            />
-
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Nama Proyek *
-              </label>
-              <input
-                v-model="editProjectForm.project_name"
-                type="text"
-                required
-                class="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
+              <ImageUpload
+                v-model="editProjectBannerFile"
+                :current-image-url="editingProjectImageUrl"
+                type="banner"
+                label="Banner Sampul Proyek"
+                hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Format JPG, PNG, WebP • Maks. 10MB"
+                @update:model-value="editValidation.clearFieldError('image')"
               />
+              <p v-if="editValidation.errors.image" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editValidation.errors.image }}
+              </p>
             </div>
 
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">
-                Divisi / Fungsi
+                Nama Proyek <span class="text-red-500">*</span>
+              </label>
+              <input
+                v-model="editProjectForm.project_name"
+                type="text"
+                @input="editValidation.clearFieldError('project_name')"
+                class="w-full h-10 px-3.5 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
+                :class="editValidation.errors.project_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+              />
+              <p v-if="editValidation.errors.project_name" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editValidation.errors.project_name }}
+              </p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">
+                Divisi / Fungsi <span class="text-red-500">*</span>
               </label>
               <select
                 v-model="editProjectForm.function_id"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                @change="onEditFunctionChange"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                :class="editValidation.errors.function_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               >
+                <option value="" disabled>Pilih divisi pengampu</option>
                 <option v-for="f in functions" :key="f.id" :value="f.id">
                   {{ f.name }}
                 </option>
               </select>
+              <p v-if="editValidation.errors.function_id" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editValidation.errors.function_id }}
+              </p>
             </div>
 
             <div>
@@ -675,13 +846,18 @@ onMounted(() => {
                 </label>
                 <select
                   v-model="editProjectForm.team_leader_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="clearEditLeadershipErrors"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="editValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Tidak Ditugaskan</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                  <option v-for="u in getTeamLeaderOptions(editProjectForm.function_id, editProjectForm.team_leader_id)" :key="u.id" :value="u.id">
                     {{ u.name }} ({{ u.role_name || u.role_code }})
                   </option>
                 </select>
+                <p v-if="editValidation.errors.team_leader_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editValidation.errors.team_leader_id }}
+                </p>
               </div>
 
               <div>
@@ -690,13 +866,18 @@ onMounted(() => {
                 </label>
                 <select
                   v-model="editProjectForm.manager_id"
-                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                  @change="clearEditLeadershipErrors"
+                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                  :class="editValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Tidak Ditugaskan</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                  <option v-for="u in getManagerOptions(editProjectForm.function_id, editProjectForm.manager_id)" :key="u.id" :value="u.id">
                     {{ u.name }} ({{ u.role_name || u.role_code }})
                   </option>
                 </select>
+                <p v-if="editValidation.errors.manager_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editValidation.errors.manager_id }}
+                </p>
               </div>
             </div>
 
@@ -706,33 +887,41 @@ onMounted(() => {
               </label>
               <select
                 v-model="editProjectForm.vp_id"
-                class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] bg-white"
+                @change="clearEditLeadershipErrors"
+                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
+                :class="editValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
               >
                 <option value="">Tidak Ditugaskan</option>
-                <option v-for="u in userOptions" :key="u.id" :value="u.id">
+                <option v-for="u in getVpOptions(editProjectForm.vp_id)" :key="u.id" :value="u.id">
                   {{ u.name }} ({{ u.role_name || u.role_code }})
                 </option>
               </select>
-            </div>
-
-            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                @click="isEditOpen = false"
-                class="button button-secondary text-xs"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                :disabled="isSubmittingEdit"
-                class="button button-primary text-xs flex items-center gap-2"
-              >
-                <Loader2 v-if="isSubmittingEdit" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingEdit ? 'Menyimpan...' : 'Perbarui Proyek' }}</span>
-              </button>
+              <p v-if="editValidation.errors.vp_id" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ editValidation.errors.vp_id }}
+              </p>
             </div>
           </form>
+          </div>
+
+          <!-- Sticky Footer -->
+          <div class="flex items-center justify-end gap-3 px-6 py-3.5 border-t border-slate-100 bg-white shrink-0">
+            <button
+              type="button"
+              @click="isEditOpen = false"
+              class="button button-secondary text-xs"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="edit-project-form"
+              :disabled="isSubmittingEdit"
+              class="button button-primary text-xs flex items-center gap-2"
+            >
+              <Loader2 v-if="isSubmittingEdit" class="w-3.5 h-3.5 animate-spin" />
+              <span>{{ isSubmittingEdit ? 'Menyimpan...' : 'Perbarui Proyek' }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>

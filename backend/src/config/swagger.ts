@@ -58,6 +58,10 @@ const commonErrorResponses = {
   422: {
     description: 'Validasi input gagal atau versi terkunci (IMMUTABLE_VERSION).',
     content: { 'application/json': { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } }
+  },
+  429: {
+    description: 'Batas rate limit terlampaui (RateLimit-* headers disertakan).',
+    content: { 'application/json': { schema: { $ref: '#/components/schemas/RateLimitErrorResponse' } } }
   }
 };
 
@@ -71,7 +75,15 @@ export const swaggerSpec = {
       '### Cara Menggunakan "Try it out" di Browser:\n' +
       '1. Buka bagian **1. Authentication** di bawah, jalankan **`POST /auth/login`** dengan akun Super Admin (`admin@kms.local` / `AdminPassword123!`).\n' +
       '2. Browser Anda akan otomatis menyimpan **HttpOnly Cookie (`kms_token`)**.\n' +
-      '3. Sekarang Anda dapat langsung menekan **"Try it out" -> "Execute"** pada seluruh endpoint lainnya.',
+      '3. Sekarang Anda dapat langsung menekan **"Try it out" -> "Execute"** pada seluruh endpoint lainnya.\n\n' +
+      '### Kebijakan Rate Limiting (Per-Domain & Berbasis User):\n' +
+      '- **Login (`POST /auth/login`)**: 10 percobaan gagal / 15 menit (`IP + email`) + safety-net 50 req / 15 menit (`IP`).\n' +
+      '- **Ubah Password (`PATCH /auth/change-password`)**: 5 req / 15 menit per `userId`.\n' +
+      '- **AI Chat (`POST /ai/chat`) & Reindex (`POST /ai/reindex*`)**: 15 req / 1 menit & 5 req / 15 menit per `userId`.\n' +
+      '- **Upload & Transaksi Berat (Multer, `addVersion`, `submit`, `approval action`)**: 30 req / 5 menit per `userId`.\n' +
+      '- **Search, Mindmap, Dashboard, & Verify**: 60 req / 1 menit per `userId`.\n' +
+      '- **CRUD Write / Read Standar**: 120 req / 1 menit (Write) & 300 req / 1 menit (Read) per `userId`.\n' +
+      '- **Exempt**: `/storage/public/*`, `/api-docs*`, SSE `GET /notifications/stream`, dan `GET /`.',
     contact: {
       name: 'Enterprise Architecture & KMS Team'
     }
@@ -140,7 +152,10 @@ export const swaggerSpec = {
         type: 'object',
         properties: {
           success: { type: 'boolean', example: false },
-          message: { type: 'string', example: 'Validasi data input gagal.' },
+          message: {
+            type: 'string',
+            example: 'Validasi gagal — project_name: Nama proyek minimal harus 3 karakter.'
+          },
           error: { type: 'string', example: 'VALIDATION_ERROR' },
           details: {
             type: 'array',
@@ -152,6 +167,17 @@ export const swaggerSpec = {
               }
             }
           }
+        }
+      },
+      RateLimitErrorResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: false },
+          message: {
+            type: 'string',
+            example: 'Terlalu banyak permintaan. Silakan tunggu sebentar sebelum mencoba lagi.'
+          },
+          error: { type: 'string', example: 'RATE_LIMIT_EXCEEDED' }
         }
       },
       HealthStatusDto: {
@@ -1260,7 +1286,8 @@ export const swaggerSpec = {
           200: okResponse('Autentikasi berhasil. Sesi cookie telah dibuat.', refSchema('AuthResponseDto')),
           401: commonErrorResponses[401],
           403: commonErrorResponses[403],
-          422: commonErrorResponses[422]
+          422: commonErrorResponses[422],
+          429: commonErrorResponses[429]
         }
       }
     },
@@ -1530,10 +1557,12 @@ export const swaggerSpec = {
         },
         responses: {
           201: okResponse('Proyek baru berhasil dibuat.', refSchema('ProjectItemDto')),
+          400: commonErrorResponses[400],
           401: commonErrorResponses[401],
           403: commonErrorResponses[403],
           404: commonErrorResponses[404],
-          422: commonErrorResponses[422]
+          422: commonErrorResponses[422],
+          429: commonErrorResponses[429]
         }
       }
     },
@@ -1785,7 +1814,7 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/submit': {
       post: {
         tags: ['6. Versions & Deep-Clone'],
-        summary: '[Izin: VERSION_SUBMIT] Submit Versi DRAFT/REJECTED ke IN_REVIEW (Mencatat tanda tangan kriptografi Tier 1 PIC)',
+        summary: '[Izin: PIC / Member / Team Leader / Super Admin] Submit Versi DRAFT/REJECTED ke IN_REVIEW (Menunggu Persetujuan Tier 1 PIC)',
         parameters: appVersionParams,
         requestBody: {
           required: false,
@@ -1793,13 +1822,14 @@ export const swaggerSpec = {
         },
         responses: {
           200: okResponse(
-            'Versi dokumen berhasil diajukan dan ditandatangani secara kriptografi oleh PIC (Tier 1).',
+            'Versi dokumen berhasil diajukan untuk peninjauan (status IN_REVIEW, menunggu persetujuan Tier 1 PIC).',
             refSchema('VersionItemDto')
           ),
           400: commonErrorResponses[400],
           401: commonErrorResponses[401],
           403: commonErrorResponses[403],
-          404: commonErrorResponses[404]
+          404: commonErrorResponses[404],
+          422: commonErrorResponses[422]
         }
       }
     },
@@ -2312,7 +2342,7 @@ export const swaggerSpec = {
     '/approvals/pending': {
       get: {
         tags: ['8. Multi-Tier Approvals'],
-        summary: '[Izin: APPROVAL_VIEW_LOGS] Kotak Masuk Antrean Persetujuan (mode=my_turn atau mode=all_in_review)',
+        summary: '[Auth: Terkait Rantai Approval] Kotak Masuk Antrean Persetujuan (mode=my_turn atau mode=all_in_review)',
         parameters: [
           {
             name: 'mode',
@@ -2354,7 +2384,7 @@ export const swaggerSpec = {
     '/approvals/{versionId}/action': {
       post: {
         tags: ['8. Multi-Tier Approvals'],
-        summary: '[Izin: APPROVAL_ACTION_PIC | ASST_MGR | MGR | VP] Eksekusi Persetujuan Berjenjang + Tanda Tangan Kriptografi',
+        summary: '[Strict Assignment: PIC | TEAM_LEADER | MANAGER | VP] Eksekusi Persetujuan Berjenjang + Tanda Tangan Kriptografi',
         parameters: [{ name: 'versionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         requestBody: {
           required: true,
@@ -2610,7 +2640,7 @@ export const swaggerSpec = {
         tags: ['11. AI Knowledge Assistant (RAG)'],
         summary: 'Kirim pertanyaan ke AI Knowledge Assistant (SSE Streaming + Numbered Citations [1], [2])',
         description:
-          'Mengeksekusi pencarian vektor Hybrid RAG di LanceDB yang difilter ketat sesuai cakupan akses aplikasi pengguna (`ResourceScopeHelper`), lalu mengalirkan jawaban via Server-Sent Events (`text/event-stream`).',
+          'Mengeksekusi pencarian vektor Hybrid RAG di LanceDB yang difilter ketat sesuai cakupan akses aplikasi pengguna (`ResourceScopeHelper`), lalu mengalirkan jawaban via Server-Sent Events (`text/event-stream`). Untuk pertanyaan seputar RBAC / hak akses, sistem menyuntikkan matriks `roles` & `role_permissions` secara real-time dari database (bypass cache).',
         requestBody: {
           required: true,
           content: {
@@ -2657,7 +2687,8 @@ export const swaggerSpec = {
             }
           },
           401: commonErrorResponses[401],
-          422: commonErrorResponses[422]
+          422: commonErrorResponses[422],
+          429: commonErrorResponses[429]
         }
       }
     },

@@ -132,22 +132,31 @@ export class AiProvider {
   /**
    * Streams LLM response tokens using deterministic temperature (0.1).
    */
+  /**
+   * Streams chat completions from Gemini with graceful fallback across models.
+   * If all models fail (e.g. network disconnect, invalid key, or quota limit),
+   * yields a user-friendly error message — NEVER leaks raw prompts or internal context chunks.
+   */
   static async *streamChat(
     systemInstruction: string,
     sandboxedPrompt: string,
-    fallbackSummary: string,
+    _fallbackSummary?: string,
     abortSignal?: AbortSignal
   ): AsyncGenerator<string, void, unknown> {
     const client = this.getClient();
 
     if (!client || env.AI_PROVIDER === 'local') {
-      yield fallbackSummary;
+      yield 'Layanan Asisten AI sedang berjalan dalam mode lokal atau kunci API belum dikonfigurasi.';
       return;
     }
 
-    const modelsToTry = [env.AI_CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(
-      (m, idx, arr) => arr.indexOf(m) === idx
-    );
+    const modelsToTry = [
+      env.AI_CHAT_MODEL,
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash',
+      'gemini-1.5-flash'
+    ].filter((m, idx, arr) => arr.indexOf(m) === idx);
 
     let streamSucceeded = false;
 
@@ -158,7 +167,10 @@ export class AiProvider {
           contents: sandboxedPrompt,
           config: {
             systemInstruction,
-            temperature: 0.1
+            temperature: 0.1,
+            thinkingConfig: {
+              thinkingBudget: 0
+            }
           }
         });
 
@@ -178,8 +190,8 @@ export class AiProvider {
     }
 
     if (!streamSucceeded) {
-      console.warn('[AiProvider] All chat models failed, serving fallback summary.');
-      yield fallbackSummary;
+      console.warn('[AiProvider] All chat models failed to stream response.');
+      yield 'Maaf, layanan Asisten AI sedang mengalami kendala koneksi ke server kecerdasan buatan. Silakan periksa koneksi internet Anda atau coba beberapa saat lagi.';
     }
   }
 }

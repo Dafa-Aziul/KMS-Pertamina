@@ -63,14 +63,16 @@ APPLICATION VERSION (Snapshot container: DRAFT -> IN_REVIEW -> PUBLISHED)
 
 ## ✨ Fitur Utama
 
-1. **4-Tier Dynamic PBAC & Scoping Otomatis (44 Granular Permissions)**
+1. **4-Tier Dynamic PBAC & Scoping Otomatis (39 Granular Permissions Aktif + Strict Approval Assignment)**
    - Akses berbasis izin (*Permission-Based Access Control*) berlatensi 0 ms menggunakan in-memory cache (`PermissionCache`).
-   - Cakupan hierarki berbasis penugasan (*Assignment-Driven Scoping*): Pengguna dengan peran dinamis (misal `ROLE_INTERN`) yang ditugaskan di level aplikasi secara otomatis hanya melihat project induk dan aplikasi terkait.
+   - Cakupan hierarki berbasis penugasan (*Assignment-Driven Scoping*): Manager ketat per divisi (`function_id`), role di bawah VP tidak dapat membuat/memindah proyek ke divisi lain, dan pengguna dengan peran dinamis (misal `ROLE_INTERN`) yang ditugaskan di level aplikasi secara otomatis hanya melihat project induk dan aplikasi terkait.
    - Endpoint terpadu (*Unified All-in-One*): Mutasi nama, deskripsi, dan daftar izin role dalam satu transaksi atomik (`PUT /roles/:roleId` & `POST /roles`).
 
-2. **Mesin Approval Berjenjang & Integritas Kriptografis**
-   - Alur persetujuan terstruktur: **DRAFT** ➔ **IN_REVIEW** (Reviewer: Team Leader / Manager / VP) ➔ **PUBLISHED**.
-   - Audit trail anti-pemalsuan: Menghasilkan tanda tangan digital HMAC-SHA256 dari *Canonical JSON* data versi saat di-publish.
+2. **Mesin Approval Berjenjang (Strict Assignment) & Integritas Kriptografis**
+   - Alur persetujuan terstruktur: **DRAFT** ➔ **IN_REVIEW** (`PIC` → `Team Leader` → `Manager` → `VP` s/d `approval_tier_target`) ➔ **PUBLISHED**.
+   - Pengajuan (*Submit for Review*) dapat dilakukan oleh PIC, Member aplikasi, Team Leader, atau Super Admin tanpa auto-approve PIC, disertai validasi kelengkapan pejabat rantai persetujuan (`422 INCOMPLETE_APPROVAL_CHAIN`).
+   - Wewenang approve/reject per tier bersifat **Strict Assignment & Strict Audit** (berdasarkan `pic_id`, `team_leader_id`, `manager_id`, `vp_id` tanpa bypass `SUPER_ADMIN` dan tanpa permission `APPROVAL_ACTION_*` di Role Management). Menu **Approval Inbox** selalu tersedia bagi semua pengguna yang login dan otomatis menampilkan antrean terkait.
+   - Audit trail anti-pemalsuan: Menghasilkan tanda tangan digital HMAC-SHA256 dari *Canonical JSON* data versi pada setiap aksi approval.
    - Begitu berstatus **PUBLISHED**, seluruh 10 seksi dokumentasi bersifat permanen (*read-only*).
 
 3. **Deep-Cloning Versioning (`addVersion`)**
@@ -206,7 +208,7 @@ npm run prisma:generate
 # Jalankan Migrasi Skema Database
 npm run prisma:migrate
 
-# Jalankan Seeder (Master Roles, 44 Permissions, & Super Admin)
+# Jalankan Seeder (Master Roles, 39 Active Permissions, & Super Admin)
 npm run prisma:seed
 ```
 

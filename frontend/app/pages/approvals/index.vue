@@ -6,6 +6,7 @@ import {
   XCircle,
   Clock,
   ShieldCheck,
+  ShieldAlert,
   ArrowRight,
   RefreshCw,
   Search,
@@ -26,10 +27,13 @@ import { APPROVAL_TIER_LABELS, formatDate, initials } from '~/utils/format'
 import { assetUrl } from '~/composables/useApi'
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
 import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
+import { useFormValidation, validateMinMax } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
 const { user, isSuperAdmin, hasPermission } = useAuth()
 const { usePendingApprovals, useApprovalAction } = useApprovalQueries()
+
+const canAccessApprovalInbox = computed(() => Boolean(user.value))
 
 const mode = ref<'my_turn' | 'all_in_review'>('my_turn')
 
@@ -40,13 +44,27 @@ const {
   isFetching,
   error: queryError,
   refetch: loadPending,
-} = usePendingApprovals(mode)
+} = usePendingApprovals(mode, { enabled: canAccessApprovalInbox })
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
+const toast = useToast()
 const pendingItems = computed(() => pendingItemsData.value || [])
 const errorMessage = computed(() => queryError.value ? (queryError.value as any).message || 'Gagal memuat antrean persetujuan.' : '')
 const successMessage = ref('')
+
+watch(successMessage, (msg) => {
+  if (msg) {
+    toast.success('Berhasil', msg)
+    successMessage.value = ''
+  }
+})
+
+watch(errorMessage, (msg) => {
+  if (msg) {
+    toast.error('Terjadi Kesalahan', msg)
+  }
+})
 
 // Action Confirmation Modal State
 const selectedItem = ref<any>(null)
@@ -54,6 +72,15 @@ const actionType = ref<'APPROVED' | 'REJECTED'>('APPROVED')
 const actionNotes = ref('')
 const showActionModal = ref(false)
 const modalError = ref('')
+
+const {
+  errors: actionFieldErrors,
+  setFieldError: setActionFieldError,
+  clearFieldError: clearActionFieldError,
+  clearErrors: clearActionErrors,
+  hasErrors: hasActionErrors,
+  applyServerValidationErrors: applyActionServerErrors,
+} = useFormValidation()
 
 // TanStack Mutation for approval action
 const { mutateAsync: executeApprovalAction, isPending: isActing } = useApprovalAction()
@@ -69,6 +96,7 @@ const openActionModal = (item: any, type: 'APPROVED' | 'REJECTED') => {
   actionType.value = type
   actionNotes.value = ''
   modalError.value = ''
+  clearActionErrors()
   showActionModal.value = true
 }
 
@@ -91,33 +119,38 @@ const openDetailModal = async (item: any) => {
 
 const submitAction = async () => {
   if (!selectedItem.value) return
+  clearActionErrors()
   modalError.value = ''
 
   const trimmedComments = actionNotes.value.trim()
   if (actionType.value === 'REJECTED') {
-    if (!trimmedComments) {
-      modalError.value = 'Alasan penolakan wajib diisi untuk memberi tahu poin revisi kepada pengembang.'
-      return
-    }
-    if (trimmedComments.length < 5) {
-      modalError.value = 'Alasan penolakan (comments) wajib diisi minimal 5 karakter.'
-      return
+    const commentsErr = validateMinMax(trimmedComments, 'Alasan penolakan', 5, undefined, true)
+    if (commentsErr) {
+      setActionFieldError('comments', commentsErr)
     }
   }
 
+  if (hasActionErrors.value) return
+
   modalError.value = ''
-  successMessage.value = ''
   try {
     const res = await executeApprovalAction({
       versionId: selectedItem.value.version_id,
       action: actionType.value,
       comments: trimmedComments || null,
     })
-    successMessage.value = res.message || `Versi berhasil ${actionType.value === 'APPROVED' ? 'disetujui' : 'ditolak'}.`
+    
+    if (actionType.value === 'REJECTED') {
+      toast.error('Permohonan Ditolak', res.message || 'Versi draf telah ditolak dan dikembalikan ke status DRAFT.')
+    } else {
+      toast.success('Persetujuan Berhasil', res.message || 'Versi berhasil disetujui / dipublikasikan.')
+    }
+
     showActionModal.value = false
     if (showDetailModal.value) showDetailModal.value = false
   } catch (err: any) {
-    modalError.value = err.message || 'Gagal memproses aksi persetujuan.'
+    modalError.value = applyActionServerErrors(err)
+    toast.error('Gagal Memproses Aksi', modalError.value)
   }
 }
 
@@ -151,50 +184,14 @@ const canUserActOnItem = (item: any): boolean => {
   // Must be marked can_act_now by backend
   if (!item.approval_progress.can_act_now) return false
 
-  // Super Admin can always approve or reject
-  if (isSuperAdmin.value) return true
-
   const currentTier = item.approval_progress.current_pending_tier
   if (!currentTier) return false
 
-  // Strict role & resource assignment verification
-  if (currentTier === 'PIC') {
-    if (!hasPermission('APPROVAL_ACTION_PIC')) return false
-    return item.application?.pic_id === user.value?.id
-  }
-
-  if (currentTier === 'TEAM_LEADER') {
-    if (!hasPermission('APPROVAL_ACTION_ASST_MGR')) return false
-    return item.application?.team_leader_id === user.value?.id
-  }
-
-  if (currentTier === 'MANAGER') {
-    if (!hasPermission('APPROVAL_ACTION_MGR')) return false
-    if (item.application?.manager_id === user.value?.id) {
-      return true
-    }
-    if (item.application?.manager_id && item.application?.manager_role_code === 'ROLE_MANAGER') {
-      return false
-    }
-    const matchesFunction =
-      (item.application?.function_id && user.value?.function_id && item.application?.function_id === user.value?.function_id) ||
-      (item.application?.division && user.value?.division && item.application?.division === user.value?.division)
-    return (user.value?.role === 'ROLE_MANAGER' || hasPermission('APPROVAL_ACTION_MGR')) && matchesFunction
-  }
-
-  if (currentTier === 'VP') {
-    if (!hasPermission('APPROVAL_ACTION_VP')) return false
-    if (item.application?.vp_id === user.value?.id) {
-      return true
-    }
-    if (item.application?.vp_id && item.application?.vp_role_code === 'ROLE_VP') {
-      return false
-    }
-    const matchesFunction =
-      (item.application?.function_id && user.value?.function_id && item.application?.function_id === user.value?.function_id) ||
-      (item.application?.division && user.value?.division && item.application?.division === user.value?.division)
-    return (user.value?.role === 'ROLE_VP' || hasPermission('APPROVAL_ACTION_VP')) && matchesFunction
-  }
+  // Strict explicit assignment verification (no role/Super Admin bypass)
+  if (currentTier === 'PIC') return item.application?.pic_id === user.value?.id
+  if (currentTier === 'TEAM_LEADER') return item.application?.team_leader_id === user.value?.id
+  if (currentTier === 'MANAGER') return item.application?.manager_id === user.value?.id
+  if (currentTier === 'VP') return item.application?.vp_id === user.value?.id
 
   return false
 }
@@ -216,22 +213,40 @@ const canUserActOnItem = (item: any): boolean => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div v-if="canAccessApprovalInbox" class="flex items-center gap-2">
         <button
+          type="button"
           @click="handleRefresh"
           :disabled="isRefreshing"
-          class="button button-secondary shadow-2xs hover:shadow-xs transition flex items-center gap-2 cursor-pointer"
+          class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-2xs hover:shadow-xs transition flex items-center justify-center cursor-pointer"
           :class="{ 'opacity-70 cursor-not-allowed': isRefreshing }"
-          title="Segarkan Kotak Masuk"
+          title="Muat ulang kotak masuk"
+          aria-label="Muat ulang kotak masuk"
         >
           <RefreshCw class="h-4 w-4 transition-transform duration-300" :class="{ 'animate-spin': isRefreshing }" />
-          <span class="text-xs font-semibold">{{ isRefreshing ? 'Menyegarkan...' : 'Refresh' }}</span>
         </button>
       </div>
     </div>
 
-    <!-- Mode Filter Tabs (Compact & Responsive) -->
-    <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
+    <!-- Restricted Access State (PBAC Guard) -->
+    <div
+      v-if="!canAccessApprovalInbox"
+      class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
+    >
+      <EmptyState
+        :icon="ShieldAlert"
+        title="Akses Terbatas"
+        description="Akun Anda tidak memiliki wewenang untuk meninjau atau memproses persetujuan dokumen aplikasi."
+      >
+        <NuxtLink to="/dashboard" class="button button-primary text-xs mt-3 inline-flex">
+          Kembali ke Dashboard
+        </NuxtLink>
+      </EmptyState>
+    </div>
+
+    <template v-else>
+      <!-- Mode Filter Tabs (Compact & Responsive) -->
+      <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
       <button
         @click="mode = 'my_turn'"
         class="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition cursor-pointer"
@@ -251,31 +266,8 @@ const canUserActOnItem = (item: any): boolean => {
           : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'"
       >
         <Clock class="h-4 w-4" />
-        <span>Semua Sedang Ditinjau (All In Review)</span>
+        <span>{{ isSuperAdmin ? 'Semua Sedang Ditinjau (Monitor)' : 'Terkait Saya' }}</span>
       </button>
-    </div>
-
-    <!-- Alert Messages -->
-    <div
-      v-if="successMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800"
-    >
-      <div class="flex items-center gap-2">
-        <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-        <span>{{ successMessage }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="successMessage = ''">✕</button>
-    </div>
-
-    <div
-      v-if="errorMessage"
-      class="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
-    >
-      <div class="flex items-center gap-2">
-        <AlertCircle class="h-4 w-4 shrink-0 text-red-600" />
-        <span>{{ errorMessage }}</span>
-      </div>
-      <button class="font-bold text-slate-400 hover:text-slate-600" @click="errorMessage = ''">✕</button>
     </div>
 
     <!-- Loading Skeleton -->
@@ -294,10 +286,12 @@ const canUserActOnItem = (item: any): boolean => {
     >
       <EmptyState
         :icon="ClipboardCheck"
-        :title="mode === 'my_turn' ? 'Tidak ada antrean giliran Anda' : 'Tidak ada dokumen yang sedang direview'"
+        :title="mode === 'my_turn' ? 'Tidak ada antrean giliran Anda' : 'Tidak ada dokumen terkait dalam peninjauan'"
         :description="mode === 'my_turn'
           ? 'Bagus sekali! Semua dokumen yang memerlukan tanda tangan persetujuan Anda telah selesai ditinjau.'
-          : 'Seluruh versi aplikasi dalam cakupan wewenang Anda telah terpublikasi atau dalam tahap draf.'"
+          : (isSuperAdmin
+            ? 'Seluruh versi aplikasi dalam sistem telah terpublikasi atau masih dalam tahap draf.'
+            : 'Tidak ada dokumen dalam proses review di mana Anda tercatat sebagai PIC, Team Leader, Manager, atau VP.')"
       />
     </div>
 
@@ -744,18 +738,26 @@ const canUserActOnItem = (item: any): boolean => {
             <span>{{ modalError }}</span>
           </div>
 
-          <form @submit.prevent="submitAction" class="space-y-4">
+          <form novalidate @submit.prevent="submitAction" class="space-y-4">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">
-                Catatan Review {{ actionType === 'REJECTED' ? '(Wajib Diisi minimal 5 karakter)' : '(Opsional)' }}
+                Catatan Review
+                <span v-if="actionType === 'REJECTED'" class="text-red-500">*</span>
+                <span class="text-slate-400 font-normal">
+                  {{ actionType === 'REJECTED' ? '(Wajib minimal 5 karakter)' : '(Opsional)' }}
+                </span>
               </label>
               <textarea
                 v-model="actionNotes"
                 rows="3"
-                :required="actionType === 'REJECTED'"
                 :placeholder="actionType === 'APPROVED' ? 'Tambahkan catatan jika diperlukan...' : 'Tuliskan alasan penolakan dan poin revisi (min. 5 karakter)...'"
-                class="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-[#0066b3]"
+                @input="clearActionFieldError('comments')"
+                class="w-full rounded-xl border p-3 text-xs outline-none transition"
+                :class="actionFieldErrors.comments ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0066b3]'"
               ></textarea>
+              <p v-if="actionFieldErrors.comments" class="mt-1 text-[11px] font-medium text-red-600">
+                {{ actionFieldErrors.comments }}
+              </p>
             </div>
 
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -781,5 +783,6 @@ const canUserActOnItem = (item: any): boolean => {
         </div>
       </div>
     </Teleport>
+    </template>
   </div>
 </template>

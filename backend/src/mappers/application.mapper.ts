@@ -58,6 +58,18 @@ export interface DocumentItemDto {
   last_updated: Date;
 }
 
+export interface RoleUseCaseAttachmentDto {
+  id: string;
+  application_version_id: string;
+  title: string;
+  file_name: string;
+  file_url: string;
+  mime_type: string;
+  file_size: number;
+  file_hash: string;
+  created_at: Date;
+}
+
 export class ApplicationMapper {
   static toApplicationDto(item: any, user?: UserSession): ApplicationItemDto {
     const activeVer = item.versions?.find((v: any) => v.is_active) ?? null;
@@ -142,6 +154,20 @@ export class ApplicationMapper {
       file_extension: doc.file_extension,
       file_size: Number(doc.file_size),
       last_updated: doc.last_updated
+    };
+  }
+
+  static toRoleAttachmentDto(att: any): RoleUseCaseAttachmentDto {
+    return {
+      id: att.id,
+      application_version_id: att.application_version_id,
+      title: att.title,
+      file_name: att.file_name,
+      file_url: att.file_url,
+      mime_type: att.mime_type,
+      file_size: Number(att.file_size),
+      file_hash: att.file_hash,
+      created_at: att.created_at
     };
   }
 }

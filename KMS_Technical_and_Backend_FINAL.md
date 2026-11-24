@@ -26,7 +26,7 @@ All backend code, configurations, and queries in this repository **MUST strictly
 | **Cryptography** | Node.js native `crypto` module | External crypto libraries | Deterministic SHA-256 & HMAC-SHA256 signatures |
 | **File Storage** | Local Disk Storage (Entity-First: `./storage/public` & `./storage/private`) | AWS S3, GCS, Cloudinary | Local enterprise compliance, no external cloud dependencies |
 | **Vector Store** | LanceDB Embedded (`@lancedb/lancedb` at `./storage/vectors`) | Qdrant Docker, pgvector, Chroma | In-process, ultra-fast (Rust/Arrow), zero Docker/external setup |
-| **AI LLM & Embeddings** | Google Gemini API (`@google/genai`: `gemini-embedding-001` & `gemini-2.5-flash`) | LangChain bloat, hardcoded proprietary SDKs | Clean adapter abstraction, deterministic temperature 0.1, SSE streaming |
+| **AI LLM & Embeddings** | Google Gemini API (`@google/genai`: `gemini-embedding-001` & `gemini-3.8-flash`) | LangChain bloat, hardcoded proprietary SDKs | Clean adapter abstraction, deterministic temperature 0.1, SSE streaming |
 | **API Documentation** | Swagger UI (`swagger-ui-express`, `yamljs`) | Manual HTML docs, Postman collections | Standardized OpenAPI specification mounted at `/api-docs` |
 
 ---
@@ -1144,9 +1144,9 @@ To ensure total architectural clarity across the engineering team:
 
 ---
 
-## 8. Master Permission Seed Catalog (43 Granular Permissions)
+## 8. Master Permission Seed Catalog (39 Active Granular Permissions)
 
-The standard database seed includes the following 43 permissions:
+The standard database seed includes the following 39 active permissions in Role Management *(the 4 legacy `APPROVAL_ACTION_*` codes were removed from Role Management & seed because 4-tier approval authority is hardcoded via explicit assignment)*:
 
 ```typescript
 export const MASTER_PERMISSIONS = [
@@ -1175,12 +1175,8 @@ export const MASTER_PERMISSIONS = [
   { code: 'VERSION_SUBMIT', name: 'Submit Version for Review', group: 'VERSION' },
   { code: 'VERSION_DELETE', name: 'Delete Draft Version', group: 'VERSION' },
 
-  // APPROVAL MODULE
+  // APPROVAL MODULE (Actions per tier hardcoded via explicit assignment; Audit remains PBAC)
   { code: 'APPROVAL_VIEW_LOGS', name: 'View Approval Logs', group: 'APPROVAL' },
-  { code: 'APPROVAL_ACTION_PIC', name: 'Approve as PIC (Tier 1)', group: 'APPROVAL' },
-  { code: 'APPROVAL_ACTION_ASST_MGR', name: 'Approve as Asst. Manager (Tier 2)', group: 'APPROVAL' },
-  { code: 'APPROVAL_ACTION_MGR', name: 'Approve as Manager (Tier 3)', group: 'APPROVAL' },
-  { code: 'APPROVAL_ACTION_VP', name: 'Approve as VP (Tier 4)', group: 'APPROVAL' },
   { code: 'APPROVAL_VERIFY_INTEGRITY', name: 'Verify Cryptographic Integrity', group: 'APPROVAL' },
 
   // 10 DOCUMENTATION SECTIONS (EDIT HANYA PADA DRAFT)
@@ -1215,11 +1211,11 @@ The standard database seed maps initial permissions across the 5 system roles as
 
 | System Role | Granted Permissions in Default Seed | Administrative / Project Permissions Scope |
 |---|---|---|
-| **`ROLE_SUPER_ADMIN`** | All 43 permissions | Programmatic master-key bypass. Sole default manager of Users and Roles. Can delegate any module to any role. |
-| **`ROLE_VP`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_ACTION_VP`, `APPROVAL_VERIFY_INTEGRITY` | Executive Cross-Function Visibility & Tier 4 Approver. Zero access to `/users` or `/roles` by default. |
-| **`ROLE_MANAGER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `PROJECT_CREATE`, `PROJECT_UPDATE`, `APPLICATION_*`, `VERSION_*`, `APPROVAL_ACTION_MGR`, `DOC_SECTION_*` | Division-level management of Projects and Applications. Tier 3 Approver. Zero access to `/users` or `/roles` by default (can be delegated by Super Admin). |
-| **`ROLE_TEAM_LEADER`** | `PROJECT_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_*`, `APPROVAL_ACTION_ASST_MGR`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects. Manages child applications under assigned projects. Tier 2 Approver. Zero access to `/users` or `/roles`. |
-| **`ROLE_DEVELOPER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Application technical contributor. When appointed as `applications.pic_id`, Contextual PIC Engine automatically grants full PIC authority (`user_access`) on that application. |
+| **`ROLE_SUPER_ADMIN`** | All 39 active permissions | Programmatic master-key bypass for PBAC modules (excluding 4-tier approval actions, which require explicit assignment). Sole default manager of Users and Roles. |
+| **`ROLE_VP`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY` | Executive Cross-Function Visibility & Tier 4 Approver (when assigned to `projects.vp_id`). Zero access to `/users` or `/roles` by default. |
+| **`ROLE_MANAGER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `PROJECT_CREATE`, `PROJECT_UPDATE`, `APPLICATION_*`, `VERSION_*`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | Strict division-level management of Projects and Applications (`AND`-combined filters prevent `?function_id=` bypass). Tier 3 Approver (when assigned to `projects.manager_id`). Zero access to `/users` or `/roles` by default. |
+| **`ROLE_TEAM_LEADER`** | `PROJECT_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_*`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects or move outside own division. Manages child applications under assigned projects. Tier 2 Approver (when assigned to `projects.team_leader_id`). |
+| **`ROLE_DEVELOPER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Application technical contributor. Assigned members & `applications.pic_id` can submit for review (`can_submit_version`); Tier 1 Approver when `applications.pic_id === userId`. |
 
 ---
 
@@ -1981,10 +1977,11 @@ Mounted at base URL `/api/v1`:
 | `GET` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | `?page=1&limit=10&status=&search=` | List versions for application |
 | `GET` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | None | Get single version metadata & status |
 | `POST` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_CREATE')`, `requireResourceAccess('application')` | None | **Add Version** (Manual SemVer + change note; atomic deep-clone; rejected if existing draft/review active) |
-| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard`, `requirePermission('VERSION_SUBMIT')`, `requireResourceAccess('application')` | None | Submit draft to `IN_REVIEW` (Tier 1 PIC only) |
+| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard`, `requireResourceAccess('application')` | None | Submit draft to `IN_REVIEW` (PIC, Member, TL, or Super Admin; validates 10 sections + approval chain; does NOT auto-approve PIC) |
 | `DELETE` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_DELETE')`, `requireResourceAccess('application')` | None | Delete DRAFT version (PUBLISHED versions permanently locked) |
+| `GET` | `/approvals/pending` | `authGuard` (chain-scoped) | `?mode=my_turn\|all_in_review&page=1&limit=10` | Approval Inbox (`my_turn` or `Terkait Saya`; Super Admin monitors all `IN_REVIEW` read-only) |
 | `GET` | `/approvals` | `authGuard`, `requirePermission('APPROVAL_VIEW_LOGS')` | `?page=1&limit=10&approval_tier=&action=` | View approval audit logs |
-| `POST` | `/approvals/:versionId/action` | `authGuard`, `requirePermission('APPROVAL_ACTION_*')` | None | Approve or Reject (signs HMAC hash, triggers auto-publish) |
+| `POST` | `/approvals/:versionId/action` | `authGuard`, `ApprovalHelper.verifyApproverAuthority` | None | Approve or Reject via Strict Assignment (`pic_id` / `team_leader_id` / `manager_id` / `vp_id`; no Super Admin bypass) |
 | `GET` | `/approvals/:versionId/verify` | `authGuard`, `requirePermission('APPROVAL_VERIFY_INTEGRITY')` | None | **On-Demand** Cryptographic Verification |
 | `GET` | `/applications/:appId/versions/:versionId/mindmap` | `authGuard`, `requirePermission('APPLICATION_VIEW')`, `requireResourceAccess('application')` | None | Derived 4-branch Virtual Mindmap |
 

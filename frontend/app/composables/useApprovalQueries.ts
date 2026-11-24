@@ -8,7 +8,10 @@ export function useApprovalQueries() {
   const queryClient = useQueryClient()
   const globalPendingCount = useState<number>('global_pending_approvals_count', () => 0)
 
-  const usePendingApprovals = (mode: Ref<'my_turn' | 'all_in_review'>) => {
+  const usePendingApprovals = (
+    mode: Ref<'my_turn' | 'all_in_review'>,
+    options?: { enabled?: any }
+  ) => {
     return useQuery({
       queryKey: computed(() => queryKeys.approvals.pending(mode.value, user.value?.id)),
       queryFn: async () => {
@@ -19,10 +22,14 @@ export function useApprovalQueries() {
         }
         return items
       },
+      enabled: options?.enabled,
     })
   }
 
-  const useApprovalLogs = (actionFilter: Ref<'ALL' | 'APPROVED' | 'REJECTED'>) => {
+  const useApprovalLogs = (
+    actionFilter: Ref<'ALL' | 'APPROVED' | 'REJECTED'>,
+    options?: { enabled?: any }
+  ) => {
     return useQuery({
       queryKey: computed(() => queryKeys.approvals.logs({ action: actionFilter.value })),
       queryFn: async () => {
@@ -33,6 +40,7 @@ export function useApprovalQueries() {
         return Array.isArray(res.data) ? res.data : (res.data?.items || [])
       },
       placeholderData: keepPreviousData,
+      enabled: options?.enabled,
     })
   }
 

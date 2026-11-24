@@ -6,9 +6,9 @@ Modul persetujuan berjenjang 4-Tier (`PIC` → `TEAM_LEADER` → `MANAGER` → `
 
 | Method | Path | Guard / Permission | Fungsi |
 |---|---|---|---|
-| `GET` | `/approvals/pending` | `authGuard` (ter-scope otomatis) | Kotak masuk versi berstatus `IN_REVIEW` (`mode=my_turn` untuk antrean giliran user saat ini, atau `mode=all_in_review`) |
+| `GET` | `/approvals/pending` | `authGuard` (terfilter rantai approval user) | Kotak masuk versi berstatus `IN_REVIEW` (`mode=my_turn` untuk giliran aksi saat ini, atau `mode=all_in_review` untuk daftar "Terkait Saya" / monitor Super Admin) |
 | `GET` | `/approvals` | `authGuard` · `APPROVAL_VIEW_LOGS` (ter-scope) | Daftar riwayat log persetujuan/penolakan beserta kode & hash kriptografi |
-| `POST` | `/approvals/:versionId/action` | `authGuard` · `ApprovalHelper.verifyApproverAuthority` | Eksekusi `APPROVED` atau `REJECTED` pada tier yang sedang berjalan |
+| `POST` | `/approvals/:versionId/action` | `authGuard` · `ApprovalHelper.verifyApproverAuthority` (**Strict Assignment**) | Eksekusi `APPROVED` atau `REJECTED` oleh pejabat yang ditunjuk pada tier aktif (`pic_id`, `team_leader_id`, `manager_id`, `vp_id`; tanpa bypass Super Admin) |
 | `GET` | `/approvals/:versionId/verify` | `authGuard` · `APPROVAL_VERIFY_INTEGRITY` | Verifikasi integritas live snapshot JSON & file fisik terhadap hash yang tercatat di log approval |
 
 ---
@@ -16,13 +16,13 @@ Modul persetujuan berjenjang 4-Tier (`PIC` → `TEAM_LEADER` → `MANAGER` → `
 ### `GET /approvals/pending` — Kotak Masuk Antrean Persetujuan
 
 - **Tujuan:** Mengambil daftar versi aplikasi yang sedang berstatus `IN_REVIEW`, lengkap dengan objek `approval_progress` yang memberi tahu tier mana yang sudah selesai (`completed_tiers`), tier mana yang sedang ditunggu (`current_pending_tier`), dan boolean **`can_act_now`** (apakah user yang sedang login berhak menekan tombol Approve/Reject detik ini).
-- **Auth/Guard:** `authGuard` (otomatis di-scope sesuai akses aplikasi user).
+- **Auth/Guard:** `authGuard` (otomatis difilter hanya ke versi di mana user terdaftar pada rantai approval `pic_id` / `team_leader_id` / `manager_id` / `vp_id` hingga `approval_tier_target`; khusus `ROLE_SUPER_ADMIN` pada `mode=all_in_review` dapat memantau seluruh `IN_REVIEW` secara *read-only*).
 
 #### Query Parameters
 
 | Nama | Tipe | Wajib? | Aturan / Default |
 |---|---|---|---|
-| `mode` | `'my_turn' \| 'all_in_review'` | Tidak | Default **`'my_turn'`** (hanya menampilkan item yang `can_act_now === true`). Kirim `'all_in_review'` untuk melihat semua versi `IN_REVIEW` di dalam scope user meskipun sedang menunggu tier lain |
+| `mode` | `'my_turn' \| 'all_in_review'` | Tidak | Default **`'my_turn'`** (hanya menampilkan item yang `can_act_now === true`). Kirim `'all_in_review'` untuk melihat daftar **Terkait Saya** (atau seluruh versi `IN_REVIEW` *read-only* bagi Super Admin) |
 | `application_id` | `string (UUID)` | Tidak | Filter untuk aplikasi tertentu |
 | `page` | `number` | Tidak | Default `1` |
 | `limit` | `number` | Tidak | Default `10`, maks `100` |
@@ -52,32 +52,22 @@ Modul persetujuan berjenjang 4-Tier (`PIC` → `TEAM_LEADER` → `MANAGER` → `
         "id": "cccccccc-dddd-eeee-ffff-000000000000",
         "application_name": "KMS Enterprise Portal",
         "image_url": "/storage/public/applications/cccccccc-dddd-eeee-ffff-000000000000/icon/logo.png",
+        "pic_id": "a8098c1a-f86e-11da-bd1a-00112444be1e",
         "project_id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
         "project_name": "Core ERP Modernization",
-        "division": "IT Digital & Enterprise Architecture"
+        "division": "IT Digital & Enterprise Architecture",
+        "function_id": "11111111-2222-3333-4444-555555555555",
+        "team_leader_id": "u1111111-1111-1111-1111-111111111111",
+        "manager_id": "u2222222-2222-2222-2222-222222222222",
+        "vp_id": null
       },
       "approval_progress": {
         "approval_tier_target": "MANAGER",
-        "completed_tiers": ["PIC"],
-        "current_pending_tier": "TEAM_LEADER",
+        "completed_tiers": [],
+        "current_pending_tier": "PIC",
         "can_act_now": true
       },
-      "recent_logs": [
-        {
-          "id": "log-1111",
-          "approval_code": "APR-20261101-F9E8D7",
-          "tier_level": "PIC",
-          "action": "APPROVED",
-          "comments": "Diajukan dan disetujui oleh PIC Utama (Tier 1 Submitter).",
-          "approver": {
-            "id": "a8098c1a-f86e-11da-bd1a-00112444be1e",
-            "name": "Andi Pratama",
-            "email": "pic.dev@pertamina.com",
-            "job_title": "Senior Backend Engineer"
-          },
-          "action_at": "2026-11-01T11:00:00.000Z"
-        }
-      ]
+      "recent_logs": []
     }
   ],
   "meta": {
@@ -92,9 +82,10 @@ Modul persetujuan berjenjang 4-Tier (`PIC` → `TEAM_LEADER` → `MANAGER` → `
 ```
 
 #### Catatan Frontend
+- Menu **Approval Inbox** di sidebar selalu tampil bagi semua user yang login (tidak dikontrol Role Management).
 - Buat 2 tab di halaman Approval Inbox:
-  1. **"Menunggu Persetujuan Saya" (`?mode=my_turn`)**: Tombol **Approve** dan **Reject** langsung aktif pada setiap kartu.
-  2. **"Semua Sedang Ditinjau" (`?mode=all_in_review`)**: Memantau progres versi yang sedang berada di tier lain (tampilkan stepper `PIC` → `TEAM_LEADER` → `MANAGER` → `VP` berdasarkan `approval_progress`).
+  1. **"Menunggu Persetujuan Saya" (`?mode=my_turn`)**: Tombol **Approve** dan **Reject** aktif pada setiap kartu.
+  2. **"Terkait Saya" (`?mode=all_in_review`)** *(atau **"Semua Sedang Ditinjau (Monitor)"** untuk Super Admin)*: Memantau progres versi `IN_REVIEW` di mana user terdaftar pada rantai approval (`PIC` → `TEAM_LEADER` → `MANAGER` → `VP`) meski sedang menunggu tier lain.
 
 ---
 
@@ -164,10 +155,10 @@ Modul persetujuan berjenjang 4-Tier (`PIC` → `TEAM_LEADER` → `MANAGER` → `
 ### `POST /approvals/:versionId/action` — Eksekusi Approve atau Reject
 
 - **Tujuan:** Memproses keputusan `APPROVED` atau `REJECTED` pada tier yang sedang aktif menunggu untuk `:versionId`.
-  - Backend secara otomatis menentukan tier mana yang sedang pending (`pendingTier`), memverifikasi apakah user memiliki permission `APPROVAL_ACTION_*` dan kewenangan struktural pada proyek/aplikasi tersebut, lalu menandatangani snapshot kriptografi.
+  - Backend secara otomatis menentukan tier mana yang sedang pending (`pendingTier`), memverifikasi kecocokan **assignment eksplisit** (`app.pic_id`, `project.team_leader_id`, `project.manager_id`, `project.vp_id` — hardcoded tanpa permission `APPROVAL_ACTION_*`, tanpa fallback divisi, dan **tanpa bypass `ROLE_SUPER_ADMIN`**), lalu menandatangani snapshot kriptografi.
   - Jika `action === 'APPROVED'` dan tier tersebut adalah tier terakhir (`pendingTier === app.approval_tier_target`), versi otomatis berubah menjadi **`PUBLISHED`** (`is_active: true`) dan versi aktif lama dinonaktifkan (`is_active: false`).
   - Jika `action === 'REJECTED'`, status versi berubah menjadi **`REJECTED`** dan catatan penolakan wajib diisi minimal 5 karakter.
-- **Auth/Guard:** `authGuard` + verifikasi dinamis per tier (`ApprovalHelper.verifyApproverAuthority`).
+- **Auth/Guard:** `authGuard` + verifikasi strict assignment per tier (`ApprovalHelper.verifyApproverAuthority`).
 - **Content-Type:** `application/json`
 
 #### Request Body
@@ -237,8 +228,7 @@ Modul persetujuan berjenjang 4-Tier (`PIC` → `TEAM_LEADER` → `MANAGER` → `
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
 | `400` | `ALL_TIERS_ALREADY_APPROVED` | Semua tier pada versi tersebut sudah selesai disetujui |
-| `403` | `FORBIDDEN_TIER_PERMISSION` | Role user tidak memiliki permission untuk tier yang sedang menunggu (`APPROVAL_ACTION_PIC` / `APPROVAL_ACTION_ASST_MGR` / `APPROVAL_ACTION_MGR` / `APPROVAL_ACTION_VP`) |
-| `403` | `FORBIDDEN_RESOURCE` | User punya permission tier tersebut, tetapi bukan pejabat/anggota pada proyek/divisi dari aplikasi ini |
+| `403` | `FORBIDDEN_RESOURCE` | User bukan pejabat yang ditugaskan pada tier aktif (`pic_id` / `team_leader_id` / `manager_id` / `vp_id`) — termasuk Super Admin jika tidak ditugaskan |
 | `404` | `VERSION_NOT_FOUND` | `versionId` tidak ditemukan |
 | `422` | `INVALID_VERSION_STATE` | Versi tidak sedang berstatus `IN_REVIEW` |
 | `422` | `VALIDATION_ERROR` | Menolak (`REJECTED`) tanpa mengisi `comments` minimal 5 karakter |

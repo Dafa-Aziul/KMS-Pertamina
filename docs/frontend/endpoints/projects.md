@@ -33,7 +33,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 | `search` | `string` | Tidak | Cari di `project_name` atau `description` |
 | `sortBy` | `string` | Tidak | Default `created_at` |
 | `sortOrder` | `'asc' \| 'desc'` | Tidak | Default `desc` |
-| `function_id` | `string (UUID)` | Tidak | Filter berdasarkan divisi |
+| `function_id` | `string (UUID)` | Tidak | Filter berdasarkan divisi (untuk role di bawah `VP`, filter tetap dikombinasikan dengan `AND` terhadap scope divisi user sehingga `ROLE_MANAGER` tidak dapat melihat divisi lain) |
 
 #### Contoh Response Sukses (`200 OK`)
 
@@ -147,7 +147,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 | Field | Tipe | Wajib? | Aturan Validasi |
 |---|---|---|---|
 | `project_name` | `string` | Ya | 3–150 karakter |
-| `function_id` | `string (UUID)` | Ya | UUID divisi induk. Jika pemanggil adalah `ROLE_MANAGER`, **wajib** sama dengan `functionId` miliknya |
+| `function_id` | `string (UUID)` | Ya | UUID divisi induk. Untuk semua role di bawah `VP` (`ROLE_MANAGER`, dll.), **wajib** sama dengan `functionId` miliknya |
 | `team_leader_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 2 Approval (`TEAM_LEADER`) |
 | `manager_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 3 Approval (`MANAGER`) |
 | `vp_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 4 Approval (`VP`) |
@@ -173,7 +173,7 @@ Mengembalikan objek `ProjectItemDto`.
 
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
-| `403` | `FORBIDDEN_RESOURCE` | `ROLE_MANAGER` mencoba membuat proyek di divisi lain |
+| `403` | `FORBIDDEN_RESOURCE` | Role di bawah `VP` mencoba membuat atau memindahkan proyek ke divisi lain |
 | `404` | `FUNCTION_NOT_FOUND` | `function_id` tidak ditemukan |
 | `422` | `VALIDATION_ERROR` | Validasi input gagal |
 

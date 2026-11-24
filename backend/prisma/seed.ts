@@ -30,12 +30,8 @@ const MASTER_PERMISSIONS = [
   { permission_code: 'VERSION_SUBMIT', permission_name: 'Submit Version for Review', module: 'VERSION', type: 'ACTION', description: 'Kirim draf versi ke alur peninjauan' },
   { permission_code: 'VERSION_DELETE', permission_name: 'Delete Draft Version', module: 'VERSION', type: 'WRITE', description: 'Hapus draf versi yang belum terbit' },
 
-  // Approval engine & audit trail
+  // Approval engine & audit trail (aksi approve per tier hardcoded via assignment eksplisit)
   { permission_code: 'APPROVAL_VIEW_LOGS', permission_name: 'View Approval Logs', module: 'APPROVAL', type: 'READ', description: 'Lihat riwayat jejak audit persetujuan' },
-  { permission_code: 'APPROVAL_ACTION_PIC', permission_name: 'Approve as PIC (Tier 1)', module: 'APPROVAL', type: 'ACTION', description: 'Tindakan persetujuan Tier 1 PIC' },
-  { permission_code: 'APPROVAL_ACTION_ASST_MGR', permission_name: 'Approve as Team Leader (Tier 2)', module: 'APPROVAL', type: 'ACTION', description: 'Tindakan persetujuan Tier 2 Team Leader / Asst. Manager' },
-  { permission_code: 'APPROVAL_ACTION_MGR', permission_name: 'Approve as Manager (Tier 3)', module: 'APPROVAL', type: 'ACTION', description: 'Tindakan persetujuan Tier 3 Manager' },
-  { permission_code: 'APPROVAL_ACTION_VP', permission_name: 'Approve as VP (Tier 4)', module: 'APPROVAL', type: 'ACTION', description: 'Tindakan persetujuan Tier 4 VP' },
   { permission_code: 'APPROVAL_VERIFY_INTEGRITY', permission_name: 'Verify Cryptographic Integrity', module: 'APPROVAL', type: 'READ', description: 'Verifikasi on-demand sidik jari SHA-256 dokumen' },
 
   // Documentation sections (editable on DRAFT/REJECTED only)
@@ -69,7 +65,7 @@ const MASTER_ROLES = [
   { role_code: 'ROLE_VP', role_name: 'Vice President', description: 'Pimpinan divisi tingkat enterprise (Tier 4 Approval)', is_system: true },
   { role_code: 'ROLE_MANAGER', role_name: 'Department Manager', description: 'Manajer divisi/departemen (Tier 3 Approval)', is_system: true },
   { role_code: 'ROLE_TEAM_LEADER', role_name: 'Team Leader', description: 'Pimpinan tim / asisten manajer proyek (Tier 2 Approval)', is_system: true },
-  { role_code: 'ROLE_DEVELOPER', role_name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer (otomatis berwenang penuh sebagai PIC saat ditunjuk di applications.pic_id, atau sebagai Anggota Tim di aplikasi lain)', is_system: true }
+  { role_code: 'ROLE_DEVELOPER', role_name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer yang dapat ditunjuk sebagai penanggung jawab (PIC) aplikasi atau anggota tim', is_system: true }
 ];
 
 async function main() {
@@ -84,6 +80,15 @@ async function main() {
     create: {
       name: 'IT Digital Development',
       description: 'Divisi Rekayasa & Pengembangan Perangkat Lunak Digital'
+    }
+  });
+
+  // Clean up deprecated APPROVAL_ACTION_* permissions (now hardcoded via assignment)
+  await prisma.permissions.deleteMany({
+    where: {
+      permission_code: {
+        in: ['APPROVAL_ACTION_PIC', 'APPROVAL_ACTION_ASST_MGR', 'APPROVAL_ACTION_MGR', 'APPROVAL_ACTION_VP']
+      }
     }
   });
 
@@ -140,14 +145,14 @@ async function main() {
     } else if (code === 'ROLE_VP') {
       allowedCodes = [
         'FUNCTION_VIEW', 'PROJECT_VIEW', 'APPLICATION_VIEW', 'VERSION_VIEW',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_VP', 'APPROVAL_VERIFY_INTEGRITY'
+        'APPROVAL_VIEW_LOGS', 'APPROVAL_VERIFY_INTEGRITY'
       ];
     } else if (code === 'ROLE_MANAGER') {
       allowedCodes = [
         'FUNCTION_VIEW', 'PROJECT_VIEW', 'PROJECT_CREATE', 'PROJECT_UPDATE',
         'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE', 'APPLICATION_ASSIGN_USER',
         'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_MGR', 'APPROVAL_VERIFY_INTEGRITY',
+        'APPROVAL_VIEW_LOGS', 'APPROVAL_VERIFY_INTEGRITY',
         'DOC_SECTION_ABOUT_EDIT', 'DOC_SECTION_INFO_EDIT', 'DOC_SECTION_LINKS_EDIT',
         'DOC_SECTION_ROLES_EDIT', 'DOC_SECTION_FEATURES_EDIT', 'DOC_SECTION_ARCH_EDIT',
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',
@@ -157,7 +162,7 @@ async function main() {
       allowedCodes = [
         'PROJECT_VIEW', 'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE',
         'APPLICATION_ASSIGN_USER', 'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',
-        'APPROVAL_VIEW_LOGS', 'APPROVAL_ACTION_ASST_MGR', 'APPROVAL_VERIFY_INTEGRITY',
+        'APPROVAL_VIEW_LOGS', 'APPROVAL_VERIFY_INTEGRITY',
         'DOC_SECTION_ABOUT_EDIT', 'DOC_SECTION_INFO_EDIT', 'DOC_SECTION_LINKS_EDIT',
         'DOC_SECTION_ROLES_EDIT', 'DOC_SECTION_FEATURES_EDIT', 'DOC_SECTION_ARCH_EDIT',
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',

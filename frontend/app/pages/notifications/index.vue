@@ -146,13 +146,14 @@ watch(filterMode, () => {
         </button>
 
         <button
+          type="button"
           @click="loadNotifications"
           :disabled="isLoading || isFetching"
-          class="button button-secondary shadow-xs text-xs"
-          title="Refresh daftar notifikasi"
+          class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-xs flex items-center justify-center cursor-pointer"
+          title="Muat ulang daftar notifikasi"
+          aria-label="Muat ulang daftar notifikasi"
         >
-          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': isFetching }" />
-          <span>Refresh</span>
+          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isFetching }" />
         </button>
       </div>
     </div>

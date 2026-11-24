@@ -262,7 +262,7 @@ async function main() {
       { key: 'vp', name: 'Test VP User', email: 'vp@test-kms.local', role_id: rolesMap.get('ROLE_VP')! },
       { key: 'mgr', name: 'Test Manager User', email: 'mgr@test-kms.local', role_id: rolesMap.get('ROLE_MANAGER')! },
       { key: 'tl', name: 'Test Team Leader', email: 'tl@test-kms.local', role_id: rolesMap.get('ROLE_TEAM_LEADER')! },
-      { key: 'pic', name: 'Test PIC Lead Dev', email: 'pic@test-kms.local', role_id: rolesMap.get('ROLE_PIC')! },
+      { key: 'pic', name: 'Test PIC Lead Dev', email: 'pic@test-kms.local', role_id: rolesMap.get('ROLE_DEVELOPER')! },
       { key: 'intern', name: 'Test Intern User', email: 'intern@test-kms.local', role_id: customRoleId }
     ];
 
@@ -391,39 +391,16 @@ async function main() {
     assert.strictEqual(updateProjRes.status, 200);
     logStep(2, 'PUT /api/v1/projects/:projectId', updateProjRes.status);
 
-    const assignProjUsersRes = await api(`/projects/${testProjectId}/users`, {
-      method: 'POST',
-      cookie: mgrCookie,
-      body: { user_ids: [picUserId] }
-    });
-    assert.strictEqual(assignProjUsersRes.status, 200);
-    logStep(2, 'POST /api/v1/projects/:projectId/users', assignProjUsersRes.status);
-
-    const removeProjUserRes = await api(`/projects/${testProjectId}/users/${picUserId}`, {
-      method: 'DELETE',
-      cookie: mgrCookie
-    });
-    assert.strictEqual(removeProjUserRes.status, 200);
-    logStep(2, 'DELETE /api/v1/projects/:projectId/users/:userId', removeProjUserRes.status);
-
-    const syncUserProjRes = await api(`/users/${picUserId}/projects`, {
-      method: 'POST',
-      cookie: adminCookie,
-      body: { project_ids: [testProjectId] }
-    });
-    assert.strictEqual(syncUserProjRes.status, 200);
-    logStep(2, 'POST /api/v1/users/:userId/projects', syncUserProjRes.status);
-
     const projImgForm = new FormData();
     projImgForm.append('image', new Blob([TINY_PNG], { type: 'image/png' }), 'banner.png');
-    const uploadBannerRes = await api(`/projects/${testProjectId}/upload-image`, {
-      method: 'POST',
+    const uploadBannerRes = await api(`/projects/${testProjectId}`, {
+      method: 'PUT',
       cookie: mgrCookie,
       formData: projImgForm
     });
     assert.strictEqual(uploadBannerRes.status, 200);
     assert.ok(uploadBannerRes.json.data.image_url.includes('/storage/public/projects/'));
-    logStep(2, 'POST /api/v1/projects/:projectId/upload-image', uploadBannerRes.status);
+    logStep(2, 'PUT /api/v1/projects/:projectId (multipart image)', uploadBannerRes.status);
 
     // Verify clean 403 error message without hardcoded permission code
     const forbiddenDelRes = await api(`/projects/${testProjectId}`, {
@@ -510,14 +487,14 @@ async function main() {
 
     const appIconForm = new FormData();
     appIconForm.append('icon', new Blob([TINY_PNG], { type: 'image/png' }), 'icon.png');
-    const uploadIconRes = await api(`/applications/${testAppId}/upload-icon`, {
-      method: 'POST',
+    const uploadIconRes = await api(`/applications/${testAppId}`, {
+      method: 'PUT',
       cookie: tlCookie,
       formData: appIconForm
     });
     assert.strictEqual(uploadIconRes.status, 200);
     assert.ok(uploadIconRes.json.data.image_url.includes('/storage/public/applications/'));
-    logStep(3, 'POST /api/v1/applications/:appId/upload-icon', uploadIconRes.status);
+    logStep(3, 'PUT /api/v1/applications/:appId (multipart icon)', uploadIconRes.status);
 
     const listVersRes = await api(`/applications/${testAppId}/versions`, { cookie: picCookie });
     assert.strictEqual(listVersRes.status, 200);
@@ -644,6 +621,27 @@ async function main() {
     });
     assert.strictEqual(s4DelRes.status, 200);
     logStep(4, 'DELETE .../roles/:roleId (Section 4 delete role)', s4DelRes.status);
+
+    // Section 4: Role Use Case multi-file upload (PNG + PDF)
+    const roleUseCaseForm = new FormData();
+    roleUseCaseForm.append('files', new Blob([TINY_PNG], { type: 'image/png' }), 'usecase-diagram.png');
+    roleUseCaseForm.append('files', new Blob([TINY_PDF], { type: 'application/pdf' }), 'usecase-spec.pdf');
+
+    const s4UploadRes = await api(`${vBase}/role-usecases`, {
+      method: 'POST',
+      cookie: picCookie,
+      formData: roleUseCaseForm
+    });
+    assert.strictEqual(s4UploadRes.status, 201);
+    assert.strictEqual(s4UploadRes.json.data.length, 2);
+    const firstRoleUseCaseId = s4UploadRes.json.data[0].id;
+    logStep(4, 'POST .../role-usecases (Section 4 multi-file PNG+PDF upload)', s4UploadRes.status);
+
+    const s4ListUseCasesRes = await api(`${vBase}/role-usecases`, { cookie: picCookie });
+    assert.strictEqual(s4ListUseCasesRes.status, 200);
+    assert.strictEqual(s4ListUseCasesRes.json.data.length, 2);
+    assert.strictEqual(typeof s4ListUseCasesRes.json.data[0].file_size, 'number');
+    logStep(4, 'GET .../role-usecases (Section 4 list)', s4ListUseCasesRes.status);
 
     // Section 5: Features, Flows & Screens
     const s5CreateRes = await api(`${vBase}/features`, {
@@ -879,6 +877,7 @@ async function main() {
     const allSectionsRes = await api(`${vBase}/sections`, { cookie: picCookie });
     assert.strictEqual(allSectionsRes.status, 200);
     assert.ok(allSectionsRes.json.data.sections.about);
+    assert.strictEqual(allSectionsRes.json.data.sections.role_use_cases.length, 2);
     assert.strictEqual(allSectionsRes.json.data.sections.documents.length, 1);
     logStep(4, 'GET .../sections (Bulk fetch all 10 sections)', allSectionsRes.status);
 
@@ -897,6 +896,26 @@ async function main() {
     assert.strictEqual(submit1Res.json.data.status, 'IN_REVIEW');
     assert.ok(submit1Res.json.data.tier_1_approval.signature_hash);
     logStep(5, 'POST .../submit (Tier 1 PIC submit -> IN_REVIEW)', submit1Res.status, submit1Res.json.data.tier_1_approval.approval_code);
+
+    // Immutability check on IN_REVIEW for role-usecases (POST & DELETE)
+    const inReviewUploadForm = new FormData();
+    inReviewUploadForm.append('files', new Blob([TINY_PNG], { type: 'image/png' }), 'blocked.png');
+    const inReviewUploadRes = await api(`${vBase}/role-usecases`, {
+      method: 'POST',
+      cookie: picCookie,
+      formData: inReviewUploadForm
+    });
+    assert.strictEqual(inReviewUploadRes.status, 422);
+    assert.strictEqual(inReviewUploadRes.json.error, 'IMMUTABLE_VERSION');
+    logStep(5, 'POST .../role-usecases on IN_REVIEW blocked (422 IMMUTABLE_VERSION)', inReviewUploadRes.status);
+
+    const inReviewDelUseCaseRes = await api(`${vBase}/role-usecases/${firstRoleUseCaseId}`, {
+      method: 'DELETE',
+      cookie: picCookie
+    });
+    assert.strictEqual(inReviewDelUseCaseRes.status, 422);
+    assert.strictEqual(inReviewDelUseCaseRes.json.error, 'IMMUTABLE_VERSION');
+    logStep(5, 'DELETE .../role-usecases/:id on IN_REVIEW blocked (422 IMMUTABLE_VERSION)', inReviewDelUseCaseRes.status);
 
     // Check Pending Approvals Inbox for Team Leader (my_turn)
     const pendingTlRes = await api('/approvals/pending?mode=my_turn', { cookie: tlCookie });
@@ -1038,6 +1057,8 @@ async function main() {
     });
     assert.strictEqual(clonedSectionsRes.status, 200);
     assert.strictEqual(clonedSectionsRes.json.data.sections.links.length, 2);
+    assert.strictEqual(clonedSectionsRes.json.data.sections.role_use_cases.length, 2);
+    assert.ok(clonedSectionsRes.json.data.sections.role_use_cases[0].file_url.includes(`/versions/${version110Id}/role-usecases/`));
     assert.strictEqual(clonedSectionsRes.json.data.sections.features.length, 1);
     assert.strictEqual(clonedSectionsRes.json.data.sections.documents.length, 1);
     assert.notStrictEqual(clonedSectionsRes.json.data.sections.features[0].id, featureId, 'Cloned feature must have a new UUID');
@@ -1123,6 +1144,14 @@ async function main() {
     // Delete endpoints on draft v1.1.0
     const clonedDocId = clonedSectionsRes.json.data.sections.documents[0].id;
     const clonedFeatId = clonedSectionsRes.json.data.sections.features[0].id;
+    const clonedRoleUseCaseId = clonedSectionsRes.json.data.sections.role_use_cases[0].id;
+
+    const delRoleUseCaseRes = await api(`/applications/${testAppId}/versions/${version110Id}/role-usecases/${clonedRoleUseCaseId}`, {
+      method: 'DELETE',
+      cookie: picCookie
+    });
+    assert.strictEqual(delRoleUseCaseRes.status, 200);
+    logStep(6, 'DELETE .../versions/:v110Id/role-usecases/:attachmentId', delRoleUseCaseRes.status);
 
     const delDocRes = await api(`/applications/${testAppId}/versions/${version110Id}/documents/${clonedDocId}`, {
       method: 'DELETE',
@@ -1229,7 +1258,6 @@ async function main() {
     server.closeAllConnections();
     server.close();
     await prisma.$disconnect();
-    process.exit(0);
   }
 }
 

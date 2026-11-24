@@ -182,6 +182,7 @@ model application_versions {
   history        application_development_history[]
   team           application_team_developers[]
   documents      application_documents[]
+  role_attachments application_role_attachments[]
 
   @@unique([application_id, version_number], map: "uq_app_version")
   @@index([application_id], map: "idx_app_versions_app")
@@ -272,6 +273,23 @@ model application_roles {
 
   @@index([application_version_id], map: "idx_roles_version")
   @@map("application_roles")
+}
+
+model application_role_attachments {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  title                  String               @db.VarChar(150)
+  file_name              String               @db.VarChar(255)
+  file_url               String               @db.VarChar(255)
+  mime_type              String               @db.VarChar(100)
+  file_size              BigInt
+  file_hash              String               @db.VarChar(64)
+  created_at             DateTime             @default(now())
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_role_attachments_version")
+  @@map("application_role_attachments")
 }
 
 model application_features {

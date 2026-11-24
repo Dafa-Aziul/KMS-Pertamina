@@ -1,7 +1,8 @@
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
-import { VERSION_STATUS } from '@/constants/status';
+import { PermissionCache } from '@/utils/permission-cache';
+import { SYSTEM_ROLES, VERSION_STATUS } from '@/constants/status';
 
 export class SearchService {
   static async globalSearch(user: UserSession, rawQuery?: string, rawLimit?: string | number) {
@@ -17,13 +18,19 @@ export class SearchService {
           applications: [],
           projects: [],
           features: [],
-          documents: []
+          documents: [],
+          functions: [],
+          roles: [],
+          users: []
         }
       };
     }
 
     const appScope = ResourceScopeHelper.buildApplicationScopeWhere(user);
     const projectScope = ResourceScopeHelper.buildProjectScopeWhere(user);
+    const isSuperAdmin = user.roleCode === SYSTEM_ROLES.SUPER_ADMIN;
+    const canViewRoles = isSuperAdmin || PermissionCache.hasPermission(user.roleId, 'manage_roles');
+    const canViewUsers = isSuperAdmin || PermissionCache.hasPermission(user.roleId, 'manage_users');
 
     // Filter active version (or latest draft if unpublished) for features & documents
     const representativeVersionFilter = {
@@ -39,7 +46,7 @@ export class SearchService {
       ]
     };
 
-    const [applications, projects, features, documents] = await Promise.all([
+    const [applications, projects, features, documents, functions, roles, users] = await Promise.all([
       // Applications
       prisma.applications.findMany({
         where: {
@@ -154,10 +161,79 @@ export class SearchService {
             }
           }
         }
-      })
+      }),
+
+      // Functions / Divisi
+      prisma.functions.findMany({
+        where: {
+          OR: [
+            { name: { contains: keyword } },
+            { description: { contains: keyword } }
+          ]
+        },
+        take: limit,
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          description: true
+        }
+      }),
+
+      // Roles (PBAC guarded)
+      canViewRoles
+        ? prisma.roles.findMany({
+            where: {
+              OR: [
+                { role_name: { contains: keyword } },
+                { role_code: { contains: keyword } },
+                { description: { contains: keyword } }
+              ]
+            },
+            take: limit,
+            orderBy: { role_name: 'asc' },
+            select: {
+              id: true,
+              role_code: true,
+              role_name: true,
+              description: true,
+              is_system: true
+            }
+          })
+        : Promise.resolve([]),
+
+      // Users (PBAC guarded)
+      canViewUsers
+        ? prisma.users.findMany({
+            where: {
+              OR: [
+                { name: { contains: keyword } },
+                { email: { contains: keyword } },
+                { job_title: { contains: keyword } }
+              ]
+            },
+            take: limit,
+            orderBy: { name: 'asc' },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              job_title: true,
+              role: { select: { role_name: true } },
+              function: { select: { name: true } }
+            }
+          })
+        : Promise.resolve([])
     ]);
 
-    const totalMatches = applications.length + projects.length + features.length + documents.length;
+    const totalMatches =
+      applications.length +
+      projects.length +
+      features.length +
+      documents.length +
+      functions.length +
+      roles.length +
+      users.length;
 
     return {
       query: keyword,
@@ -204,6 +280,26 @@ export class SearchService {
           application_name: d.version.application.application_name,
           version_id: d.version.id,
           version_number: d.version.version_number
+        })),
+        functions: functions.map((fn) => ({
+          id: fn.id,
+          name: fn.name,
+          description: fn.description
+        })),
+        roles: roles.map((r) => ({
+          id: r.id,
+          role_code: r.role_code,
+          role_name: r.role_name,
+          description: r.description,
+          is_system: r.is_system
+        })),
+        users: users.map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          job_title: u.job_title,
+          role_name: u.role?.role_name || null,
+          division: u.function?.name || null
         }))
       }
     };

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Cpu, Tag, Trash2 } from 'lucide-vue-next'
+import { Cpu, Tag, Trash2, Pencil } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 
 const props = defineProps<{
@@ -10,6 +10,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'delete', tech: any): void
+  (e: 'edit', tech: any): void
 }>()
 
 const groupedTech = computed(() => {
@@ -49,10 +50,19 @@ const groupedTech = computed(() => {
             <p class="truncate text-sm font-bold text-slate-900">{{ tech.technology_name }}</p>
             <p v-if="tech.value" class="truncate font-mono text-xs text-slate-500 mt-0.5">{{ tech.value }}</p>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center gap-1.5 shrink-0">
             <span class="rounded-[30px] border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
               Aktif
             </span>
+            <button
+              v-if="editable"
+              type="button"
+              @click.stop="emit('edit', tech)"
+              class="p-1 rounded text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+              title="Edit stack ini"
+            >
+              <Pencil class="w-3.5 h-3.5" />
+            </button>
             <button
               v-if="editable"
               type="button"
