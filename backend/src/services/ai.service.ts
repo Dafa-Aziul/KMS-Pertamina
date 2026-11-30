@@ -103,8 +103,11 @@ export class AiService {
       return;
     }
 
-    // 0b. Handle direct inquiries about accessible / assigned applications
-    if (AiRagHelper.isUserApplicationsInquiry(userMessage)) {
+    // 0a. Check if the user query is asking about a specific accessible application
+    const initialMatchedApp = await AiRagHelper.findMatchingAccessibleApp(userMessage, user);
+
+    // 0b. Handle direct inquiries about accessible / assigned applications (only if NOT asking about a specific app)
+    if (!initialMatchedApp && AiRagHelper.isUserApplicationsInquiry(userMessage)) {
       const appContext = await AiRagHelper.getUserApplicationContext(user);
       const appListReply = AiRagHelper.buildUserApplicationsResponse(appContext, user);
 
@@ -168,24 +171,26 @@ export class AiService {
         5
       );
 
-      // Hybrid Retrieval: Merge high-precision matched platform guides
-      const platformGuideChunks = AiRagHelper.findRelevantPlatformGuides(
-        enrichedQuery,
-        user.roleCode
-      );
-
-      // Combine candidates: platform guide chunks prioritized when relevant
-      const candidateMap = new Map<string, typeof rawCandidates[0]>();
-      for (const guideChunk of platformGuideChunks) {
-        candidateMap.set(guideChunk.source_label, guideChunk);
-      }
-
       // Hybrid Retrieval: If user mentions a specific accessible application by name, inject its top chunks directly
-      const matchedApp = await AiRagHelper.findMatchingAccessibleApp(enrichedQuery, user);
+      const matchedApp =
+        initialMatchedApp || (await AiRagHelper.findMatchingAccessibleApp(enrichedQuery, user));
+
+      const candidateMap = new Map<string, typeof rawCandidates[0]>();
+
       if (matchedApp) {
-        const appChunks = await VectorStore.getChunksByAppId(matchedApp.id, 8);
+        // App-specific mode: prioritize documentation of the target application (up to 10 chunks)
+        const appChunks = await VectorStore.getChunksByAppId(matchedApp.id, 10);
         for (const ac of appChunks) {
           candidateMap.set(ac.id, ac);
+        }
+      } else {
+        // Platform guide mode: merge high-precision matched platform guides only when not querying a specific app
+        const platformGuideChunks = AiRagHelper.findRelevantPlatformGuides(
+          enrichedQuery,
+          user.roleCode
+        );
+        for (const guideChunk of platformGuideChunks) {
+          candidateMap.set(guideChunk.source_label, guideChunk);
         }
       }
 

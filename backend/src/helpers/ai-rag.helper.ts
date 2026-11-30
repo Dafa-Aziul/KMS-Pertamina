@@ -76,9 +76,21 @@ export class AiRagHelper {
 
     if (apps.length === 0) return null;
 
+    const ignoredAppTokens = new Set([
+      'aplikasi',
+      'app',
+      'apps',
+      'sistem',
+      'system',
+      'portal',
+      'web',
+      'mobile'
+    ]);
     const lowerQuery = query.toLowerCase();
     const cleanQuery = lowerQuery.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
-    const queryTokens = cleanQuery.split(/\s+/).filter((t) => t.length >= 3);
+    const queryTokens = cleanQuery
+      .split(/\s+/)
+      .filter((t) => t.length >= 3 && !ignoredAppTokens.has(t));
     const condensedQuery = cleanQuery.replace(/\s+/g, '');
 
     for (const app of apps) {
@@ -87,22 +99,28 @@ export class AiRagHelper {
       const condensedName = cleanName.replace(/\s+/g, '');
 
       // 1. Exact or substring match in condensed text (e.g. "dragfest" in "pertamaxturbodragfest")
+      const hasMeaningfulQuery = queryTokens.some((t) => t.length >= 4);
       if (
-        (condensedQuery.length >= 4 && condensedName.includes(condensedQuery)) ||
-        (condensedName.length >= 4 && condensedQuery.includes(condensedName))
+        hasMeaningfulQuery &&
+        ((condensedQuery.length >= 4 && condensedName.includes(condensedQuery)) ||
+          (condensedName.length >= 4 && condensedQuery.includes(condensedName)))
       ) {
         return app;
       }
 
       // 2. Token overlap: e.g. "dragfest" contains sub-words or matches app tokens
-      const nameTokens = cleanName.split(/\s+/).filter((t) => t.length >= 3);
+      const nameTokens = cleanName
+        .split(/\s+/)
+        .filter((t) => t.length >= 3 && !ignoredAppTokens.has(t));
       for (const qToken of queryTokens) {
         if (qToken.length >= 4 && condensedName.includes(qToken)) {
           return app;
         }
         for (const nToken of nameTokens) {
           if (
-            (qToken.length >= 4 && nToken.length >= 4 && (qToken.includes(nToken) || nToken.includes(qToken)))
+            qToken.length >= 4 &&
+            nToken.length >= 4 &&
+            (qToken.includes(nToken) || nToken.includes(qToken))
           ) {
             return app;
           }
@@ -290,24 +308,53 @@ export class AiRagHelper {
    */
   static isUserApplicationsInquiry(message: string): boolean {
     const trimmed = message.trim();
-    if (!trimmed || trimmed.length > 100) return false;
+    if (!trimmed || trimmed.length > 120) return false;
 
     const cleaned = trimmed
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, '')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
-    const directPatterns = [
-      /^(daftar|list|tampilkan|lihat|sebutkan|cek)\s+(daftar\s+)?(aplikasi|app|apps)(\s+(saya|ku|milik saya|di kms|yang ada di kms|tersedia))?(\s+(brok|bro|kak|min|admin|asisten))?$/,
-      /^(aplikasi|app|apps)\s+(saya|ku|milik saya)(\s+(apa saja|apa aja|apa sajakah|apa))?(\s+(brok|bro|kak|min))?$/,
-      /^(aplikasi|app|apps)\s+(apa saja|apa aja|yang mana saja)\s*(yang)?\s*(ada|bisa saya akses|diassign ke saya|milik saya|saya punya|saya handle|terdaftar|tersedia)?(\s+(brok|bro|kak|min))?$/,
-      /^(apa saja|apa aja)\s+(aplikasi|app|apps)(\s+(saya|ku|yang saya (punya|miliki|akses|handle|pegang)|yang diassign ke saya|yang terdaftar(\s+di kms)?|terdaftar di kms|di kms))?(\s+(brok|bro|kak|min))?$/,
-      /^(ada\s+)?(aplikasi|app|apps)\s+apa\s+(saja|aja)(\s+(di kms|untuk saya|tersedia))?(\s+(brok|bro|kak|min))?$/,
-      /^(apakah\s+)?(saya punya aplikasi|ada aplikasi yang diassign ke saya|ada aplikasi yang ditugaskan ke saya|saya ada aplikasi apa aja|saya punya akses aplikasi apa saja)$/
-    ];
+    // Must mention application in some form
+    const hasAppWord = /\b(aplikasi|app|apps)\b/.test(cleaned);
+    if (!hasAppWord) return false;
 
-    return directPatterns.some((pattern) => pattern.test(cleaned));
+    // Disqualify action/how-to questions (e.g. "cara membuat aplikasi", "bagaimana upload dokumen aplikasi", "alur approval aplikasi")
+    const isActionWord =
+      /\b(buat|bikin|tambah|create|edit|ubah|hapus|delete|update|unggah|upload|panduan|sop|cara|bagaimana|gimana|alur|workflow|approval|persetujuan|kenapa|mengapa)\b/.test(
+        cleaned
+      );
+    if (isActionWord) return false;
+
+    // Positive indicators for listing, status, or existence inquiry:
+    const hasListVerb = /\b(daftar|list|tampilkan|lihat|sebutkan|cek|rincian|kasih tahu|tahu)\b/.test(
+      cleaned
+    );
+    const hasInquiryPhrase =
+      /\b(apa\s+saja|apa\s+aja|apaan\s+aja|yang\s+mana|mana\s+saja|mana\s+aja|ada\s+apa|apa\s+yang)\b/.test(
+        cleaned
+      );
+    const hasStatusOrExistence =
+      /\b(sudah\s+ada|yang\s+ada|tersedia|terdaftar|dipublish|published|publish|aktif)\b/.test(
+        cleaned
+      );
+    const hasOwnershipOrAssignment =
+      /\b(saya\s+punya|milik\s+saya|diassign|akses\s+saya|untuk\s+saya|saya\s+handle|saya\s+pegang)\b/.test(
+        cleaned
+      );
+    const hasAppInquiryPattern =
+      /\b(ada\s+aplikasi|aplikasi\s+apa|aplikasi\s+yang|aplikasi\s+publish)\b/.test(
+        cleaned
+      );
+
+    return Boolean(
+      hasListVerb ||
+        hasInquiryPhrase ||
+        hasStatusOrExistence ||
+        hasOwnershipOrAssignment ||
+        hasAppInquiryPattern
+    );
   }
 
   /**
@@ -542,11 +589,40 @@ export class AiRagHelper {
     const guides = this.loadPlatformGuides();
     if (guides.length === 0) return [];
 
+    const stopWords = new Set([
+      'aplikasi',
+      'app',
+      'apps',
+      'ada',
+      'yang',
+      'dan',
+      'atau',
+      'ini',
+      'itu',
+      'bisa',
+      'pada',
+      'dari',
+      'untuk',
+      'apa',
+      'aja',
+      'saja',
+      'sudah',
+      'telah',
+      'mau',
+      'tanya',
+      'dong',
+      'nih',
+      'saya',
+      'kami',
+      'kita',
+      'di',
+      'ke'
+    ]);
     const lowerQuery = query.toLowerCase();
     const queryTokens = lowerQuery
       .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .split(/\s+/)
-      .filter((t) => t.length >= 3);
+      .filter((t) => t.length >= 3 && !stopWords.has(t));
 
     const scoredGuides: Array<{
       guide: {
@@ -605,7 +681,12 @@ export class AiRagHelper {
       if (lowerQuery.includes('clon') || lowerQuery.includes('versi') || lowerQuery.includes('add version')) {
         if (guide.title.includes('Versi')) score += 0.8;
       }
-      if (lowerQuery.includes('proyek') || lowerQuery.includes('project') || lowerQuery.includes('aplikasi') || lowerQuery.includes('pic')) {
+      const isProjectOrAppMgmt =
+        lowerQuery.includes('proyek') ||
+        lowerQuery.includes('project') ||
+        lowerQuery.includes('pic') ||
+        /\b(buat|bikin|tambah|tambahin|kelola|manajemen|hapus|edit)\s+(aplikasi|app)\b/.test(lowerQuery);
+      if (isProjectOrAppMgmt) {
         if (guide.title.includes('Proyek')) score += 0.7;
       }
       if (lowerQuery.includes('seksi') || lowerQuery.includes('10 seksi') || lowerQuery.includes('dokumen') || lowerQuery.includes('upload')) {
