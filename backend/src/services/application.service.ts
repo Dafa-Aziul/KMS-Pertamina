@@ -119,7 +119,10 @@ export class ApplicationService {
             team_leader_id: true,
             manager_id: true,
             vp_id: true,
-            function: { select: { id: true, name: true } }
+            function: { select: { id: true, name: true } },
+            team_leader: { select: { id: true, name: true, email: true } },
+            manager: { select: { id: true, name: true, email: true } },
+            vp: { select: { id: true, name: true, email: true } }
           }
         },
         pic: { select: { id: true, name: true, email: true, job_title: true } },
@@ -158,6 +161,7 @@ export class ApplicationService {
 
     return {
       ...ApplicationMapper.toApplicationDto(item, user),
+      project: item.project,
       members: item.members.map((m) => ({
         user_id: m.user.id,
         name: m.user.name,

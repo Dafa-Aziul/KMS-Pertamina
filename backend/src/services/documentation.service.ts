@@ -45,6 +45,7 @@ export class DocumentationService {
           }
         },
         layers: { orderBy: { layer_order: 'asc' } },
+        architecture_diagrams: { orderBy: { created_at: 'asc' } },
         tech_stacks: { orderBy: { category: 'asc' } },
         history: { orderBy: { history_date: 'desc' } },
         team: true,
@@ -66,6 +67,9 @@ export class DocumentationService {
         role_use_cases: data!.role_attachments.map((a) => ApplicationMapper.toRoleAttachmentDto(a)),
         features: data!.features.map((f) => ApplicationMapper.toFeatureDto(f)),
         architecture: data!.layers,
+        architecture_diagrams: (data!.architecture_diagrams || []).map((d) =>
+          ApplicationMapper.toArchitectureDiagramDto(d)
+        ),
         tech_stacks: data!.tech_stacks,
         history: data!.history,
         team: data!.team,
@@ -100,12 +104,39 @@ export class DocumentationService {
   static async upsertInformation(appId: string, versionId: string, input: UpsertInformationInput) {
     await VersionHelper.verifyEditableVersion(appId, versionId);
 
+    const parseDateValue = (val?: string | null) => {
+      if (!val) return null;
+      const trimmed = val.trim();
+      if (/^\d{4}$/.test(trimmed)) return new Date(`${trimmed}-01-01`);
+      return new Date(trimmed);
+    };
+
     const payload = {
       status: input.status ?? null,
-      first_developed: input.first_developed ? new Date(input.first_developed) : null,
+      first_developed: parseDateValue(input.first_developed),
       last_updated: input.last_updated ? new Date(input.last_updated) : new Date(),
       total_users: input.total_users ?? null,
-      developer: input.developer ?? null
+      developer: input.developer ?? null,
+      solution_design_no: input.solution_design_no ?? null,
+      rfc_number: input.rfc_number ?? null,
+      work_order_number: input.work_order_number ?? null,
+      document_classification: input.document_classification ?? null,
+      dev_system_type: input.dev_system_type ?? null,
+      business_relationship_no: input.business_relationship_no ?? null,
+      business_it_solution_no: input.business_it_solution_no ?? null,
+      value_chain: input.value_chain ?? null,
+      application_landscape: input.application_landscape ?? null,
+      business_requestor: input.business_requestor ?? null,
+      business_user: input.business_user ?? null,
+      value_rp: input.value_rp ?? null,
+      coverage_area: input.coverage_area ?? null,
+      access_internal: input.access_internal ?? null,
+      access_internal_remark: input.access_internal_remark ?? null,
+      access_published_internet: input.access_published_internet ?? null,
+      access_published_internet_remark: input.access_published_internet_remark ?? null,
+      security_penetration_test: input.security_penetration_test ?? null,
+      security_secure_coding: input.security_secure_coding ?? null,
+      security_reverse_proxy: input.security_reverse_proxy ?? null
     };
 
     return await prisma.application_information.upsert({
@@ -558,6 +589,73 @@ export class DocumentationService {
     });
     if (!existing) throw AppError.notFound('ARCHITECTURE_LAYER_NOT_FOUND', 'Layer arsitektur tidak ditemukan.');
     await prisma.application_architecture_layers.delete({ where: { id: layerId } });
+    return null;
+  }
+
+  static async listArchitectureDiagrams(appId: string, versionId: string) {
+    await VersionHelper.verifyVersionExists(appId, versionId);
+
+    const diagrams = await prisma.application_architecture_diagrams.findMany({
+      where: { application_version_id: versionId },
+      orderBy: { created_at: 'asc' }
+    });
+
+    return diagrams.map((d) => ApplicationMapper.toArchitectureDiagramDto(d));
+  }
+
+  static async uploadArchitectureDiagrams(
+    appId: string,
+    versionId: string,
+    files: Express.Multer.File[],
+    diagramType?: string,
+    title?: string
+  ) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const normalizedType = (diagramType || 'SYSTEM_ARCHITECTURE').trim().toUpperCase();
+    const hashedFiles = await Promise.all(
+      files.map(async (file) => ({
+        file,
+        hash: await calculateFileHash(file.path)
+      }))
+    );
+
+    const trimmedTitle = title?.trim();
+    const records = hashedFiles.map(({ file, hash }) => ({
+      id: crypto.randomUUID(),
+      application_version_id: versionId,
+      diagram_type: normalizedType,
+      title: (trimmedTitle || file.originalname).slice(0, 150),
+      file_name: file.originalname,
+      file_url: `/storage/public/applications/${appId}/versions/${versionId}/architecture-diagrams/${file.filename}`,
+      mime_type: file.mimetype,
+      file_size: BigInt(file.size),
+      file_hash: hash
+    }));
+
+    const created = await prisma.$transaction(async (tx) => {
+      await tx.application_architecture_diagrams.createMany({ data: records });
+      return await tx.application_architecture_diagrams.findMany({
+        where: { id: { in: records.map((r) => r.id) } },
+        orderBy: { created_at: 'asc' }
+      });
+    });
+
+    return created.map((d) => ApplicationMapper.toArchitectureDiagramDto(d));
+  }
+
+  static async deleteArchitectureDiagram(appId: string, versionId: string, diagramId: string) {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+
+    const existing = await prisma.application_architecture_diagrams.findFirst({
+      where: { id: diagramId, application_version_id: versionId }
+    });
+    if (!existing) {
+      throw AppError.notFound('ARCH_DIAGRAM_NOT_FOUND', 'Diagram arsitektur / ERD tidak ditemukan.');
+    }
+
+    await prisma.application_architecture_diagrams.delete({ where: { id: diagramId } });
+    deleteFileSafe(existing.file_url);
     return null;
   }
 

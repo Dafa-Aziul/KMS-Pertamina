@@ -183,6 +183,7 @@ model application_versions {
   team           application_team_developers[]
   documents      application_documents[]
   role_attachments application_role_attachments[]
+  architecture_diagrams application_architecture_diagrams[]
 
   @@unique([application_id, version_number], map: "uq_app_version")
   @@index([application_id], map: "idx_app_versions_app")
@@ -229,17 +230,44 @@ model application_about {
 }
 
 model application_information {
-  id                     String               @id @default(uuid()) @db.VarChar(36)
-  application_version_id String               @unique @db.VarChar(36)
-  status                 String?              @db.VarChar(50)
-  first_developed        DateTime?            @db.Date
-  last_updated           DateTime?            @db.Date
-  total_users            String?              @db.VarChar(50)
-  developer              String?              @db.VarChar(150)
-  created_at             DateTime             @default(now())
-  updated_at             DateTime             @updatedAt
+  id                               String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id           String               @unique @db.VarChar(36)
+  status                           String?              @db.VarChar(50)
+  first_developed                  DateTime?            @db.Date
+  last_updated                     DateTime?            @db.Date
+  total_users                      String?              @db.VarChar(50)
+  developer                        String?              @db.VarChar(150)
 
-  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+  // PREMCO Document Identity & Codification
+  solution_design_no               String?              @db.VarChar(100)
+  rfc_number                       String?              @db.VarChar(100)
+  work_order_number                String?              @db.VarChar(100)
+  document_classification          String?              @db.VarChar(100)
+  dev_system_type                  String?              @db.VarChar(50)
+  business_relationship_no         String?              @db.VarChar(100)
+  business_it_solution_no          String?              @db.VarChar(100)
+  value_chain                      String?              @db.VarChar(150)
+  application_landscape            String?              @db.VarChar(150)
+
+  // PREMCO Demographics
+  business_requestor               String?              @db.VarChar(150)
+  business_user                    String?              @db.VarChar(255)
+  value_rp                         String?              @db.VarChar(100)
+  coverage_area                    String?              @db.VarChar(150)
+
+  // PREMCO How to Access & Application Security Checklist
+  access_internal                  String?              @db.VarChar(20)
+  access_internal_remark           String?              @db.Text
+  access_published_internet        String?              @db.VarChar(20)
+  access_published_internet_remark String?              @db.Text
+  security_penetration_test        String?              @db.Text
+  security_secure_coding           String?              @db.Text
+  security_reverse_proxy           String?              @db.Text
+
+  created_at                       DateTime             @default(now())
+  updated_at                       DateTime             @updatedAt
+
+  version                          application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
 
   @@map("application_information")
 }
@@ -366,6 +394,24 @@ model application_architecture_layers {
 
   @@index([application_version_id], map: "idx_arch_version")
   @@map("application_architecture_layers")
+}
+
+model application_architecture_diagrams {
+  id                     String               @id @default(uuid()) @db.VarChar(36)
+  application_version_id String               @db.VarChar(36)
+  diagram_type           String               @default("SYSTEM_ARCHITECTURE") @db.VarChar(50)
+  title                  String               @db.VarChar(150)
+  file_name              String               @db.VarChar(255)
+  file_url               String               @db.VarChar(255)
+  mime_type              String               @db.VarChar(100)
+  file_size              BigInt
+  file_hash              String               @db.VarChar(64)
+  created_at             DateTime             @default(now())
+
+  version                application_versions @relation(fields: [application_version_id], references: [id], onDelete: Cascade)
+
+  @@index([application_version_id], map: "idx_arch_diagrams_version")
+  @@map("application_architecture_diagrams")
 }
 
 model application_technology_stack {

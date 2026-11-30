@@ -70,6 +70,19 @@ export interface RoleUseCaseAttachmentDto {
   created_at: Date;
 }
 
+export interface ArchitectureDiagramDto {
+  id: string;
+  application_version_id: string;
+  diagram_type: string;
+  title: string;
+  file_name: string;
+  file_url: string;
+  mime_type: string;
+  file_size: number;
+  file_hash: string;
+  created_at: Date;
+}
+
 export class ApplicationMapper {
   static toApplicationDto(item: any, user?: UserSession): ApplicationItemDto {
     const activeVer = item.versions?.find((v: any) => v.is_active) ?? null;
@@ -168,6 +181,21 @@ export class ApplicationMapper {
       file_size: Number(att.file_size),
       file_hash: att.file_hash,
       created_at: att.created_at
+    };
+  }
+
+  static toArchitectureDiagramDto(diag: any): ArchitectureDiagramDto {
+    return {
+      id: diag.id,
+      application_version_id: diag.application_version_id,
+      diagram_type: diag.diagram_type || 'SYSTEM_ARCHITECTURE',
+      title: diag.title,
+      file_name: diag.file_name,
+      file_url: diag.file_url,
+      mime_type: diag.mime_type,
+      file_size: Number(diag.file_size),
+      file_hash: diag.file_hash,
+      created_at: diag.created_at
     };
   }
 }

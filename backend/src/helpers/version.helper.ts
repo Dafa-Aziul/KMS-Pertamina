@@ -50,6 +50,7 @@ export class VersionHelper {
             roles: true,
             features: true,
             layers: true,
+            architecture_diagrams: true,
             tech_stacks: true,
             history: true,
             team: true,
@@ -86,7 +87,7 @@ export class VersionHelper {
       { key: 'links', label: 'Links', complete: version._count.links > 0 },
       { key: 'roles', label: 'Roles', complete: version._count.roles > 0 },
       { key: 'features', label: 'Features', complete: version._count.features > 0 },
-      { key: 'architecture', label: 'Architecture', complete: version._count.layers > 0 },
+      { key: 'architecture', label: 'Architecture', complete: version._count.layers > 0 || version._count.architecture_diagrams > 0 },
       { key: 'tech_stacks', label: 'Tech Stacks', complete: version._count.tech_stacks > 0 },
       { key: 'history', label: 'History', complete: version._count.history > 0 },
       { key: 'team', label: 'Team', complete: version._count.team > 0 },
@@ -122,14 +123,35 @@ export class VersionHelper {
 
     // Information
     if (sourceVersion.information) {
+      const info = sourceVersion.information;
       await tx.application_information.create({
         data: {
           application_version_id: newVersionId,
-          status: sourceVersion.information.status,
-          first_developed: sourceVersion.information.first_developed,
+          status: info.status,
+          first_developed: info.first_developed,
           last_updated: new Date(),
-          total_users: sourceVersion.information.total_users,
-          developer: sourceVersion.information.developer
+          total_users: info.total_users,
+          developer: info.developer,
+          solution_design_no: info.solution_design_no ?? null,
+          rfc_number: info.rfc_number ?? null,
+          work_order_number: info.work_order_number ?? null,
+          document_classification: info.document_classification ?? null,
+          dev_system_type: info.dev_system_type ?? null,
+          business_relationship_no: info.business_relationship_no ?? null,
+          business_it_solution_no: info.business_it_solution_no ?? null,
+          value_chain: info.value_chain ?? null,
+          application_landscape: info.application_landscape ?? null,
+          business_requestor: info.business_requestor ?? null,
+          business_user: info.business_user ?? null,
+          value_rp: info.value_rp ?? null,
+          coverage_area: info.coverage_area ?? null,
+          access_internal: info.access_internal ?? null,
+          access_internal_remark: info.access_internal_remark ?? null,
+          access_published_internet: info.access_published_internet ?? null,
+          access_published_internet_remark: info.access_published_internet_remark ?? null,
+          security_penetration_test: info.security_penetration_test ?? null,
+          security_secure_coding: info.security_secure_coding ?? null,
+          security_reverse_proxy: info.security_reverse_proxy ?? null
         }
       });
     }
@@ -240,6 +262,22 @@ export class VersionHelper {
           layer_name: l.layer_name,
           layer_type: l.layer_type,
           description: l.description
+        }))
+      });
+    }
+
+    // Architecture & ERD diagrams
+    if (sourceVersion.architecture_diagrams?.length > 0) {
+      await tx.application_architecture_diagrams.createMany({
+        data: sourceVersion.architecture_diagrams.map((diag: any) => ({
+          application_version_id: newVersionId,
+          diagram_type: diag.diagram_type || 'SYSTEM_ARCHITECTURE',
+          title: diag.title,
+          file_name: diag.file_name,
+          file_url: diag.file_url.replace(`/versions/${sourceVersion.id}/`, `/versions/${newVersionId}/`),
+          mime_type: diag.mime_type,
+          file_size: diag.file_size,
+          file_hash: diag.file_hash
         }))
       });
     }

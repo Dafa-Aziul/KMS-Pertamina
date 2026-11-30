@@ -53,6 +53,7 @@ export async function computeVersionSnapshotIntegrity(
         }
       },
       layers: { orderBy: { layer_order: 'asc' } },
+      architecture_diagrams: { orderBy: [{ diagram_type: 'asc' }, { file_name: 'asc' }, { file_hash: 'asc' }] },
       tech_stacks: { orderBy: [{ category: 'asc' }, { technology_name: 'asc' }] },
       history: { orderBy: [{ history_date: 'asc' }, { title: 'asc' }] },
       team: { orderBy: [{ role: 'asc' }, { name: 'asc' }] },
@@ -84,7 +85,27 @@ export async function computeVersionSnapshotIntegrity(
           status: versionData.information.status,
           first_developed: versionData.information.first_developed,
           total_users: versionData.information.total_users,
-          developer: versionData.information.developer
+          developer: versionData.information.developer,
+          solution_design_no: versionData.information.solution_design_no,
+          rfc_number: versionData.information.rfc_number,
+          work_order_number: versionData.information.work_order_number,
+          document_classification: versionData.information.document_classification,
+          dev_system_type: versionData.information.dev_system_type,
+          business_relationship_no: versionData.information.business_relationship_no,
+          business_it_solution_no: versionData.information.business_it_solution_no,
+          value_chain: versionData.information.value_chain,
+          application_landscape: versionData.information.application_landscape,
+          business_requestor: versionData.information.business_requestor,
+          business_user: versionData.information.business_user,
+          value_rp: versionData.information.value_rp,
+          coverage_area: versionData.information.coverage_area,
+          access_internal: versionData.information.access_internal,
+          access_internal_remark: versionData.information.access_internal_remark,
+          access_published_internet: versionData.information.access_published_internet,
+          access_published_internet_remark: versionData.information.access_published_internet_remark,
+          security_penetration_test: versionData.information.security_penetration_test,
+          security_secure_coding: versionData.information.security_secure_coding,
+          security_reverse_proxy: versionData.information.security_reverse_proxy
         }
       : null,
     links: versionData.links.map((l: any) => ({
@@ -126,6 +147,14 @@ export async function computeVersionSnapshotIntegrity(
       layer_name: l.layer_name,
       layer_type: l.layer_type,
       description: l.description
+    })),
+    architecture_diagrams: (versionData.architecture_diagrams || []).map((ad: any) => ({
+      diagram_type: ad.diagram_type,
+      title: ad.title,
+      file_name: ad.file_name,
+      mime_type: ad.mime_type,
+      file_size: ad.file_size.toString(),
+      file_hash: ad.file_hash
     })),
     tech_stacks: versionData.tech_stacks.map((t: any) => ({
       category: t.category,
