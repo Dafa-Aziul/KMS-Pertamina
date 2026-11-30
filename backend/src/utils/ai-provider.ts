@@ -91,7 +91,7 @@ export class AiProvider {
     if (texts.length === 0) return [];
 
     const client = this.getClient();
-    if (!client || env.AI_PROVIDER === 'local') {
+    if (!client) {
       return texts.map((t) => this.buildLocalFallbackEmbedding(t));
     }
 
@@ -130,12 +130,7 @@ export class AiProvider {
   }
 
   /**
-   * Streams LLM response tokens using deterministic temperature (0.1).
-   */
-  /**
-   * Streams chat completions from Gemini with graceful fallback across models.
-   * If all models fail (e.g. network disconnect, invalid key, or quota limit),
-   * yields a user-friendly error message — NEVER leaks raw prompts or internal context chunks.
+   * Streams chat completions from either OpenRouter, Google Gemini, or local fallback based on env.AI_PROVIDER.
    */
   static async *streamChat(
     systemInstruction: string,
@@ -143,10 +138,31 @@ export class AiProvider {
     _fallbackSummary?: string,
     abortSignal?: AbortSignal
   ): AsyncGenerator<string, void, unknown> {
+    if (env.AI_PROVIDER === 'openrouter') {
+      yield* this.streamOpenRouterChat(systemInstruction, sandboxedPrompt, abortSignal);
+      return;
+    }
+
+    if (env.AI_PROVIDER === 'local') {
+      yield 'Layanan Asisten AI sedang berjalan dalam mode lokal atau kunci API belum dikonfigurasi.';
+      return;
+    }
+
+    yield* this.streamGeminiChat(systemInstruction, sandboxedPrompt, abortSignal);
+  }
+
+  /**
+   * Streams chat completions from Google Gemini with graceful fallback across Gemini models.
+   */
+  private static async *streamGeminiChat(
+    systemInstruction: string,
+    sandboxedPrompt: string,
+    abortSignal?: AbortSignal
+  ): AsyncGenerator<string, void, unknown> {
     const client = this.getClient();
 
-    if (!client || env.AI_PROVIDER === 'local') {
-      yield 'Layanan Asisten AI sedang berjalan dalam mode lokal atau kunci API belum dikonfigurasi.';
+    if (!client) {
+      yield 'Layanan Asisten AI sedang berjalan dalam mode lokal atau kunci API (GEMINI_API_KEY) belum dikonfigurasi.';
       return;
     }
 
@@ -156,7 +172,7 @@ export class AiProvider {
       'gemini-2.5-flash-lite',
       'gemini-2.0-flash',
       'gemini-1.5-flash'
-    ].filter((m, idx, arr) => arr.indexOf(m) === idx);
+    ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
     let streamSucceeded = false;
 
@@ -185,13 +201,147 @@ export class AiProvider {
         streamSucceeded = true;
         break;
       } catch (streamErr) {
-        console.warn(`[AiProvider] Model '${model}' stream failed, attempting next fallback:`, streamErr);
+        console.warn(`[AiProvider] Gemini model '${model}' stream failed, attempting next fallback:`, streamErr);
       }
     }
 
     if (!streamSucceeded) {
-      console.warn('[AiProvider] All chat models failed to stream response.');
+      console.warn('[AiProvider] All Gemini chat models failed to stream response.');
       yield 'Maaf, layanan Asisten AI sedang mengalami kendala koneksi ke server kecerdasan buatan. Silakan periksa koneksi internet Anda atau coba beberapa saat lagi.';
+    }
+  }
+
+  /**
+   * Streams chat completions from OpenRouter (OpenAI-compatible Server-Sent Events protocol).
+   */
+  private static async *streamOpenRouterChat(
+    systemInstruction: string,
+    sandboxedPrompt: string,
+    abortSignal?: AbortSignal
+  ): AsyncGenerator<string, void, unknown> {
+    const apiKey = env.OPENROUTER_API_KEY?.trim();
+    if (!apiKey) {
+      yield 'Kunci API OpenRouter (OPENROUTER_API_KEY) belum dikonfigurasi di file .env.';
+      return;
+    }
+
+    const defaultModel = env.AI_CHAT_MODEL || 'google/gemini-2.5-flash';
+    const primaryModel = defaultModel.includes('/')
+      ? defaultModel
+      : defaultModel.startsWith('gemini')
+        ? `google/${defaultModel}`
+        : defaultModel;
+
+    const fallbackModels = [
+      primaryModel,
+      'google/gemini-2.5-flash',
+      'deepseek/deepseek-chat',
+      'openai/gpt-4o-mini'
+    ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+
+    try {
+      const response = await fetch(`${env.OPENROUTER_BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'HTTP-Referer': env.CLIENT_URL || 'http://localhost:3000',
+          'X-Title': 'Enterprise Knowledge Management System (KMS)',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          models: fallbackModels,
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: sandboxedPrompt }
+          ],
+          temperature: 0.1,
+          stream: true
+        }),
+        signal: abortSignal
+      });
+
+      if (!response.ok) {
+        let errorMsg = '';
+        try {
+          const errData = (await response.json()) as any;
+          errorMsg = errData?.error?.message || response.statusText;
+        } catch {
+          errorMsg = await response.text();
+        }
+
+        console.error(`[AiProvider] OpenRouter HTTP ${response.status} error:`, errorMsg);
+
+        if (response.status === 401) {
+          yield 'Kunci API OpenRouter (OPENROUTER_API_KEY) tidak valid. Silakan periksa kembali API Key Anda di dashboard OpenRouter.';
+          return;
+        }
+        if (response.status === 402) {
+          yield 'Saldo kredit OpenRouter Anda telah habis. Silakan lakukan top-up saldo (Credits) di dashboard OpenRouter.';
+          return;
+        }
+
+        yield 'Maaf, layanan Asisten AI via OpenRouter sedang mengalami kendala. Silakan coba beberapa saat lagi.';
+        return;
+      }
+
+      if (!response.body) {
+        yield 'Maaf, tidak ada respon data yang diterima dari server AI.';
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+
+      while (true) {
+        if (abortSignal?.aborted) {
+          await reader.cancel();
+          break;
+        }
+
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith(':')) continue;
+
+          if (trimmed === 'data: [DONE]') {
+            return;
+          }
+
+          if (trimmed.startsWith('data: ')) {
+            try {
+              const jsonStr = trimmed.slice(6);
+              const parsed = JSON.parse(jsonStr);
+              const textChunk = parsed?.choices?.[0]?.delta?.content;
+              if (textChunk) {
+                yield textChunk;
+              }
+            } catch {
+              // Ignore incomplete or non-JSON chunk in SSE stream
+            }
+          }
+        }
+      }
+
+      if (buffer.trim().startsWith('data: ') && buffer.trim() !== 'data: [DONE]') {
+        try {
+          const parsed = JSON.parse(buffer.trim().slice(6));
+          const textChunk = parsed?.choices?.[0]?.delta?.content;
+          if (textChunk) {
+            yield textChunk;
+          }
+        } catch {}
+      }
+    } catch (err: any) {
+      if (abortSignal?.aborted) return;
+      console.error('[AiProvider] OpenRouter fetch stream failed:', err);
+      yield 'Maaf, layanan Asisten AI via OpenRouter sedang mengalami gangguan koneksi. Silakan periksa jaringan Anda atau coba beberapa saat lagi.';
     }
   }
 }

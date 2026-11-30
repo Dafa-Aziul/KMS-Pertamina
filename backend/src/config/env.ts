@@ -14,11 +14,14 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('./storage'),
   MAX_FILE_SIZE_MB: z.coerce.number().default(25),
   GEMINI_API_KEY: z.string().optional().default(''),
-  AI_PROVIDER: z.enum(['gemini', 'local']).default('gemini'),
+  OPENROUTER_API_KEY: z.string().optional().default(''),
+  OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
+  AI_PROVIDER: z.enum(['gemini', 'openrouter', 'local']).default('gemini'),
   AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
   AI_CHAT_MODEL: z.string().default('gemini-2.5-flash'),
   VECTOR_STORAGE_PATH: z.string().default('./storage/vectors'),
   AI_AUDIT_LOG_PATH: z.string().default('./storage/logs/ai-audit.jsonl'),
+  AUTO_DOC_SERVICE_URL: z.string().default('http://127.0.0.1:8000'),
   RATE_LIMIT_ENABLED: z
     .preprocess((val) => (val === undefined ? true : val !== 'false' && val !== false), z.boolean())
     .default(true)

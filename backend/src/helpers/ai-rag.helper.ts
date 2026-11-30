@@ -56,7 +56,10 @@ ATURAN MUTLAK (GUARDRAILS):
 
 export class AiRagHelper {
   static getSimilarityThreshold(): number {
-    const hasCloudKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim() !== '' && env.AI_PROVIDER === 'gemini');
+    const hasCloudKey = Boolean(
+      (env.AI_PROVIDER === 'gemini' && env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim() !== '') ||
+      (env.AI_PROVIDER === 'openrouter' && env.OPENROUTER_API_KEY && env.OPENROUTER_API_KEY.trim() !== '')
+    );
     return hasCloudKey ? 0.55 : 0.20;
   }
 
