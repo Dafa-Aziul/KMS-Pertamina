@@ -18,6 +18,7 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
 import CardGridSkeleton from '~/components/skeletons/CardGridSkeleton.vue'
 import AppPagination from '~/components/ui/AppPagination.vue'
+import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 import { assetUrl } from '~/composables/useApi'
 import {
   useFormValidation,
@@ -489,7 +490,7 @@ onMounted(() => {
           />
           <div
             v-else
-            class="w-full h-full flex items-center justify-between px-5 bg-gradient-to-r from-[#004B87] via-[#0066B3] to-[#0080DB] text-white"
+            class="w-full h-full flex items-center justify-between px-5 bg-[#072b5e] text-white"
           >
             <div class="flex items-center gap-3">
               <div class="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 grid place-items-center font-bold text-xs">
@@ -502,8 +503,22 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- Subtle overlay for crisp contrast -->
-          <div class="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" />
+          <!-- Bookmark toggle at top-left -->
+          <div class="absolute top-2.5 left-2.5 z-10">
+            <BookmarkButton
+              variant="overlay"
+              :item-id="project.id"
+              item-type="PROJECT"
+              :meta="{
+                title: project.project_name,
+                description: project.description,
+                division: project.division,
+                image_url: project.image_url,
+                applications_count: project.applications_count ?? 0,
+                route: `/projects/${project.id}`,
+              }"
+            />
+          </div>
 
           <!-- Division Tag overlay at top-right -->
           <div class="absolute top-2.5 right-2.5">

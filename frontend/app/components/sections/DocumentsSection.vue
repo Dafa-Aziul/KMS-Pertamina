@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { FileText, Download, ShieldCheck, Trash2, AlertCircle } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 import { getApiBaseUrl } from '~/composables/useApi'
 import { formatFileSize, formatDate } from '~/utils/format'
 
 const props = defineProps<{
   appId: string
+  appName?: string
+  projectId?: string
+  projectName?: string
   versionId: string
   documents: any[]
   editable?: boolean
@@ -125,6 +129,25 @@ const downloadDoc = async (doc: any) => {
 
       <!-- Action Buttons -->
       <div class="shrink-0 flex items-center gap-2 self-end sm:self-center">
+        <BookmarkButton
+          size="md"
+          :item-id="doc.id"
+          item-type="DOCUMENT"
+          :meta="{
+            title: doc.document_name,
+            description: doc.summary,
+            document_category: doc.category,
+            document_date: doc.last_updated,
+            file_name: doc.file_name,
+            application_id: appId,
+            application_name: appName,
+            project_id: projectId,
+            project_name: projectName,
+            version_id: versionId,
+            route: `/applications/${appId}?tab=documents&highlight_doc=${doc.id}`,
+          }"
+        />
+
         <button
           type="button"
           :disabled="isDownloading === doc.id"

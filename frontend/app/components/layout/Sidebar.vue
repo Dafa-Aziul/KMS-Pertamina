@@ -2,6 +2,7 @@
 import {
   LayoutDashboard,
   FolderKanban,
+  Bookmark,
   ClipboardCheck,
   ShieldCheck,
   KeyRound,
@@ -121,6 +122,18 @@ const isActive = (path: string) => {
           >
             <FolderKanban class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span v-show="!isCollapsed" class="nav-item-text">Projects & Apps</span>
+          </NuxtLink>
+
+          <NuxtLink
+            to="/favorites"
+            class="nav-item"
+            :class="{ active: isActive('/favorites') }"
+            :title="isCollapsed ? 'Favorit' : undefined"
+            :aria-label="isCollapsed ? 'Favorit' : undefined"
+            @click="closeMobile"
+          >
+            <Bookmark class="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span v-show="!isCollapsed" class="nav-item-text">Favorit</span>
           </NuxtLink>
         </div>
       </div>

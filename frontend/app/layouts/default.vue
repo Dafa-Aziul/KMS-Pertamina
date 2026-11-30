@@ -4,6 +4,7 @@ import Sidebar from '~/components/layout/Sidebar.vue'
 import Header from '~/components/layout/Header.vue'
 import OmniboxModal from '~/components/search/OmniboxModal.vue'
 import ChatWidget from '~/components/chat/ChatWidget.vue'
+import AppBreadcrumb from '~/components/ui/AppBreadcrumb.vue'
 
 const { user, isChecking } = useAuth()
 const { isCollapsed, isMobileOpen, toggleMobile, closeMobile } = useSidebar()
@@ -56,6 +57,7 @@ watch(isChecking, (val) => {
 
       <!-- Page Content View (Dynamic contents refresh inside) -->
       <main>
+        <AppBreadcrumb />
         <slot />
       </main>
     </div>

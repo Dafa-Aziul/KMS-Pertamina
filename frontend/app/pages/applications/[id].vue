@@ -62,10 +62,12 @@ import DocumentsSection from '~/components/sections/DocumentsSection.vue'
 import MindmapSection from '~/components/sections/MindmapSection.vue'
 import DetailSkeleton from '~/components/skeletons/DetailSkeleton.vue'
 import VerificationSection from '~/components/sections/VerificationSection.vue'
+import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 
 const route = useRoute()
 const { fetchApi } = useApi()
 const { user, isSuperAdmin, hasPermission } = useAuth()
+const { setApplicationBreadcrumb } = useBreadcrumbs()
 
 const appId = computed(() => route.params.id as string)
 
@@ -108,19 +110,33 @@ const canViewAudit = computed(() => {
 
 const activeTab = ref('about')
 const tabs = computed(() => [
-  { id: 'about', label: '1. About' },
-  { id: 'information', label: '2. Information' },
-  { id: 'links', label: '3. Links' },
-  { id: 'roles', label: '4. Roles' },
-  { id: 'features', label: '5. Features' },
-  { id: 'architecture', label: '6. Architecture' },
-  { id: 'tech_stacks', label: '7. Tech Stacks' },
-  { id: 'history', label: '8. History' },
-  { id: 'team', label: '9. Team' },
-  { id: 'documents', label: '10. Documents' },
+  { id: 'about', label: 'About' },
+  { id: 'information', label: 'Information' },
+  { id: 'links', label: 'Links' },
+  { id: 'roles', label: 'Roles' },
+  { id: 'features', label: 'Features' },
+  { id: 'architecture', label: 'Architecture' },
+  { id: 'tech_stacks', label: 'Tech Stacks' },
+  { id: 'history', label: 'History' },
+  { id: 'team', label: 'Team' },
+  { id: 'documents', label: 'Documents' },
   { id: 'mindmap', label: 'Mindmap' },
   ...(canViewAudit.value ? [{ id: 'verify', label: 'Audit Kriptografi' }] : []),
 ])
+
+watch(
+  [() => app.value, () => activeTab.value, () => appId.value],
+  ([appData, tabId, currentAppId]) => {
+    setApplicationBreadcrumb({
+      applicationId: appData?.id || currentAppId,
+      applicationName: appData?.application_name,
+      projectId: appData?.project_id || appData?.project?.id,
+      projectName: appData?.project_name || appData?.project?.project_name,
+      sectionLabel: formatSectionBreadcrumbLabel(tabId),
+    })
+  },
+  { immediate: true }
+)
 
 // Current active version object
 const isManageMembersOpen = ref(false)
@@ -310,16 +326,16 @@ const sectionCompleteness = computed(() => {
   )
 
   const listItems = [
-    { key: 'about', tabId: 'about', label: '1. About', isComplete: hasAbout, hint: 'Overview, Objective & Target User' },
-    { key: 'information', tabId: 'information', label: '2. Information', isComplete: hasInformation, hint: 'Minimal 1 field terisi' },
-    { key: 'links', tabId: 'links', label: '3. Links', isComplete: (s.links?.length || 0) > 0, hint: 'Minimal 1 tautan' },
-    { key: 'roles', tabId: 'roles', label: '4. Roles', isComplete: (s.roles?.length || 0) > 0, hint: 'Minimal 1 role' },
-    { key: 'features', tabId: 'features', label: '5. Features', isComplete: (s.features?.length || 0) > 0, hint: 'Minimal 1 fitur' },
-    { key: 'architecture', tabId: 'architecture', label: '6. Architecture', isComplete: (s.architecture?.length || 0) > 0, hint: 'Minimal 1 layer arsitektur' },
-    { key: 'tech_stacks', tabId: 'tech_stacks', label: '7. Tech Stacks', isComplete: (s.tech_stacks?.length || 0) > 0, hint: 'Minimal 1 teknologi' },
-    { key: 'history', tabId: 'history', label: '8. History', isComplete: (s.history?.length || 0) > 0, hint: 'Minimal 1 riwayat' },
-    { key: 'team', tabId: 'team', label: '9. Team', isComplete: (s.team?.length || 0) > 0, hint: 'Minimal 1 anggota tim' },
-    { key: 'documents', tabId: 'documents', label: '10. Documents', isComplete: (s.documents?.length || 0) > 0, hint: 'Minimal 1 dokumen' },
+    { key: 'about', tabId: 'about', label: 'About', isComplete: hasAbout, hint: 'Overview, Objective & Target User' },
+    { key: 'information', tabId: 'information', label: 'Information', isComplete: hasInformation, hint: 'Minimal 1 field terisi' },
+    { key: 'links', tabId: 'links', label: 'Links', isComplete: (s.links?.length || 0) > 0, hint: 'Minimal 1 tautan' },
+    { key: 'roles', tabId: 'roles', label: 'Roles', isComplete: (s.roles?.length || 0) > 0, hint: 'Minimal 1 role' },
+    { key: 'features', tabId: 'features', label: 'Features', isComplete: (s.features?.length || 0) > 0, hint: 'Minimal 1 fitur' },
+    { key: 'architecture', tabId: 'architecture', label: 'Architecture', isComplete: (s.architecture?.length || 0) > 0, hint: 'Minimal 1 layer arsitektur' },
+    { key: 'tech_stacks', tabId: 'tech_stacks', label: 'Tech Stacks', isComplete: (s.tech_stacks?.length || 0) > 0, hint: 'Minimal 1 teknologi' },
+    { key: 'history', tabId: 'history', label: 'History', isComplete: (s.history?.length || 0) > 0, hint: 'Minimal 1 riwayat' },
+    { key: 'team', tabId: 'team', label: 'Team', isComplete: (s.team?.length || 0) > 0, hint: 'Minimal 1 anggota tim' },
+    { key: 'documents', tabId: 'documents', label: 'Documents', isComplete: (s.documents?.length || 0) > 0, hint: 'Minimal 1 dokumen' },
   ]
 
   return listItems
@@ -2043,8 +2059,22 @@ onMounted(loadApp)
             <h1 class="text-[1.75rem] font-bold text-slate-900 leading-tight max-[1200px]:text-2xl max-[640px]:text-xl">
               {{ app.application_name }}
             </h1>
-            <!-- Edit & Delete App Actions -->
+            <!-- Bookmark, Edit & Delete App Actions -->
             <div class="flex items-center gap-1.5">
+              <BookmarkButton
+                variant="button"
+                :item-id="app.id"
+                item-type="APPLICATION"
+                :meta="{
+                  title: app.application_name,
+                  description: app.description,
+                  status: app.development_status,
+                  image_url: app.image_url,
+                  project_id: app.project_id,
+                  project_name: app.project_name,
+                  route: `/applications/${app.id}`,
+                }"
+              />
               <button
                 v-if="canEditApp"
                 @click="openEditAppModal"
@@ -2455,25 +2485,37 @@ onMounted(loadApp)
         </div>
       </div>
 
-      <!-- 10 DOCUMENTATION SECTIONS TABS (PREMCO Character) -->
-      <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
+      <!-- 10 DOCUMENTATION SECTIONS TABS (Elevated Folder-Tab UX) -->
+      <div class="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
         <!-- Horizontal Tabs Nav -->
-        <div class="flex border-b border-slate-200/80 bg-slate-50/60 overflow-x-auto scrollbar-none px-2 pt-2">
+        <div
+          role="tablist"
+          aria-label="Seksi Dokumentasi Aplikasi"
+          class="flex items-end gap-1.5 border-b border-slate-200/90 bg-slate-100/85 overflow-x-auto scrollbar-none px-3 pt-3"
+        >
           <button
             v-for="t in tabs"
             :key="t.id"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === t.id"
             @click="activeTab = t.id"
-            class="px-4 py-3 text-sm font-semibold whitespace-nowrap transition border-b-2"
+            class="relative px-4 text-sm whitespace-nowrap rounded-t-xl transition-all duration-200 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0066b3] motion-reduce:transition-none"
             :class="activeTab === t.id
-              ? 'border-[#0066b3] text-[#0066b3] bg-white rounded-t-xl font-bold shadow-2xs'
-              : 'border-transparent text-slate-500 hover:text-slate-800'"
+              ? 'z-10 pt-3.5 pb-3 bg-white text-[#0066b3] font-bold border border-slate-200/90 border-b-0 shadow-[0_-6px_16px_-4px_rgba(7,43,94,0.10)]'
+              : 'py-2 mb-1 text-slate-500 font-medium border border-transparent hover:text-slate-800 hover:bg-white/65'"
           >
+            <span
+              v-if="activeTab === t.id"
+              class="pointer-events-none absolute inset-x-0 top-0 h-[3px] rounded-t-xl bg-[#0066b3]"
+              aria-hidden="true"
+            ></span>
             {{ t.label }}
           </button>
         </div>
 
         <!-- Section Action Toolbar (Edit Section Content / Add Member) -->
-        <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-slate-200/80">
+        <div class="flex items-center justify-between px-6 py-3.5 bg-white border-b border-slate-200/80">
           <div class="flex items-center gap-2.5">
             <span class="text-sm font-bold text-slate-800">
               {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : (activeTab === 'verify' ? 'Audit & Verifikasi Integritas Kriptografi' : tabs.find(t => t.id === activeTab)?.label) }}
@@ -2578,6 +2620,9 @@ onMounted(loadApp)
               <div v-show="activeTab === 'documents'">
                 <DocumentsSection
                   :appId="appId"
+                  :appName="app?.application_name"
+                  :projectId="app?.project_id"
+                  :projectName="app?.project_name"
                   :versionId="selectedVersionId"
                   :documents="sectionsData.documents || []"
                   :editable="isVersionEditable"
