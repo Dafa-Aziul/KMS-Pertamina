@@ -44,9 +44,7 @@ export interface ApprovalChainApp {
 }
 
 export class ApprovalHelper {
-  static getCurrentCycleApprovedTiers(
-    logs: Array<{ tier_level: string; action: string; action_at: Date }>
-  ): Set<string> {
+  static getCurrentCycleLogs<T extends { action: string }>(logs: T[]): T[] {
     let lastRejectedIndex = -1;
     for (let i = 0; i < logs.length; i++) {
       if (logs[i].action === APPROVAL_ACTION.REJECTED) {
@@ -54,7 +52,13 @@ export class ApprovalHelper {
       }
     }
 
-    const cycleLogs = lastRejectedIndex >= 0 ? logs.slice(lastRejectedIndex + 1) : logs;
+    return lastRejectedIndex >= 0 ? logs.slice(lastRejectedIndex + 1) : logs;
+  }
+
+  static getCurrentCycleApprovedTiers(
+    logs: Array<{ tier_level: string; action: string; action_at: Date }>
+  ): Set<string> {
+    const cycleLogs = this.getCurrentCycleLogs(logs);
     const approvedTiers = new Set<string>();
     for (const log of cycleLogs) {
       if (log.action === APPROVAL_ACTION.APPROVED) {
@@ -62,6 +66,18 @@ export class ApprovalHelper {
       }
     }
     return approvedTiers;
+  }
+
+  static getLatestCurrentCycleApprovedLog<
+    T extends { action: string; content_hash: string; signature_hash: string }
+  >(logs: T[]): T | null {
+    const cycleLogs = this.getCurrentCycleLogs(logs);
+    for (let i = cycleLogs.length - 1; i >= 0; i--) {
+      if (cycleLogs[i].action === APPROVAL_ACTION.APPROVED) {
+        return cycleLogs[i];
+      }
+    }
+    return null;
   }
 
   static determineNextPendingTier(

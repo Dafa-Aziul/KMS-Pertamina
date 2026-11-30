@@ -34,7 +34,8 @@ export class ApprovalMapper {
     v: any,
     approvedTiersInCycle: Set<string>,
     currentPendingTier: ApprovalTier | null,
-    canActNow: boolean
+    canActNow: boolean,
+    currentCycleLogs: any[] = []
   ) {
     return {
       version_id: v.id,
@@ -48,13 +49,17 @@ export class ApprovalMapper {
         application_name: v.application.application_name,
         image_url: v.application.image_url,
         pic_id: v.application.pic_id ?? null,
+        pic_name: v.application.pic?.name ?? null,
         project_id: v.application.project_id,
         project_name: v.application.project.project_name,
         division: v.application.project.function?.name ?? null,
         function_id: v.application.project.function_id ?? null,
         team_leader_id: v.application.project.team_leader_id ?? null,
+        team_leader_name: v.application.project.team_leader?.name ?? null,
         manager_id: v.application.project.manager_id ?? null,
+        manager_name: v.application.project.manager?.name ?? null,
         vp_id: v.application.project.vp_id ?? null,
+        vp_name: v.application.project.vp?.name ?? null,
         vp_role_code: v.application.project.vp?.role?.role_code ?? null,
         manager_role_code: v.application.project.manager?.role?.role_code ?? null
       },
@@ -64,7 +69,7 @@ export class ApprovalMapper {
         current_pending_tier: currentPendingTier,
         can_act_now: canActNow
       },
-      recent_logs: (v.approval_logs || []).slice(-3).map((l: any) => ({
+      recent_logs: currentCycleLogs.map((l: any) => ({
         id: l.id,
         approval_code: l.approval_code,
         tier_level: l.tier_level,
