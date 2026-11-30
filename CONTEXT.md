@@ -55,11 +55,11 @@
 { "success": false, "message": "...", "error": "FORBIDDEN_RESOURCE", "details": [ ... ] }
 ```
 
-## 6. Key Database Tables (24 Tables)
+## 6. Key Database Tables (25 Tables)
 - **Core:** `functions`, `projects`, `applications`, `application_versions`
-- **RBAC & Assignment:** `roles`, `permissions`, `role_permissions`, `users`, `user_applications`
+- **RBAC & Assignment:** `roles`, `permissions`, `role_permissions`, `users`, `user_applications`, `notifications`
 - **Approval & Audit:** `version_approval_logs` (`approval_code`, `content_hash`, `signature_hash`, `ip_address`, `user_agent`)
-- **Sections (Scoped to version_id):** `application_about`, `application_information`, `application_links`, `application_roles`, `application_features`, `role_feature_access`, `feature_flows`, `feature_screens`, `application_architecture_layers`, `application_technology_stack`, `application_development_history`, `application_team_developers`, `application_documents` (with `file_hash`).
+- **Sections (Scoped to version_id):** `application_about`, `application_information` (with PREMCO identity, demographics, access & security fields), `application_links`, `application_roles`, `application_role_attachments`, `application_features`, `role_feature_access`, `feature_flows`, `feature_screens`, `application_architecture_layers`, `application_architecture_diagrams` (System Architecture, ERD & Component Integration gallery), `application_technology_stack`, `application_development_history`, `application_team_developers`, `application_documents` (with `file_hash`).
 
 ## 7. Essential CLI Runbook
 - `npm run dev` : Start dev server with hot reload (`tsx watch src/server.ts`)

@@ -43,3 +43,7 @@ pnpm-debug.log*
 # OS Metadata
 .DS_Store
 Thumbs.db
+
+# Personal Internship Logbook (Not tracked in Git)
+logbook/
+
