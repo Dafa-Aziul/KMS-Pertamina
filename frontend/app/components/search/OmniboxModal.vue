@@ -189,12 +189,13 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="isOpen"
-      class="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 px-4 bg-slate-900/60 backdrop-blur-sm transition-opacity"
-      @click.self="close"
-    >
-      <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <Transition name="kms-modal">
+      <div
+        v-if="isOpen"
+        class="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 px-4 bg-slate-900/60 backdrop-blur-sm"
+        @click.self="close"
+      >
+        <div class="kms-modal-panel w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
         
         <!-- Search Input Bar -->
         <div class="flex items-center gap-3 px-5 py-3.5 border-b border-slate-100">
@@ -472,7 +473,8 @@ onUnmounted(() => {
           <span class="text-[10px] text-slate-400 font-mono">Omnibox KMS v2.0</span>
         </div>
 
+        </div>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>

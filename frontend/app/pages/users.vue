@@ -683,12 +683,13 @@ onMounted(() => {
 
     <!-- Create User Modal -->
     <Teleport to="body">
-      <div
-        v-if="showCreateModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showCreateModal = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showCreateModal"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showCreateModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <h3 class="text-base font-bold text-slate-800">Tambah Pengguna Baru</h3>
           <p class="mt-1 text-xs text-slate-500">
             Pengguna baru akan otomatis berstatus AKTIF dan siap mengakses modul sesuai perannya.
@@ -816,18 +817,20 @@ onMounted(() => {
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- Edit User Modal -->
     <Teleport to="body">
-      <div
-        v-if="showEditModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showEditModal = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showEditModal"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showEditModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <h3 class="text-base font-bold text-slate-800">Edit Profil & Peran Pengguna</h3>
           <p class="mt-1 text-xs text-slate-500">
             Perbarui data identitas, jabatan, penugasan role, dan divisi scoping pengguna ini.
@@ -951,18 +954,20 @@ onMounted(() => {
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- Manage User Applications Scoping Modal -->
     <Teleport to="body">
-      <div
-        v-if="showAssignAppsModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showAssignAppsModal = false"
-      >
-        <div class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showAssignAppsModal"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showAssignAppsModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh]">
           <!-- Modal Header -->
           <div class="flex items-start justify-between pb-4 border-b border-slate-100">
             <div class="flex items-center gap-2.5">
@@ -1099,18 +1104,20 @@ onMounted(() => {
               <span>{{ isSavingUserApps ? 'Menyimpan Penugasan...' : 'Simpan Penugasan' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- User Status Confirmation Modal -->
     <Teleport to="body">
-      <div
-        v-if="showStatusModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="closeStatusModal"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showStatusModal"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="closeStatusModal"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center gap-3 mb-3">
             <div
               class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
@@ -1179,8 +1186,9 @@ onMounted(() => {
               </span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>

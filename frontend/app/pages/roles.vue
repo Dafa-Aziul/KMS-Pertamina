@@ -701,12 +701,13 @@ onUnmounted(() => {
 
     <!-- DETAIL ROLE MODAL -->
     <Teleport to="body">
-      <div
-        v-if="showDetailModal && selectedRole"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showDetailModal = false"
-      >
-        <div class="w-full max-w-3xl rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showDetailModal && selectedRole"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showDetailModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-3xl rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col">
           <!-- Header Modal -->
           <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
             <div class="flex items-center gap-3">
@@ -886,18 +887,20 @@ onUnmounted(() => {
               <span>Edit Peran Ini</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- DELETE ROLE CONFIRMATION MODAL -->
     <Teleport to="body">
-      <div
-        v-if="showDeleteModal && roleToDelete"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showDeleteModal = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showDeleteModal && roleToDelete"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showDeleteModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center gap-3 text-red-600 mb-3">
             <div class="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
               <AlertTriangle class="h-5 w-5" />
@@ -951,8 +954,9 @@ onUnmounted(() => {
               <span>{{ isDeleting ? 'Menghapus...' : 'Ya, Hapus Peran' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>

@@ -125,6 +125,39 @@ code, kbd, samp, pre, .font-mono {
 .fade-leave-to {
   opacity: 0;
 }
+
+/* Global Smooth Modal Transition (Enter & Leave) */
+.kms-modal-enter-active,
+.kms-modal-leave-active {
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.kms-modal-leave-active {
+  transition-duration: 150ms;
+}
+.kms-modal-enter-from,
+.kms-modal-leave-to {
+  opacity: 0;
+}
+.kms-modal-enter-active .kms-modal-panel,
+.kms-modal-leave-active .kms-modal-panel {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.kms-modal-leave-active .kms-modal-panel {
+  transition-duration: 150ms;
+}
+.kms-modal-enter-from .kms-modal-panel,
+.kms-modal-leave-to .kms-modal-panel {
+  opacity: 0;
+  transform: scale(0.95) translateY(8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kms-modal-enter-active,
+  .kms-modal-leave-active,
+  .kms-modal-enter-active .kms-modal-panel,
+  .kms-modal-leave-active .kms-modal-panel {
+    transition-duration: 0.01ms !important;
+  }
+}
 .shell { min-height: 100vh; display: flex; background: var(--background); width: 100%; }
 .sidebar { width: var(--sidebar); flex-shrink: 0; position: sticky; top: 16px; height: calc(100vh - 32px); margin: 16px 0 16px 16px; border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column; color: #c4d7eb; background: #004B87; box-shadow: 0 14px 32px rgba(0, 43, 85, 0.25); z-index: 40; transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease; }
 .sidebar.is-collapsed { width: var(--sidebar-collapsed); }

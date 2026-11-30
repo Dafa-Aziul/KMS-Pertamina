@@ -512,11 +512,13 @@ watch(search, () => {
     <!-- ============================================================= -->
     <!-- MODAL: TAMBAH DIVISI BARU                                    -->
     <!-- ============================================================= -->
-    <div
-      v-if="showCreateModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in"
-    >
-      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
+    <Transition name="kms-modal">
+      <div
+        v-if="showCreateModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+        @click.self="showCreateModal = false"
+      >
+        <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
           <div class="flex items-center gap-2">
             <div class="w-7 h-7 rounded-lg bg-blue-50 text-[#0066b3] flex items-center justify-center">
@@ -592,17 +594,20 @@ watch(search, () => {
             </button>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </Transition>
 
     <!-- ============================================================= -->
     <!-- MODAL: EDIT DIVISI                                           -->
     <!-- ============================================================= -->
-    <div
-      v-if="showEditModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in"
-    >
-      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
+    <Transition name="kms-modal">
+      <div
+        v-if="showEditModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+        @click.self="showEditModal = false"
+      >
+        <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
           <div class="flex items-center gap-2">
             <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -676,17 +681,20 @@ watch(search, () => {
             </button>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </Transition>
 
     <!-- ============================================================= -->
     <!-- MODAL: KONFIRMASI HAPUS DIVISI                               -->
     <!-- ============================================================= -->
-    <div
-      v-if="showDeleteModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in"
-    >
-      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
+    <Transition name="kms-modal">
+      <div
+        v-if="showDeleteModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+        @click.self="showDeleteModal = false"
+      >
+        <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
         <div class="flex items-center gap-3 mb-3">
           <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
             <AlertTriangle class="w-5 h-5" />
@@ -726,17 +734,20 @@ watch(search, () => {
             <span>{{ isDeleting ? 'Menghapus...' : 'Ya, Hapus Divisi' }}</span>
           </button>
         </div>
+        </div>
       </div>
-    </div>
+    </Transition>
 
     <!-- ============================================================= -->
     <!-- MODAL: DETAIL & DAFTAR PROYEK                                -->
     <!-- ============================================================= -->
-    <div
-      v-if="showDetailModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in"
-    >
-      <div class="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[85vh] flex flex-col">
+    <Transition name="kms-modal">
+      <div
+        v-if="showDetailModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+        @click.self="showDetailModal = false"
+      >
+        <div class="kms-modal-panel w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[85vh] flex flex-col">
         <!-- Detail Header -->
         <div class="flex items-start justify-between pb-4 border-b border-slate-100 shrink-0">
           <div class="flex items-center gap-3">
@@ -837,7 +848,8 @@ watch(search, () => {
             Tutup
           </button>
         </div>
+        </div>
       </div>
-    </div>
+    </Transition>
   </div>
 </template>

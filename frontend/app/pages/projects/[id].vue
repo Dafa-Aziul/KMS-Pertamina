@@ -31,11 +31,22 @@ import {
 const route = useRoute()
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission, user } = useAuth()
+const { setProjectBreadcrumb } = useBreadcrumbs()
 const toast = useToast()
 
 const project = ref<any>(null)
 const isLoading = ref(true)
 const error = ref<{ status: number; message: string } | null>(null)
+
+watch(
+  () => project.value,
+  (val) => {
+    if (val?.project_name) {
+      setProjectBreadcrumb(val.project_name, val.id)
+    }
+  },
+  { immediate: true }
+)
 
 // Permissions
 const canCreateApp = computed(() => isSuperAdmin.value || hasPermission('APPLICATION_CREATE'))
@@ -384,7 +395,7 @@ onMounted(loadProject)
         />
         <div
           v-else
-          class="w-full h-full flex items-center justify-between px-6 sm:px-8 bg-gradient-to-r from-[#003B6E] via-[#0066B3] to-[#0080DB] text-white"
+          class="w-full h-full flex items-center justify-between px-6 sm:px-8 bg-[#072b5e] text-white"
         >
           <div class="flex items-center gap-4">
             <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/20 grid place-items-center font-bold text-base sm:text-lg text-white shrink-0">
@@ -396,8 +407,6 @@ onMounted(loadProject)
             </div>
           </div>
         </div>
-
-        <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
 
         <div class="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 flex items-center gap-2">
           <span class="px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-white/95 text-slate-800 shadow-md backdrop-blur-xs">
@@ -496,7 +505,7 @@ onMounted(loadProject)
                       <p class="text-xs text-slate-500">{{ APPLICATION_TYPE_LABELS[app.application_type] || app.application_type }}</p>
                     </NuxtLink>
                   </div>
-                  <NuxtLink :to="`/applications/${app.id}`" class="p-1 text-slate-300 hover:text-[#0066b3] transition">
+                  <NuxtLink :to="`/applications/${app.id}`" class="p-1 text-slate-300 hover:text-[#0066b3] transition" title="Buka Aplikasi">
                     <ArrowUpRight class="h-4 w-4" />
                   </NuxtLink>
                 </div>
@@ -551,12 +560,13 @@ onMounted(loadProject)
     <!-- MODAL: EDIT PROYEK (PUT /projects/:id) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isEditProjectOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isEditProjectOpen = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <Transition name="kms-modal">
+        <div
+          v-if="isEditProjectOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isEditProjectOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-900">Edit Data Proyek</h3>
@@ -673,20 +683,22 @@ onMounted(loadProject)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: HAPUS PROYEK (DELETE /projects/:id) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isDeleteProjectOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isDeleteProjectOpen = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="isDeleteProjectOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isDeleteProjectOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center gap-3 text-red-600 mb-3">
             <div class="p-2 rounded-xl bg-red-100">
               <AlertTriangle class="w-6 h-6" />
@@ -718,8 +730,9 @@ onMounted(loadProject)
               <span>{{ isDeletingProject ? 'Menghapus...' : 'Ya, Hapus Proyek' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
 
@@ -728,12 +741,13 @@ onMounted(loadProject)
     <!-- MODAL: TAMBAH APLIKASI (POST /applications) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isCreateAppOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isCreateAppOpen = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <Transition name="kms-modal">
+        <div
+          v-if="isCreateAppOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isCreateAppOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-900">Tambah Aplikasi Baru</h3>
@@ -882,8 +896,9 @@ onMounted(loadProject)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>

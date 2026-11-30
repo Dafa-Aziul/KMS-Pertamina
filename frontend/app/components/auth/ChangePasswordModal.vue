@@ -149,17 +149,18 @@ const handleSubmit = async () => {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="isOpen"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-      @click.self="handleClose"
-    >
+    <Transition name="kms-modal">
       <div
-        class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="change-password-title"
+        v-if="isOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        @click.self="handleClose"
       >
+        <div
+          class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-password-title"
+        >
         <!-- Header -->
         <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
           <div>
@@ -320,7 +321,8 @@ const handleSubmit = async () => {
             </button>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>

@@ -6,9 +6,8 @@ import {
   ClipboardCheck,
   ArrowRight,
   RefreshCw,
-  GitBranch,
   FileCheck2,
-  Clock,
+  AlertCircle,
 } from 'lucide-vue-next'
 
 const { user } = useAuth()
@@ -48,12 +47,21 @@ const {
   data: summaryData,
   isLoading,
   isFetching,
+  isError,
   refetch: loadDashboard,
 } = useDashboardSummary()
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadDashboard)
 
 const summary = computed(() => summaryData.value as DashboardSummary | null)
+
+const pendingApprovalsCount = computed(() => summary.value?.counts?.my_pending_approvals_count ?? 0)
+const totalAppsCount = computed(() => summary.value?.counts?.total_applications ?? 0)
+const publishedAppsCount = computed(() => summary.value?.counts?.published_applications ?? 0)
+const publishedRate = computed(() => {
+  if (!totalAppsCount.value) return 0
+  return Math.round((publishedAppsCount.value / totalAppsCount.value) * 100)
+})
 </script>
 
 <template>
@@ -88,24 +96,134 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
       <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
     </div>
 
-    <!-- HERO BANNER (KMS Deep Navy & Corporate Identity) -->
-    <div class="hero">
-      <span class="uppercase tracking-widest font-bold text-[11px] opacity-90">
-        Enterprise Knowledge Architecture • Pertamina KMS v2.0
-      </span>
-      <div role="heading" class="text-2xl font-bold mt-2.5">
-        Selamat datang kembali, {{ user?.name || 'Rekan Pengembang' }}!
-      </div>
-      <p class="max-w-2xl text-blue-100 text-[13.5px] mt-1.5 leading-relaxed">
-        Anda terdaftar pada Divisi <strong>{{ user?.division || 'IT Digital' }}</strong> dengan peran sebagai <strong>{{ user?.role_name || user?.role }}</strong>. Seluruh aktivitas dokumentasi terlindungi oleh tanda tangan audit HMAC-SHA256.
-      </p>
+    <!-- WELCOME BANNER (Unified Corporate Porcelain & Pertamina Blue) -->
+    <section
+      aria-labelledby="welcome-heading"
+      class="relative overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(15,23,42,0.04)] mb-6"
+    >
+      <!-- Left Structural Pertamina Blue Edge -->
+      <div class="absolute inset-y-0 left-0 w-1 bg-[#0066b3]" aria-hidden="true"></div>
 
-      <div class="hero-stats">
-        <span>Divisi: {{ user?.division || 'IT Digital' }}</span>
-        <span>Status: Sesi Aktif PBAC</span>
-        <span>Integritas: HMAC-SHA256 Aktif</span>
+      <!-- Subtle Architectural Diagonal Motif (Pertamina Corporate Line Art) -->
+      <svg
+        class="pointer-events-none absolute right-0 top-0 h-full w-56 text-[#0066b3]/[0.04] select-none"
+        viewBox="0 0 220 140"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path d="M110 0H154L106 140H62L110 0Z" fill="currentColor" />
+        <path d="M172 0H216L168 140H124L172 0Z" fill="currentColor" />
+      </svg>
+
+      <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 pl-6 pr-5 py-5 sm:pl-7 sm:pr-6">
+        <!-- Left: Editorial Greeting & User Identity -->
+        <div class="min-w-0 flex-1">
+          <span class="block text-[11px] font-bold uppercase tracking-[0.1em] text-[#0066b3]">
+            KNOWLEDGE MANAGEMENT SYSTEM
+          </span>
+
+          <h2
+            id="welcome-heading"
+            class="mt-1 text-xl sm:text-[1.4rem] font-bold tracking-tight text-slate-900 leading-snug truncate"
+          >
+            Selamat datang kembali, {{ user?.name || 'Rekan Pengembang' }}
+          </h2>
+
+          <p class="mt-1 text-sm text-slate-600 leading-snug">
+            Kelola arsitektur, dokumentasi, dan pengetahuan aplikasi enterprise.
+          </p>
+
+          <div class="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600">
+            <span class="font-semibold text-slate-800">{{ user?.role_name || user?.role }}</span>
+            <span class="text-slate-300" aria-hidden="true">·</span>
+            <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
+              <Building2 class="h-3.5 w-3.5 text-[#0066b3] shrink-0" aria-hidden="true" />
+              <span class="truncate">{{ user?.division || 'IT Digital' }}</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Right: Unified Telemetry & Primary Action -->
+        <div class="shrink-0">
+          <!-- Loading State -->
+          <div v-if="isLoading && !summary" class="flex items-center gap-4">
+            <SkeletonBase class="h-11 w-20 rounded-lg" />
+            <SkeletonBase class="h-11 w-24 rounded-lg" />
+            <SkeletonBase class="h-10 w-32 rounded-xl" />
+          </div>
+
+          <!-- Error State -->
+          <div v-else-if="isError && !summary" class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-[#c8102e]">
+              <AlertCircle class="h-4 w-4 shrink-0" aria-hidden="true" />
+              Ringkasan gagal dimuat
+            </span>
+            <button
+              type="button"
+              @click="handleRefresh"
+              class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0066b3] hover:bg-[#005494] px-4 min-h-[42px] text-[13px] font-semibold text-white transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066b3]"
+            >
+              <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Muat Ulang</span>
+            </button>
+          </div>
+
+          <!-- Live Integrated Summary & Quick Access -->
+          <div v-else class="flex flex-wrap items-center gap-5 sm:gap-6">
+            <div class="flex items-center gap-5">
+              <!-- Published -->
+              <div class="min-w-[78px]">
+                <span class="block text-xs font-medium text-slate-500 leading-none">Published</span>
+                <div class="mt-1.5 flex items-baseline gap-1 leading-none">
+                  <span class="text-xl font-bold tabular-nums tracking-tight text-slate-900">{{ publishedAppsCount }}</span>
+                  <span class="text-xs font-semibold tabular-nums text-slate-400">/{{ totalAppsCount }}</span>
+                </div>
+                <div class="mt-1.5 h-1 w-full rounded-full bg-slate-200 overflow-hidden" aria-hidden="true">
+                  <div
+                    class="h-full rounded-full bg-[#00a859] transition-all duration-300"
+                    :style="{ width: `${publishedRate}%` }"
+                  ></div>
+                </div>
+              </div>
+
+              <div class="h-10 w-px bg-slate-200/90" aria-hidden="true"></div>
+
+              <!-- Antrean Review -->
+              <NuxtLink
+                to="/approvals"
+                class="group rounded-xl px-2 py-1 -mx-2 transition hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066b3]"
+              >
+                <span class="block text-xs font-medium text-slate-500 group-hover:text-[#0066b3] leading-none transition-colors">
+                  Antrean Review
+                </span>
+                <div class="mt-1.5 flex items-center gap-1.5 leading-none">
+                  <span
+                    class="h-2 w-2 rounded-full shrink-0"
+                    :class="pendingApprovalsCount > 0 ? 'bg-amber-500' : 'bg-[#00a859]'"
+                    aria-hidden="true"
+                  ></span>
+                  <span
+                    class="text-xl font-bold tabular-nums tracking-tight"
+                    :class="pendingApprovalsCount > 0 ? 'text-amber-600' : 'text-slate-900'"
+                  >
+                    {{ pendingApprovalsCount }}
+                  </span>
+                </div>
+              </NuxtLink>
+            </div>
+
+            <!-- Primary Quick Access CTA -->
+            <NuxtLink
+              to="/projects"
+              class="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0066b3] hover:bg-[#005494] active:scale-[0.99] px-5 min-h-[42px] text-[13px] font-semibold text-white shadow-xs transition cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066b3]"
+            >
+              <span>Buka Proyek</span>
+              <ArrowRight class="h-4 w-4" aria-hidden="true" />
+            </NuxtLink>
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
 
     <!-- 4 METRIC KPI CARDS (Frames & Titles Stay Permanently In Place; Only Dynamic Numbers Shimmer) -->
     <div class="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -438,7 +556,7 @@ const summary = computed(() => summaryData.value as DashboardSummary | null)
               </div>
             </div>
 
-            <div class="flex items-center gap-3.5">
+            <div class="flex items-center gap-2.5">
               <StatusBadge :status="app.development_status" />
 
               <NuxtLink
