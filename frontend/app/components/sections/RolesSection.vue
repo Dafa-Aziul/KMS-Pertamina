@@ -379,12 +379,13 @@ const closeLightbox = () => {
 
     <!-- In-App Image Lightbox Modal -->
     <Teleport to="body">
-      <div
-        v-if="lightboxImage"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
-        @click.self="closeLightbox"
-      >
-        <div class="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <Transition name="kms-modal">
+        <div
+          v-if="lightboxImage"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+          @click.self="closeLightbox"
+        >
+          <div class="kms-modal-panel relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
           <div class="flex items-center justify-between border-b border-slate-100 bg-white px-5 py-3.5">
             <div class="min-w-0 pr-4">
               <h3 class="truncate text-sm font-bold text-slate-900">{{ lightboxImage.title }}</h3>
@@ -419,8 +420,9 @@ const closeLightbox = () => {
               Buka Ukuran Asli <ExternalLink class="h-3.5 w-3.5" />
             </a>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>

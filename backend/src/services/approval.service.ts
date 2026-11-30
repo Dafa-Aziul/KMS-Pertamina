@@ -5,7 +5,7 @@ import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { AppError } from '@/utils/app-error';
-import { VERSION_STATUS, APPROVAL_ACTION, ApprovalTier, SYSTEM_ROLES } from '@/constants/status';
+import { VERSION_STATUS, APPROVAL_ACTION, APPROVAL_TIER, ApprovalTier, SYSTEM_ROLES } from '@/constants/status';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { computeVersionSnapshotIntegrity } from '@/utils/crypto-integrity';
 import { calculateFileHash } from '@/utils/file-hash';
@@ -58,11 +58,13 @@ export class ApprovalService {
         author: { select: { id: true, name: true, email: true, job_title: true } },
         application: {
           include: {
+            pic: { select: { id: true, name: true } },
             project: {
               include: {
                 function: { select: { id: true, name: true } },
-                vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
-                manager: { select: { id: true, role_id: true, role: { select: { role_code: true } } } }
+                team_leader: { select: { id: true, name: true } },
+                vp: { select: { id: true, name: true, role_id: true, role: { select: { role_code: true } } } },
+                manager: { select: { id: true, name: true, role_id: true, role: { select: { role_code: true } } } }
               }
             }
           }
@@ -83,6 +85,7 @@ export class ApprovalService {
         );
 
     const mappedItems = relevantVersions.map((v) => {
+      const currentCycleLogs = ApprovalHelper.getCurrentCycleLogs(v.approval_logs);
       const approvedTiersInCycle = ApprovalHelper.getCurrentCycleApprovedTiers(v.approval_logs);
       const currentPendingTier = ApprovalHelper.determineNextPendingTier(
         v.application.approval_tier_target,
@@ -96,7 +99,8 @@ export class ApprovalService {
         v,
         approvedTiersInCycle,
         currentPendingTier,
-        canActNow
+        canActNow,
+        currentCycleLogs
       );
     });
 
@@ -232,141 +236,202 @@ export class ApprovalService {
 
   // Process sequential approval or rejection
 
+  private static async verifyPhysicalDocuments(
+    documents: Array<{
+      id: string;
+      document_name: string;
+      file_name: string;
+      file_path: string;
+      file_hash: string;
+    }>
+  ) {
+    return Promise.all(
+      documents.map(async (doc) => {
+        const normalized = doc.file_path.replace(/^\/+/, '');
+        const fullPath = path.join(process.cwd(), normalized);
+        const exists = fs.existsSync(fullPath);
+        const liveFileHash = exists ? await calculateFileHash(fullPath) : null;
+        const isFileIntact = exists && liveFileHash === doc.file_hash;
+
+        return {
+          document_id: doc.id,
+          document_name: doc.document_name,
+          file_name: doc.file_name,
+          recorded_file_hash: doc.file_hash,
+          live_file_hash: liveFileHash,
+          file_exists_on_disk: exists,
+          is_intact: isFileIntact
+        };
+      })
+    );
+  }
+
   static async processApprovalAction(
     versionId: string,
     input: ApprovalActionInput,
     user: UserSession,
     auditMeta: { ipAddress: string; userAgent: string }
   ) {
-    const txResult = await prisma.$transaction(async (tx) => {
-      const version = await tx.application_versions.findUnique({
-        where: { id: versionId },
-        include: {
-          application: {
-            include: {
-              project: {
-                include: {
-                  function: { select: { id: true, name: true } },
-                  vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
-                  manager: { select: { id: true, role_id: true, role: { select: { role_code: true } } } }
+    let txResult;
+    try {
+      txResult = await prisma.$transaction(async (tx) => {
+        const version = await tx.application_versions.findUnique({
+          where: { id: versionId },
+          include: {
+            application: {
+              include: {
+                project: {
+                  include: {
+                    function: { select: { id: true, name: true } },
+                    vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
+                    manager: { select: { id: true, role_id: true, role: { select: { role_code: true } } } }
+                  }
                 }
               }
-            }
-          },
-          approval_logs: { orderBy: { action_at: 'asc' } }
-        }
-      });
-
-      if (!version) {
-        throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
-      }
-
-      if (version.status !== VERSION_STATUS.IN_REVIEW) {
-        throw AppError.unprocessable(
-          'INVALID_VERSION_STATE',
-          `Versi '${version.version_number}' saat ini tidak sedang dalam tahap peninjauan.`
-        );
-      }
-
-      const approvedTiersInCycle = ApprovalHelper.getCurrentCycleApprovedTiers(version.approval_logs);
-      const pendingTier = ApprovalHelper.determineNextPendingTier(
-        version.application.approval_tier_target,
-        approvedTiersInCycle
-      );
-
-      if (!pendingTier) {
-        throw AppError.badRequest(
-          'ALL_TIERS_ALREADY_APPROVED',
-          'Seluruh tahapan tier persetujuan pada versi ini telah selesai disetujui.'
-        );
-      }
-
-      ApprovalHelper.verifyApproverAuthority(user, pendingTier, version.application);
-
-      const integrity = await computeVersionSnapshotIntegrity(tx, versionId);
-
-      const createdLog = await tx.version_approval_logs.create({
-        data: {
-          application_version_id: versionId,
-          tier_level: pendingTier,
-          approver_id: user.userId,
-          action: input.action,
-          approval_code: integrity.approvalCode,
-          content_hash: integrity.contentHash,
-          signature_hash: integrity.signatureHash,
-          ip_address: auditMeta.ipAddress,
-          user_agent: auditMeta.userAgent,
-          comments: input.comments ?? null
-        },
-        include: {
-          approver: { select: { id: true, name: true, email: true, job_title: true } }
-        }
-      });
-
-      let newStatus: string = version.status;
-      let isActive: boolean = version.is_active;
-      let nextPendingTier: ApprovalTier | null = null;
-
-      if (input.action === APPROVAL_ACTION.REJECTED) {
-        newStatus = VERSION_STATUS.REJECTED;
-        await tx.application_versions.update({
-          where: { id: versionId },
-          data: { status: VERSION_STATUS.REJECTED }
+            },
+            documents: true,
+            approval_logs: { orderBy: { action_at: 'asc' } }
+          }
         });
-      } else {
-        approvedTiersInCycle.add(pendingTier);
-        nextPendingTier = ApprovalHelper.determineNextPendingTier(
+
+        if (!version) {
+          throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
+        }
+
+        if (version.status !== VERSION_STATUS.IN_REVIEW) {
+          throw AppError.unprocessable(
+            'INVALID_VERSION_STATE',
+            `Versi '${version.version_number}' saat ini tidak sedang dalam tahap peninjauan.`
+          );
+        }
+
+        const approvedTiersInCycle = ApprovalHelper.getCurrentCycleApprovedTiers(version.approval_logs);
+        const pendingTier = ApprovalHelper.determineNextPendingTier(
           version.application.approval_tier_target,
           approvedTiersInCycle
         );
 
-        if (!nextPendingTier) {
-          newStatus = VERSION_STATUS.PUBLISHED;
-          isActive = true;
+        if (!pendingTier) {
+          throw AppError.badRequest(
+            'ALL_TIERS_ALREADY_APPROVED',
+            'Seluruh tahapan tier persetujuan pada versi ini telah selesai disetujui.'
+          );
+        }
 
-          await tx.application_versions.updateMany({
-            where: { application_id: version.application_id, is_active: true },
-            data: { is_active: false }
-          });
+        ApprovalHelper.verifyApproverAuthority(user, pendingTier, version.application);
 
+        const integrity = await computeVersionSnapshotIntegrity(tx, versionId);
+
+        // Pre-approval cryptographic integrity check for tiers after PIC
+        if (input.action === APPROVAL_ACTION.APPROVED && pendingTier !== APPROVAL_TIER.PIC) {
+          const latestApprovedLog = ApprovalHelper.getLatestCurrentCycleApprovedLog(version.approval_logs);
+          const docVerifications = await this.verifyPhysicalDocuments(version.documents);
+          const allFilesIntact = docVerifications.every((d) => d.is_intact);
+          const isSnapshotIntact = latestApprovedLog
+            ? latestApprovedLog.content_hash === integrity.contentHash &&
+              latestApprovedLog.signature_hash === integrity.signatureHash
+            : true;
+
+          if (!isSnapshotIntact || !allFilesIntact) {
+            throw AppError.unprocessable(
+              'TAMPER_DETECTED',
+              'Proses persetujuan gagal: terdeteksi ketidaksesuaian sidik jari kriptografi (SHA-256 / HMAC-SHA256) pada snapshot dokumentasi atau berkas fisik dokumen tidak cocok dengan persetujuan sebelumnya.',
+              {
+                snapshot_match: isSnapshotIntact,
+                all_files_intact: allFilesIntact
+              }
+            );
+          }
+        }
+
+        const createdLog = await tx.version_approval_logs.create({
+          data: {
+            application_version_id: versionId,
+            tier_level: pendingTier,
+            approver_id: user.userId,
+            action: input.action,
+            approval_code: integrity.approvalCode,
+            content_hash: integrity.contentHash,
+            signature_hash: integrity.signatureHash,
+            ip_address: auditMeta.ipAddress,
+            user_agent: auditMeta.userAgent,
+            comments: input.comments ?? null
+          },
+          include: {
+            approver: { select: { id: true, name: true, email: true, job_title: true } }
+          }
+        });
+
+        let newStatus: string = version.status;
+        let isActive: boolean = version.is_active;
+        let nextPendingTier: ApprovalTier | null = null;
+
+        if (input.action === APPROVAL_ACTION.REJECTED) {
+          newStatus = VERSION_STATUS.REJECTED;
           await tx.application_versions.update({
             where: { id: versionId },
-            data: {
-              status: VERSION_STATUS.PUBLISHED,
-              is_active: true
-            }
+            data: { status: VERSION_STATUS.REJECTED }
           });
-        }
-      }
+        } else {
+          approvedTiersInCycle.add(pendingTier);
+          nextPendingTier = ApprovalHelper.determineNextPendingTier(
+            version.application.approval_tier_target,
+            approvedTiersInCycle
+          );
 
-      return {
-        version_id: version.id,
-        application_id: version.application_id,
-        version_number: version.version_number,
-        previous_status: version.status,
-        current_status: newStatus,
-        is_active: isActive,
-        executed_tier: pendingTier,
-        approval_tier_target: version.application.approval_tier_target,
-        next_pending_tier: nextPendingTier,
-        auto_published: newStatus === VERSION_STATUS.PUBLISHED,
-        approval_log: {
-          id: createdLog.id,
-          approval_code: createdLog.approval_code,
-          tier_level: createdLog.tier_level,
-          action: createdLog.action,
-          comments: createdLog.comments,
-          content_hash: createdLog.content_hash,
-          signature_hash: createdLog.signature_hash,
-          approver: createdLog.approver,
-          action_at: createdLog.action_at
+          if (!nextPendingTier) {
+            newStatus = VERSION_STATUS.PUBLISHED;
+            isActive = true;
+
+            await tx.application_versions.updateMany({
+              where: { application_id: version.application_id, is_active: true },
+              data: { is_active: false }
+            });
+
+            await tx.application_versions.update({
+              where: { id: versionId },
+              data: {
+                status: VERSION_STATUS.PUBLISHED,
+                is_active: true
+              }
+            });
+          }
         }
-      };
-    }, {
-      maxWait: 5000,
-      timeout: 15000,
-      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted
-    });
+
+        return {
+          version_id: version.id,
+          application_id: version.application_id,
+          version_number: version.version_number,
+          previous_status: version.status,
+          current_status: newStatus,
+          is_active: isActive,
+          executed_tier: pendingTier,
+          approval_tier_target: version.application.approval_tier_target,
+          next_pending_tier: nextPendingTier,
+          auto_published: newStatus === VERSION_STATUS.PUBLISHED,
+          approval_log: {
+            id: createdLog.id,
+            approval_code: createdLog.approval_code,
+            tier_level: createdLog.tier_level,
+            action: createdLog.action,
+            comments: createdLog.comments,
+            content_hash: createdLog.content_hash,
+            signature_hash: createdLog.signature_hash,
+            approver: createdLog.approver,
+            action_at: createdLog.action_at
+          }
+        };
+      }, {
+        maxWait: 5000,
+        timeout: 15000,
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted
+      });
+    } catch (err) {
+      if (err instanceof AppError && err.errorConstant === 'TAMPER_DETECTED') {
+        await NotificationHelper.notifySecurityTamperAlert(versionId, user);
+      }
+      throw err;
+    }
 
     // Dispatch post-commit review notifications
     if (input.action === APPROVAL_ACTION.REJECTED) {
@@ -404,7 +469,7 @@ export class ApprovalService {
         application: { select: { id: true, application_name: true, approval_tier_target: true } },
         documents: true,
         approval_logs: {
-          orderBy: { action_at: 'desc' },
+          orderBy: { action_at: 'asc' },
           include: {
             approver: { select: { id: true, name: true, email: true, job_title: true } }
           }
@@ -418,28 +483,14 @@ export class ApprovalService {
 
     const liveIntegrity = await computeVersionSnapshotIntegrity(prisma, versionId);
 
-    const documentVerifications = await Promise.all(
-      version.documents.map(async (doc) => {
-        const normalized = doc.file_path.replace(/^\/+/, '');
-        const fullPath = path.join(process.cwd(), normalized);
-        const exists = fs.existsSync(fullPath);
-        const liveFileHash = exists ? await calculateFileHash(fullPath) : null;
-        const isFileIntact = exists && liveFileHash === doc.file_hash;
-
-        return {
-          document_id: doc.id,
-          document_name: doc.document_name,
-          file_name: doc.file_name,
-          recorded_file_hash: doc.file_hash,
-          live_file_hash: liveFileHash,
-          file_exists_on_disk: exists,
-          is_intact: isFileIntact
-        };
-      })
-    );
+    const documentVerifications = await this.verifyPhysicalDocuments(version.documents);
 
     const allFilesIntact = documentVerifications.every((d) => d.is_intact);
-    const latestApprovedLog = version.approval_logs.find((l) => l.action === APPROVAL_ACTION.APPROVED) ?? null;
+    const isEditableState =
+      version.status === VERSION_STATUS.DRAFT || version.status === VERSION_STATUS.REJECTED;
+    const latestApprovedLog = isEditableState
+      ? null
+      : ApprovalHelper.getLatestCurrentCycleApprovedLog(version.approval_logs);
 
     const isSnapshotIntact = latestApprovedLog
       ? latestApprovedLog.content_hash === liveIntegrity.contentHash &&

@@ -625,12 +625,13 @@ const handleSubmit = () => {
 
     <!-- Unsaved Changes Confirmation Modal -->
     <Teleport to="body">
-      <div
-        v-if="showCancelConfirm"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showCancelConfirm = false"
-      >
-        <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showCancelConfirm"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showCancelConfirm = false"
+        >
+          <div class="kms-modal-panel w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <h3 class="text-sm font-bold text-slate-800">Batalkan Perubahan?</h3>
           <p class="mt-1.5 text-xs text-slate-600 leading-relaxed">
             Ada perubahan yang belum disimpan. Yakin ingin membatalkan dan kembali ke daftar role?
@@ -651,8 +652,9 @@ const handleSubmit = () => {
               Ya, Batalkan
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>

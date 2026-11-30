@@ -127,6 +127,7 @@ export class VersionService {
             include: { flows: true, screens: true, role_accesses: true }
           },
           layers: true,
+          architecture_diagrams: true,
           tech_stacks: true,
           history: true,
           team: true,

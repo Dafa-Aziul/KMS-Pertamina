@@ -291,12 +291,13 @@ const runVerification = async (versionId: string) => {
 
     <!-- Verification Result Modal -->
     <Teleport to="body">
-      <div
-        v-if="showVerifyModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showVerifyModal = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showVerifyModal"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showVerifyModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center gap-3 mb-4">
             <div
               class="grid h-12 w-12 place-items-center rounded-2xl font-bold"
@@ -360,8 +361,9 @@ const runVerification = async (versionId: string) => {
               Tutup Hasil Audit
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
     </template>
   </div>

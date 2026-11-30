@@ -924,6 +924,53 @@ export const swaggerSpec = {
           file: { type: 'string', format: 'binary', description: 'Berkas dokumen fisik (PDF, DOCX, XLSX, ZIP, PNG, JPEG maks 25MB)' }
         }
       },
+      ApplySoldesImportRequest: {
+        type: 'object',
+        required: ['parse_job_id', 'selected_sections'],
+        properties: {
+          parse_job_id: { type: 'string', example: 'a1b2c3d4e5f6' },
+          selected_sections: {
+            type: 'array',
+            items: { type: 'integer', minimum: 1, maximum: 10 },
+            example: [1, 2, 4, 5, 6, 7, 10]
+          },
+          merge_mode: { type: 'string', enum: ['SMART_MERGE', 'OVERWRITE'], default: 'SMART_MERGE' },
+          image_mappings: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                image_id: { type: 'string', example: 'img_01' },
+                category: {
+                  type: 'string',
+                  enum: [
+                    'ROLE_USE_CASE',
+                    'FEATURE_FLOW',
+                    'FEATURE_SCREEN',
+                    'ARCH_SYSTEM',
+                    'ARCH_ERD',
+                    'ARCH_COMPONENT',
+                    'SKIP'
+                  ]
+                },
+                title: { type: 'string', example: 'Use Case Diagram KMS' },
+                description: { type: 'string' },
+                matched_feature_name: { type: 'string', nullable: true }
+              }
+            }
+          }
+        }
+      },
+      GenerateFromSectionsRequest: {
+        type: 'object',
+        properties: {
+          document_type: { type: 'string', enum: ['SDD', 'UAT', 'BOTH'], default: 'BOTH' },
+          mode: { type: 'string', enum: ['AI_ENRICHED', 'DIRECT_EXPORT'], default: 'AI_ENRICHED' },
+          template_id: { type: 'string', default: 'premco' },
+          sync_missing_diagrams: { type: 'boolean', default: true },
+          include_drawio_bundle: { type: 'boolean', default: true }
+        }
+      },
       DocumentItemDto: {
         type: 'object',
         properties: {
@@ -2334,6 +2381,107 @@ export const swaggerSpec = {
           200: okResponse('Dokumen berhasil dihapus.', { type: 'object', nullable: true, example: null }),
           404: commonErrorResponses[404],
           422: commonErrorResponses[422]
+        }
+      }
+    },
+    '/applications/{appId}/versions/{versionId}/soldes/parse': {
+      post: {
+        tags: ['7. 10 Documentation Sections'],
+        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Flow 1: Unggah SolDes (.docx / .pdf, Max 25MB) untuk Ekstraksi ke 10 Section KMS',
+        parameters: appVersionParams,
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['file'],
+                properties: {
+                  file: { type: 'string', format: 'binary', description: 'Berkas SolDes (.docx atau .pdf)' }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          202: okResponse('Proses ekstraksi dokumen SolDes dimulai.', { type: 'object' }),
+          400: commonErrorResponses[400],
+          422: commonErrorResponses[422]
+        }
+      }
+    },
+    '/applications/{appId}/versions/{versionId}/soldes/parse/{jobId}': {
+      get: {
+        tags: ['7. 10 Documentation Sections'],
+        summary: '[Izin: VERSION_VIEW] Flow 1: Poll Status & Preview Ekstraksi SolDes (10 Section + Thumbnail Gambar)',
+        parameters: [
+          ...appVersionParams,
+          { name: 'jobId', in: 'path', required: true, schema: { type: 'string' } }
+        ],
+        responses: {
+          200: okResponse('Status ekstraksi SolDes berhasil diambil.', { type: 'object' }),
+          404: commonErrorResponses[404]
+        }
+      }
+    },
+    '/applications/{appId}/versions/{versionId}/soldes/apply': {
+      post: {
+        tags: ['7. 10 Documentation Sections'],
+        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Flow 1: Terapkan Section Terpilih & Pemetaan Gambar dari SolDes ke DB KMS',
+        parameters: appVersionParams,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: refSchema('ApplySoldesImportRequest') } }
+        },
+        responses: {
+          200: okResponse('Hasil ekstraksi SolDes berhasil diterapkan ke seksi dokumentasi KMS.', { type: 'object' }),
+          404: commonErrorResponses[404],
+          422: commonErrorResponses[422]
+        }
+      }
+    },
+    '/applications/{appId}/versions/{versionId}/documents/generate-from-sections': {
+      post: {
+        tags: ['7. 10 Documentation Sections'],
+        summary: '[Izin: VERSION_VIEW / Upload di DRAFT] Flow 2: Generate SDD & UAT (.docx PREMCO) dari 10 Section KMS',
+        parameters: appVersionParams,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: refSchema('GenerateFromSectionsRequest') } }
+        },
+        responses: {
+          202: okResponse('Proses generate dokumen SDD/UAT dari 10 Section KMS dimulai.', { type: 'object' }),
+          403: commonErrorResponses[403],
+          422: commonErrorResponses[422]
+        }
+      }
+    },
+    '/applications/{appId}/versions/{versionId}/documents/generate-from-sections/{jobId}': {
+      get: {
+        tags: ['7. 10 Documentation Sections'],
+        summary: '[Izin: VERSION_VIEW] Flow 2: Poll Status Generate dari 10 Section (Attach Section 10 di DRAFT / Read-Only di PUBLISHED)',
+        parameters: [
+          ...appVersionParams,
+          { name: 'jobId', in: 'path', required: true, schema: { type: 'string' } }
+        ],
+        responses: {
+          200: okResponse('Status generate dokumen dari 10 Section berhasil diambil.', { type: 'object' }),
+          404: commonErrorResponses[404]
+        }
+      }
+    },
+    '/applications/{appId}/versions/{versionId}/documents/generate-from-sections/{jobId}/download': {
+      get: {
+        tags: ['7. 10 Documentation Sections'],
+        summary: '[Izin: VERSION_VIEW] Flow 2: Unduh Stream .docx Hasil Generate dari 10 Section KMS',
+        parameters: [
+          ...appVersionParams,
+          { name: 'jobId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'doc_type', in: 'query', required: false, schema: { type: 'string', enum: ['SDD', 'UAT'], default: 'SDD' } }
+        ],
+        responses: {
+          200: { description: 'Binary .docx file stream.' },
+          404: commonErrorResponses[404]
         }
       }
     },

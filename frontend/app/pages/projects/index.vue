@@ -489,7 +489,7 @@ onMounted(() => {
           />
           <div
             v-else
-            class="w-full h-full flex items-center justify-between px-5 bg-gradient-to-r from-[#004B87] via-[#0066B3] to-[#0080DB] text-white"
+            class="w-full h-full flex items-center justify-between px-5 bg-[#072b5e] text-white"
           >
             <div class="flex items-center gap-3">
               <div class="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 grid place-items-center font-bold text-xs">
@@ -501,9 +501,6 @@ onMounted(() => {
               </div>
             </div>
           </div>
-
-          <!-- Subtle overlay for crisp contrast -->
-          <div class="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" />
 
           <!-- Division Tag overlay at top-right -->
           <div class="absolute top-2.5 right-2.5">
@@ -561,12 +558,13 @@ onMounted(() => {
 
     <!-- Modal Tambah Proyek Baru -->
     <Teleport to="body">
-      <div
-        v-if="isCreateOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isCreateOpen = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] flex flex-col overflow-hidden">
+      <Transition name="kms-modal">
+        <div
+          v-if="isCreateOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isCreateOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col overflow-hidden">
           <!-- Sticky Header -->
           <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0 bg-white">
             <div>
@@ -739,18 +737,20 @@ onMounted(() => {
               <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Proyek' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- Modal Edit Proyek & Penugasan -->
     <Teleport to="body">
-      <div
-        v-if="isEditOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isEditOpen = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] flex flex-col overflow-hidden">
+      <Transition name="kms-modal">
+        <div
+          v-if="isEditOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isEditOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col overflow-hidden">
           <!-- Sticky Header -->
           <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0 bg-white">
             <div>
@@ -922,8 +922,9 @@ onMounted(() => {
               <span>{{ isSubmittingEdit ? 'Menyimpan...' : 'Perbarui Proyek' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>

@@ -142,6 +142,37 @@ export class VectorStore {
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, topK);
   }
+
+  /**
+   * Retrieves top knowledge chunks for a specific application by its ID (hybrid lexical retrieval).
+   */
+  static async getChunksByAppId(appId: string, limit = 8): Promise<ScoredKnowledgeChunk[]> {
+    const table = await this.getTableIfExists();
+    if (!table) return [];
+
+    const safeAppId = appId.replace(/'/g, '');
+    const rows = (await table
+      .query()
+      .where(`app_id = '${safeAppId}'`)
+      .limit(limit)
+      .toArray()) as Array<KmsKnowledgeChunkRecord>;
+
+    return rows.map((row) => ({
+      id: String(row.id),
+      vector: Array.isArray(row.vector) ? (row.vector as number[]) : [],
+      text: String(row.text),
+      project_id: String(row.project_id),
+      app_id: String(row.app_id),
+      app_name: String(row.app_name),
+      version_id: String(row.version_id),
+      version_number: String(row.version_number),
+      source_type: (row.source_type as 'SECTION' | 'DOCUMENT' | 'PLATFORM_GUIDE') || 'SECTION',
+      section_tab: String(row.section_tab),
+      document_id: String(row.document_id || ''),
+      source_label: String(row.source_label),
+      score: 0.95
+    }));
+  }
 }
 
 export default VectorStore;

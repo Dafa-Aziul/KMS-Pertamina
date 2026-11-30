@@ -28,14 +28,16 @@ d:\Magang\KMS\storage\
 │           └── versions/
 │               └── {versionId}/
 │                   ├── screens/                 # Mockup screens (feature_screens.image_url)
-│                   └── flows/                   # Process flow diagrams (feature_flows.preview_url)
+│                   ├── flows/                   # Process flow & activity diagrams (feature_flows.preview_url)
+│                   ├── role-usecases/           # Use Case diagrams (application_role_attachments.file_url)
+│                   └── architecture-diagrams/   # Architecture & ERD diagrams (application_architecture_diagrams.file_url)
 │
 └── private/                                     # Protected Access (Authenticated Stream Download)
     └── applications/
         └── {applicationId}/
             └── versions/
                 └── {versionId}/
-                    └── documents/               # Formal documents: BRD, FSD, SOP, Network Diagram
+                    └── documents/               # Formal documents: BRD, FSD/SDD, UAT, SOP, Network Diagram
 ```
 
 ### Hierarchy Separation Principles:
@@ -76,6 +78,8 @@ export type UploadTarget =
   | 'app-icon'
   | 'version-screen'
   | 'version-flow'
+  | 'version-role-usecase'
+  | 'version-arch-diagram'
   | 'version-document';
 
 // Dynamic subfolder resolver

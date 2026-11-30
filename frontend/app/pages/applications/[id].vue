@@ -2,6 +2,8 @@
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Layers,
   Send,
   PlusCircle,
@@ -29,6 +31,9 @@ import {
   Crown,
   Eye,
   Search,
+  FileUp,
+  FileOutput,
+  FileDown,
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
@@ -62,10 +67,13 @@ import DocumentsSection from '~/components/sections/DocumentsSection.vue'
 import MindmapSection from '~/components/sections/MindmapSection.vue'
 import DetailSkeleton from '~/components/skeletons/DetailSkeleton.vue'
 import VerificationSection from '~/components/sections/VerificationSection.vue'
+import SoldesImportModal from '~/components/auto-doc/SoldesImportModal.vue'
+import GenerateFromSectionsTab from '~/components/auto-doc/GenerateFromSectionsTab.vue'
 
 const route = useRoute()
 const { fetchApi } = useApi()
 const { user, isSuperAdmin, hasPermission } = useAuth()
+const { setApplicationBreadcrumb } = useBreadcrumbs()
 
 const appId = computed(() => route.params.id as string)
 
@@ -100,27 +108,71 @@ watch(errorMessage, (msg) => {
   }
 })
 
+// Current version & approval state refs (declared before tab computeds)
+const currentVersion = computed(() => {
+  if (!app.value?.all_versions?.length) return null
+  return app.value.all_versions.find((v: any) => v.id === selectedVersionId.value) || app.value.all_versions[0]
+})
+const versionApprovalLogs = ref<any[]>([])
+const pendingApprovalItem = ref<any>(null)
+
 // Tabs
+const hasCurrentCycleSignature = computed(() => {
+  const status = currentVersion.value?.status
+  if (status === 'PUBLISHED') return true
+  if (status !== 'IN_REVIEW') return false
+
+  if ((pendingApprovalItem.value?.approval_progress?.completed_tiers?.length ?? 0) > 0) {
+    return true
+  }
+
+  for (const log of versionApprovalLogs.value) {
+    if (log.action === 'REJECTED') break
+    if (log.action === 'APPROVED') return true
+  }
+  return false
+})
+
 const canViewAudit = computed(() => {
+  if (!hasCurrentCycleSignature.value) return false
   if (isSuperAdmin.value) return true
   return hasPermission('APPROVAL_VERIFY_INTEGRITY') || hasPermission('APPROVAL_VIEW_LOGS')
 })
 
 const activeTab = ref('about')
+watch(canViewAudit, (allowed) => {
+  if (!allowed && activeTab.value === 'verify') {
+    activeTab.value = 'about'
+  }
+})
 const tabs = computed(() => [
-  { id: 'about', label: '1. About' },
-  { id: 'information', label: '2. Information' },
-  { id: 'links', label: '3. Links' },
-  { id: 'roles', label: '4. Roles' },
-  { id: 'features', label: '5. Features' },
-  { id: 'architecture', label: '6. Architecture' },
-  { id: 'tech_stacks', label: '7. Tech Stacks' },
-  { id: 'history', label: '8. History' },
-  { id: 'team', label: '9. Team' },
-  { id: 'documents', label: '10. Documents' },
+  { id: 'about', label: 'About' },
+  { id: 'information', label: 'Information' },
+  { id: 'links', label: 'Links' },
+  { id: 'roles', label: 'Roles' },
+  { id: 'features', label: 'Features' },
+  { id: 'architecture', label: 'Architecture' },
+  { id: 'tech_stacks', label: 'Tech Stacks' },
+  { id: 'history', label: 'History' },
+  { id: 'team', label: 'Team' },
+  { id: 'documents', label: 'Documents' },
   { id: 'mindmap', label: 'Mindmap' },
   ...(canViewAudit.value ? [{ id: 'verify', label: 'Audit Kriptografi' }] : []),
 ])
+
+watch(
+  [() => app.value, () => activeTab.value, () => appId.value],
+  ([appData, tabId, currentAppId]) => {
+    setApplicationBreadcrumb({
+      applicationId: appData?.id || currentAppId,
+      applicationName: appData?.application_name,
+      projectId: appData?.project_id || appData?.project?.id,
+      projectName: appData?.project_name || appData?.project?.project_name,
+      sectionLabel: formatSectionBreadcrumbLabel(tabId),
+    })
+  },
+  { immediate: true }
+)
 
 // Current active version object
 const isManageMembersOpen = ref(false)
@@ -167,11 +219,6 @@ const handleMindmapTabSelect = (tabId: string) => {
 const handleMindmapVersionSelect = (vId: string) => {
   selectedVersionId.value = vId
 }
-
-const currentVersion = computed(() => {
-  if (!app.value?.all_versions?.length) return null
-  return app.value.all_versions.find((v: any) => v.id === selectedVersionId.value) || app.value.all_versions[0]
-})
 
 // Permissions
 const canEditApp = computed(() => {
@@ -310,16 +357,16 @@ const sectionCompleteness = computed(() => {
   )
 
   const listItems = [
-    { key: 'about', tabId: 'about', label: '1. About', isComplete: hasAbout, hint: 'Overview, Objective & Target User' },
-    { key: 'information', tabId: 'information', label: '2. Information', isComplete: hasInformation, hint: 'Minimal 1 field terisi' },
-    { key: 'links', tabId: 'links', label: '3. Links', isComplete: (s.links?.length || 0) > 0, hint: 'Minimal 1 tautan' },
-    { key: 'roles', tabId: 'roles', label: '4. Roles', isComplete: (s.roles?.length || 0) > 0, hint: 'Minimal 1 role' },
-    { key: 'features', tabId: 'features', label: '5. Features', isComplete: (s.features?.length || 0) > 0, hint: 'Minimal 1 fitur' },
-    { key: 'architecture', tabId: 'architecture', label: '6. Architecture', isComplete: (s.architecture?.length || 0) > 0, hint: 'Minimal 1 layer arsitektur' },
-    { key: 'tech_stacks', tabId: 'tech_stacks', label: '7. Tech Stacks', isComplete: (s.tech_stacks?.length || 0) > 0, hint: 'Minimal 1 teknologi' },
-    { key: 'history', tabId: 'history', label: '8. History', isComplete: (s.history?.length || 0) > 0, hint: 'Minimal 1 riwayat' },
-    { key: 'team', tabId: 'team', label: '9. Team', isComplete: (s.team?.length || 0) > 0, hint: 'Minimal 1 anggota tim' },
-    { key: 'documents', tabId: 'documents', label: '10. Documents', isComplete: (s.documents?.length || 0) > 0, hint: 'Minimal 1 dokumen' },
+    { key: 'about', tabId: 'about', label: 'About', isComplete: hasAbout, hint: 'Overview, Objective & Target User' },
+    { key: 'information', tabId: 'information', label: 'Information', isComplete: hasInformation, hint: 'Minimal 1 field terisi' },
+    { key: 'links', tabId: 'links', label: 'Links', isComplete: (s.links?.length || 0) > 0, hint: 'Minimal 1 tautan' },
+    { key: 'roles', tabId: 'roles', label: 'Roles', isComplete: (s.roles?.length || 0) > 0, hint: 'Minimal 1 role' },
+    { key: 'features', tabId: 'features', label: 'Features', isComplete: (s.features?.length || 0) > 0, hint: 'Minimal 1 fitur' },
+    { key: 'architecture', tabId: 'architecture', label: 'Architecture', isComplete: (s.architecture?.length || 0) > 0 || (s.architecture_diagrams?.length || 0) > 0, hint: 'Minimal 1 layer atau diagram ERD/arsitektur' },
+    { key: 'tech_stacks', tabId: 'tech_stacks', label: 'Tech Stacks', isComplete: (s.tech_stacks?.length || 0) > 0, hint: 'Minimal 1 teknologi' },
+    { key: 'history', tabId: 'history', label: 'History', isComplete: (s.history?.length || 0) > 0, hint: 'Minimal 1 riwayat' },
+    { key: 'team', tabId: 'team', label: 'Team', isComplete: (s.team?.length || 0) > 0, hint: 'Minimal 1 anggota tim' },
+    { key: 'documents', tabId: 'documents', label: 'Documents', isComplete: (s.documents?.length || 0) > 0, hint: 'Minimal 1 dokumen' },
   ]
 
   return listItems
@@ -347,14 +394,50 @@ const sectionEditError = ref('')
 const editingItemId = ref<string | null>(null)
 
 const aboutForm = reactive({ overview: '', objective: '', target_user: '' })
-const infoForm = reactive({ status: 'ACTIVE', first_developed: '', total_users: '', developer: '' })
+const infoForm = reactive({
+  status: 'ACTIVE',
+  first_developed: '',
+  total_users: '',
+  developer: '',
+  solution_design_no: '',
+  rfc_number: '',
+  work_order_number: '',
+  document_classification: 'Internal',
+  dev_system_type: 'NON ERP',
+  business_relationship_no: '',
+  business_it_solution_no: '',
+  value_chain: '',
+  application_landscape: '',
+  business_requestor: '',
+  business_user: '',
+  value_rp: '',
+  coverage_area: '',
+  access_internal: 'YES',
+  access_internal_remark: '',
+  access_published_internet: 'NO',
+  access_published_internet_remark: '',
+  security_penetration_test: '',
+  security_secure_coding: '',
+  security_reverse_proxy: '',
+})
 const linkForm = reactive({ title: '', url: '', type: 'REPOSITORY' })
 const techStackForm = reactive({ category: 'FRONTEND', stack_name: '', version: '', description: '' })
 const archLayerForm = reactive({ layer_order: 1, layer_name: '', layer_type: 'Software Component', description: '', technologies: '' })
 const roleForm = reactive({ role_name: '', access_level: '', description: '' })
 const featureForm = reactive({ feature_name: '', description: '', build_date: '', role_ids: [] as string[] })
 const historyForm = reactive({ title: '', description: '', history_date: '' })
-const teamForm = reactive({ name: '', role: '', contact: '' })
+const teamForm = reactive({ name: '', role: 'Developer', custom_role: '', contact: '' })
+
+const PREMCO_TEAM_ROLES = [
+  'Application Requestor',
+  'Business Process Owner',
+  'PIC',
+  'Lead Coordinator',
+  'IT Solution Analyst',
+  'Developer',
+  'Design UI/UX',
+  'Lainnya',
+]
 const documentForm = reactive({
   document_name: '',
   category: 'FSD',
@@ -551,8 +634,6 @@ watch(
 // -------------------------------------------------------------------
 // APPROVAL LOGS & ACTIONS IN APPLICATION DETAIL
 // -------------------------------------------------------------------
-const versionApprovalLogs = ref<any[]>([])
-const pendingApprovalItem = ref<any>(null)
 const isLoadingApprovalState = ref(false)
 
 const showAppActionModal = ref(false)
@@ -860,7 +941,16 @@ const openEditItemModal = (tab: string, item: any) => {
     historyForm.history_date = item.history_date ? item.history_date.split('T')[0] : ''
   } else if (tab === 'team') {
     teamForm.name = item.name || ''
-    teamForm.role = item.role || ''
+    const matchedRole = PREMCO_TEAM_ROLES.find(
+      (r) => r !== 'Lainnya' && r.toLowerCase() === (item.role || '').trim().toLowerCase()
+    )
+    if (matchedRole) {
+      teamForm.role = matchedRole
+      teamForm.custom_role = ''
+    } else {
+      teamForm.role = 'Lainnya'
+      teamForm.custom_role = item.role || ''
+    }
     teamForm.contact = item.contact || ''
   }
 
@@ -878,12 +968,31 @@ const openSectionEditor = () => {
     aboutForm.objective = cur.about?.objective || ''
     aboutForm.target_user = cur.about?.target_user || ''
   } else if (activeTab.value === 'information') {
-    infoForm.status = cur.information?.status || 'ACTIVE'
-    infoForm.first_developed = cur.information?.first_developed
-      ? cur.information.first_developed.split('T')[0]
-      : ''
-    infoForm.total_users = cur.information?.total_users || ''
-    infoForm.developer = cur.information?.developer || ''
+    const inf = cur.information || {}
+    infoForm.status = inf.status || 'ACTIVE'
+    infoForm.first_developed = inf.first_developed ? inf.first_developed.split('T')[0] : ''
+    infoForm.total_users = inf.total_users || ''
+    infoForm.developer = inf.developer || ''
+    infoForm.solution_design_no = inf.solution_design_no || ''
+    infoForm.rfc_number = inf.rfc_number || ''
+    infoForm.work_order_number = inf.work_order_number || ''
+    infoForm.document_classification = inf.document_classification || 'Internal'
+    infoForm.dev_system_type = inf.dev_system_type || 'NON ERP'
+    infoForm.business_relationship_no = inf.business_relationship_no || ''
+    infoForm.business_it_solution_no = inf.business_it_solution_no || ''
+    infoForm.value_chain = inf.value_chain || ''
+    infoForm.application_landscape = inf.application_landscape || ''
+    infoForm.business_requestor = inf.business_requestor || app.value?.division || ''
+    infoForm.business_user = inf.business_user || ''
+    infoForm.value_rp = inf.value_rp || ''
+    infoForm.coverage_area = inf.coverage_area || ''
+    infoForm.access_internal = inf.access_internal || 'YES'
+    infoForm.access_internal_remark = inf.access_internal_remark || ''
+    infoForm.access_published_internet = inf.access_published_internet || 'NO'
+    infoForm.access_published_internet_remark = inf.access_published_internet_remark || ''
+    infoForm.security_penetration_test = inf.security_penetration_test || ''
+    infoForm.security_secure_coding = inf.security_secure_coding || ''
+    infoForm.security_reverse_proxy = inf.security_reverse_proxy || ''
   } else if (activeTab.value === 'links') {
     linkForm.title = ''
     linkForm.url = ''
@@ -914,7 +1023,8 @@ const openSectionEditor = () => {
     historyForm.history_date = new Date().toISOString().split('T')[0]
   } else if (activeTab.value === 'team') {
     teamForm.name = ''
-    teamForm.role = ''
+    teamForm.role = 'Developer'
+    teamForm.custom_role = ''
     teamForm.contact = ''
   } else if (activeTab.value === 'documents') {
     documentForm.document_name = ''
@@ -987,7 +1097,8 @@ const validateSectionForm = (): boolean => {
   } else if (activeTab.value === 'team') {
     const nameErr = validateMinMax(teamForm.name, 'Nama pengembang', 2, 150, true)
     if (nameErr) sectionValidation.setFieldError('name', nameErr)
-    const roleErr = validateMinMax(teamForm.role, 'Peran / Jabatan tim', 2, 100, true)
+    const effectiveRole = teamForm.role === 'Lainnya' ? teamForm.custom_role : teamForm.role
+    const roleErr = validateMinMax(effectiveRole, 'Peran / Jabatan tim', 2, 100, true)
     if (roleErr) sectionValidation.setFieldError('role', roleErr)
     const contactErr = validateMinMax(teamForm.contact, 'Kontak / Email', 0, 150, false)
     if (contactErr) sectionValidation.setFieldError('contact', contactErr)
@@ -1049,9 +1160,29 @@ const handleSaveSection = async () => {
           first_developed: firstDevFormatted || null,
           total_users: infoForm.total_users.trim() || null,
           developer: infoForm.developer.trim() || null,
+          solution_design_no: infoForm.solution_design_no.trim() || null,
+          rfc_number: infoForm.rfc_number.trim() || null,
+          work_order_number: infoForm.work_order_number.trim() || null,
+          document_classification: infoForm.document_classification.trim() || null,
+          dev_system_type: infoForm.dev_system_type || null,
+          business_relationship_no: infoForm.business_relationship_no.trim() || null,
+          business_it_solution_no: infoForm.business_it_solution_no.trim() || null,
+          value_chain: infoForm.value_chain.trim() || null,
+          application_landscape: infoForm.application_landscape.trim() || null,
+          business_requestor: infoForm.business_requestor.trim() || null,
+          business_user: infoForm.business_user.trim() || null,
+          value_rp: infoForm.value_rp.trim() || null,
+          coverage_area: infoForm.coverage_area.trim() || null,
+          access_internal: infoForm.access_internal || null,
+          access_internal_remark: infoForm.access_internal_remark.trim() || null,
+          access_published_internet: infoForm.access_published_internet || null,
+          access_published_internet_remark: infoForm.access_published_internet_remark.trim() || null,
+          security_penetration_test: infoForm.security_penetration_test.trim() || null,
+          security_secure_coding: infoForm.security_secure_coding.trim() || null,
+          security_reverse_proxy: infoForm.security_reverse_proxy.trim() || null,
         },
       })
-      successMessage.value = 'Informasi umum sistem berhasil disimpan.'
+      successMessage.value = 'Informasi umum & metadata standar PREMCO berhasil disimpan.'
     } else if (activeTab.value === 'links') {
       if (editingItemId.value) {
         const existingList = sectionsData.value?.links || []
@@ -1247,12 +1378,13 @@ const handleSaveSection = async () => {
         successMessage.value = 'Riwayat rilis aplikasi berhasil ditambahkan.'
       }
     } else if (activeTab.value === 'team') {
+      const effectiveRole = (teamForm.role === 'Lainnya' ? teamForm.custom_role : teamForm.role).trim()
       if (editingItemId.value) {
         const existingList = sectionsData.value?.team || []
         const updatedList = existingList.map((item: any) => {
           if (item.id === editingItemId.value) {
             return {
-              role: teamForm.role.trim(),
+              role: effectiveRole,
               name: teamForm.name.trim(),
               contact: teamForm.contact.trim() || undefined,
             }
@@ -1273,7 +1405,7 @@ const handleSaveSection = async () => {
           method: 'POST',
           body: {
             name: teamForm.name.trim(),
-            role: teamForm.role.trim(),
+            role: effectiveRole,
             contact: teamForm.contact.trim() || undefined,
           },
         })
@@ -1358,6 +1490,579 @@ const openDeleteRoleModal = (role: any) => {
 }
 
 const isUploadingRoleUseCases = ref(false)
+const isUploadingArchDiagrams = ref(false)
+
+const handleUploadArchDiagrams = async (payload: { files: File[]; diagramType: string }) => {
+  if (!appId.value || !selectedVersionId.value || !payload?.files?.length) return
+  isUploadingArchDiagrams.value = true
+  try {
+    const formData = new FormData()
+    formData.append('diagram_type', payload.diagramType || 'ERD')
+    for (const file of payload.files) {
+      formData.append('files', file)
+    }
+    await fetchApi<any>(
+      `/applications/${appId.value}/versions/${selectedVersionId.value}/architecture-diagrams`,
+      {
+        method: 'POST',
+        body: formData,
+      }
+    )
+    await loadSections()
+    toast.success('Berhasil', `${payload.files.length} diagram arsitektur / ERD berhasil diunggah.`)
+  } catch (err: any) {
+    toast.error(
+      'Gagal Mengunggah Diagram',
+      err?.data?.message || err?.message || 'Gagal mengunggah diagram arsitektur / ERD.'
+    )
+  } finally {
+    isUploadingArchDiagrams.value = false
+  }
+}
+
+const handleDeleteArchDiagram = async (diagram: any) => {
+  if (!appId.value || !selectedVersionId.value || !diagram?.id) return
+  isUploadingArchDiagrams.value = true
+  try {
+    await fetchApi<any>(
+      `/applications/${appId.value}/versions/${selectedVersionId.value}/architecture-diagrams/${diagram.id}`,
+      {
+        method: 'DELETE',
+      }
+    )
+    await loadSections()
+    toast.success('Berhasil', 'Diagram arsitektur / ERD berhasil dihapus.')
+  } catch (err: any) {
+    toast.error(
+      'Gagal Menghapus',
+      err?.data?.message || err?.message || 'Gagal menghapus diagram arsitektur / ERD.'
+    )
+  } finally {
+    isUploadingArchDiagrams.value = false
+  }
+}
+
+// -------------------------------------------------------------------
+// SECTION 9 TEAM AUTO-SYNC & AUTO-DOC GENERATOR (SDD & UAT)
+// -------------------------------------------------------------------
+const isSyncingTeamFromProject = ref(false)
+
+const handleSyncTeamFromProjectAndMembers = async () => {
+  if (!appId.value || !selectedVersionId.value || !app.value) return
+  isSyncingTeamFromProject.value = true
+  try {
+    const existingList: Array<{ role: string; name: string; contact?: string }> = [
+      ...(sectionsData.value?.team || []).map((t: any) => ({
+        role: t.role,
+        name: t.name,
+        contact: t.contact || undefined,
+      })),
+    ]
+    const hasEntry = (roleName: string, personName: string) =>
+      existingList.some(
+        (e) =>
+          e.role.toLowerCase() === roleName.toLowerCase() &&
+          e.name.trim().toLowerCase() === personName.trim().toLowerCase()
+      )
+
+    const proj = app.value.project || {}
+    if (proj.vp?.name && !hasEntry('Application Requestor', proj.vp.name)) {
+      existingList.push({ role: 'Application Requestor', name: proj.vp.name, contact: proj.vp.email || undefined })
+    }
+    if (proj.manager?.name && !hasEntry('Business Process Owner', proj.manager.name)) {
+      existingList.push({ role: 'Business Process Owner', name: proj.manager.name, contact: proj.manager.email || undefined })
+    }
+    if (app.value.pic?.name && !hasEntry('PIC', app.value.pic.name)) {
+      existingList.push({ role: 'PIC', name: app.value.pic.name, contact: app.value.pic.email || undefined })
+    }
+    if (proj.team_leader?.name && !hasEntry('Lead Coordinator', proj.team_leader.name)) {
+      existingList.push({ role: 'Lead Coordinator', name: proj.team_leader.name, contact: proj.team_leader.email || undefined })
+    }
+
+    for (const m of app.value.members || []) {
+      const mName = m.name || m.user?.name
+      const mEmail = m.email || m.user?.email
+      if (mName && !hasEntry('Developer', mName)) {
+        existingList.push({ role: 'Developer', name: mName, contact: mEmail || undefined })
+      }
+    }
+
+    await fetchApi<any>(`/applications/${appId.value}/versions/${selectedVersionId.value}/team`, {
+      method: 'PUT',
+      body: { items: existingList },
+    })
+    await loadSections()
+    toast.success('Tim Tersinkronisasi', 'Pejabat proyek, PIC, dan anggota aplikasi berhasil disinkronkan ke Section 9 (Team).')
+  } catch (err: any) {
+    toast.error('Gagal Sinkronisasi Tim', err?.message || 'Tidak dapat menyinkronkan data tim.')
+  } finally {
+    isSyncingTeamFromProject.value = false
+  }
+}
+
+const isSoldesImportModalOpen = ref(false)
+const autoDocModalTab = ref<'sections' | 'source_code'>('sections')
+const isAutoDocModalOpen = ref(false)
+const isAutoDocRunning = ref(false)
+const isSavingQuickFill = ref(false)
+const showQuickFillAccordion = ref(false)
+const showRepoAdvancedOptions = ref(false)
+const showSoftWarningConfirm = ref(false)
+const confirmContinueBtnRef = ref<HTMLButtonElement | null>(null)
+const preCheckSectionRef = ref<HTMLElement | null>(null)
+const autoDocError = ref('')
+const autoDocJobId = ref('')
+const autoDocProgressText = ref('')
+const autoDocStages = ref<string[]>([])
+const autoDocElapsedSec = ref(0)
+const autoDocResult = ref<any>(null)
+
+const REPO_ROLE_TAGS = [
+  'Fullstack / Monorepo',
+  'Backend / API',
+  'Frontend Web',
+  'Mobile App',
+  'Microservice / Worker',
+  'Lainnya',
+]
+
+const autoDocForm = reactive({
+  document_type: 'BOTH' as 'SDD' | 'UAT' | 'BOTH',
+  template_id: 'premco',
+  source_type: 'github' as 'github' | 'zip',
+  repo_mode: 'MONOREPO' as 'MONOREPO' | 'MULTIREPO',
+  github_token: '',
+  monorepo_subfolders: '',
+  repositories: [{ repo_tag: 'Fullstack / Monorepo', repo_url: '', branch: '' }] as Array<{
+    repo_tag: string
+    repo_url: string
+    branch: string
+  }>,
+  zip_files: [] as Array<{
+    repo_tag: string
+    filename: string
+    zip_base64: string
+    error?: string
+  }>,
+  auto_fill_sections: true,
+  merge_mode: 'SMART_MERGE' as 'SMART_MERGE' | 'OVERWRITE',
+  include_drawio_bundle: true,
+})
+
+const quickFillForm = reactive({
+  developer_name: '',
+  analyst_name: '',
+  uiux_name: '',
+  solution_design_no: '',
+  rfc_number: '',
+  work_order_number: '',
+  dev_system_type: 'NON ERP',
+  business_requestor: '',
+  business_user: '',
+  total_users: '',
+  value_rp: '',
+  coverage_area: '',
+  developer_org: '',
+  access_internal: 'YES',
+  access_internal_remark: 'Dapat diakses melalui jaringan internal korporat',
+  access_published_internet: 'NO',
+  access_published_internet_remark: '',
+  security_penetration_test: '',
+  security_secure_coding: '',
+  security_reverse_proxy: '',
+})
+
+const autoDocPreCheck = computed(() => {
+  const proj = app.value?.project || {}
+  const team: any[] = sectionsData.value?.team || []
+  const info = sectionsData.value?.information || {}
+
+  const hasRoleInTeam = (keywords: string[]) =>
+    team.some((t) => keywords.some((k) => (t.role || '').toLowerCase().includes(k)))
+
+  const findTeamRoleName = (keywords: string[]) => {
+    const found = team.find((t) => keywords.some((k) => (t.role || '').toLowerCase().includes(k)))
+    return found?.name?.trim() || ''
+  }
+
+  const picName = app.value?.pic?.name || findTeamRoleName(['pic'])
+  const tlName = proj.team_leader?.name || findTeamRoleName(['lead coordinator', 'team leader', 'coordinator'])
+  const mgrName = proj.manager?.name || findTeamRoleName(['business process owner', 'manager', 'bpo'])
+  const vpName = proj.vp?.name || findTeamRoleName(['application requestor', 'requestor', 'vp'])
+
+  const hasPic = Boolean(picName)
+  const hasTeamLeader = Boolean(tlName || proj.team_leader_id)
+  const hasManager = Boolean(mgrName || proj.manager_id)
+  const hasVp = Boolean(vpName || proj.vp_id)
+  const hasDeveloper =
+    hasRoleInTeam(['developer', 'engineer', 'programmer', 'backend', 'frontend', 'fullstack', 'mobile']) ||
+    (app.value?.members?.length || 0) > 0
+
+  const hardGates = [
+    { key: 'pic', label: 'PIC Utama Aplikasi', ok: hasPic, value: picName || 'Belum ditugaskan' },
+    { key: 'tl', label: 'Team Leader / Lead Coordinator', ok: hasTeamLeader, value: tlName || 'Belum ditugaskan di Proyek' },
+    { key: 'mgr', label: 'Manager / Business Process Owner', ok: hasManager, value: mgrName || 'Belum ditugaskan di Proyek' },
+    { key: 'vp', label: 'VP / Application Requestor', ok: hasVp, value: vpName || 'Belum ditugaskan di Proyek' },
+    { key: 'dev', label: 'Minimal 1 Developer (Section 9 Team)', ok: hasDeveloper, value: hasDeveloper ? 'Tersedia' : 'Belum diisi' },
+  ]
+
+  const hasAnalyst = hasRoleInTeam(['analyst'])
+  const hasUiUx = hasRoleInTeam(['ui/ux', 'ui', 'ux', 'designer'])
+  const hasRfcOrSd = Boolean(info.rfc_number?.trim() || info.solution_design_no?.trim())
+  const hasDemographics = Boolean(info.total_users?.trim() && info.coverage_area?.trim())
+  const hasSecurity = Boolean(info.security_penetration_test?.trim() || info.security_secure_coding?.trim())
+
+  const softWarnings = [
+    { key: 'analyst', label: 'IT Solution Analyst', ok: hasAnalyst },
+    { key: 'uiux', label: 'Design UI/UX', ok: hasUiUx },
+    { key: 'rfc', label: 'No. SDD / RFC', ok: hasRfcOrSd },
+    { key: 'demo', label: 'Estimasi Pengguna & Cakupan', ok: hasDemographics },
+    { key: 'sec', label: 'Checklist Security', ok: hasSecurity },
+  ]
+
+  const missingSoft = softWarnings.filter((s) => !s.ok)
+
+  return {
+    hardGates,
+    hardGatePassedCount: hardGates.filter((h) => h.ok).length,
+    allHardGatesOk: hardGates.every((h) => h.ok),
+    softWarnings,
+    missingSoftCount: missingSoft.length,
+    missingSoftLabels: missingSoft.map((s) => s.label),
+  }
+})
+
+const handleJumpToTabFromModal = (tabId: string) => {
+  isAutoDocModalOpen.value = false
+  activeTab.value = tabId
+}
+
+const handleSectionsDocGenerated = async () => {
+  await loadSections()
+  await mindmapSectionRef.value?.loadMindmap?.()
+}
+
+const handleSoldesApplied = async () => {
+  isSoldesImportModalOpen.value = false
+  await loadSections()
+  await mindmapSectionRef.value?.loadMindmap?.()
+}
+
+const openAutoDocModal = (initialTab: 'sections' | 'source_code' | Event = 'sections') => {
+  const requested = initialTab === 'source_code' ? 'source_code' : 'sections'
+  autoDocModalTab.value = isVersionEditable.value ? requested : 'sections'
+  autoDocError.value = ''
+  autoDocResult.value = null
+  autoDocJobId.value = ''
+  autoDocProgressText.value = ''
+  autoDocStages.value = []
+  autoDocElapsedSec.value = 0
+
+  const info = sectionsData.value?.information || {}
+  quickFillForm.developer_name = ''
+  quickFillForm.analyst_name = ''
+  quickFillForm.uiux_name = ''
+  quickFillForm.solution_design_no = info.solution_design_no || ''
+  quickFillForm.rfc_number = info.rfc_number || ''
+  quickFillForm.work_order_number = info.work_order_number || ''
+  quickFillForm.dev_system_type = info.dev_system_type || 'NON ERP'
+  quickFillForm.business_requestor = info.business_requestor || app.value?.division || ''
+  quickFillForm.business_user = info.business_user || ''
+  quickFillForm.total_users = info.total_users || ''
+  quickFillForm.value_rp = info.value_rp || ''
+  quickFillForm.coverage_area = info.coverage_area || ''
+  quickFillForm.developer_org = info.developer || ''
+  quickFillForm.access_internal = info.access_internal || 'YES'
+  quickFillForm.access_internal_remark = info.access_internal_remark || 'Dapat diakses melalui jaringan internal korporat'
+  quickFillForm.access_published_internet = info.access_published_internet || 'NO'
+  quickFillForm.access_published_internet_remark = info.access_published_internet_remark || ''
+  quickFillForm.security_penetration_test = info.security_penetration_test || ''
+  quickFillForm.security_secure_coding = info.security_secure_coding || ''
+  quickFillForm.security_reverse_proxy = info.security_reverse_proxy || ''
+
+  // Pre-fill repositories from Section 3 (Links) with type REPOSITORY
+  const repoLinks = (sectionsData.value?.links || []).filter(
+    (l: any) => (l.link_type || '').toUpperCase() === 'REPOSITORY' && l.url
+  )
+  if (repoLinks.length > 1) {
+    autoDocForm.repo_mode = 'MULTIREPO'
+    autoDocForm.repositories = repoLinks.map((l: any) => {
+      const cleanedLabel = (l.label || '').replace(/^Repository\s+/i, '').trim()
+      const matchedTag = REPO_ROLE_TAGS.find((t) => t.toLowerCase() === cleanedLabel.toLowerCase())
+      return {
+        repo_tag: matchedTag || cleanedLabel || 'Backend / API',
+        repo_url: l.url,
+        branch: '',
+      }
+    })
+  } else if (repoLinks.length === 1) {
+    autoDocForm.repo_mode = 'MONOREPO'
+    autoDocForm.repositories = [
+      {
+        repo_tag: 'Fullstack / Monorepo',
+        repo_url: repoLinks[0].url,
+        branch: '',
+      },
+    ]
+  } else {
+    autoDocForm.repo_mode = 'MONOREPO'
+    autoDocForm.repositories = [{ repo_tag: 'Fullstack / Monorepo', repo_url: '', branch: '' }]
+  }
+
+  showSoftWarningConfirm.value = false
+  showRepoAdvancedOptions.value = Boolean(autoDocForm.monorepo_subfolders.trim() || autoDocForm.github_token.trim())
+  showQuickFillAccordion.value = !autoDocPreCheck.value.allHardGatesOk
+  isAutoDocModalOpen.value = true
+}
+
+const handleFocusPreCheckAccordion = () => {
+  showSoftWarningConfirm.value = false
+  showQuickFillAccordion.value = true
+  nextTick(() => {
+    preCheckSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  })
+}
+
+const handleSaveQuickFillMetadata = async () => {
+  if (!appId.value || !selectedVersionId.value) return
+  isSavingQuickFill.value = true
+  autoDocError.value = ''
+  const basePath = `/applications/${appId.value}/versions/${selectedVersionId.value}`
+  try {
+    // 1. Save Section 2 (Information)
+    const curInfo = sectionsData.value?.information || {}
+    await fetchApi<any>(`${basePath}/information`, {
+      method: 'PUT',
+      body: {
+        status: curInfo.status || 'ACTIVE',
+        first_developed: curInfo.first_developed ? curInfo.first_developed.split('T')[0] : null,
+        total_users: quickFillForm.total_users.trim() || null,
+        developer: quickFillForm.developer_org.trim() || null,
+        solution_design_no: quickFillForm.solution_design_no.trim() || null,
+        rfc_number: quickFillForm.rfc_number.trim() || null,
+        work_order_number: quickFillForm.work_order_number.trim() || null,
+        document_classification: curInfo.document_classification || 'Internal',
+        dev_system_type: quickFillForm.dev_system_type || 'NON ERP',
+        business_relationship_no: curInfo.business_relationship_no || null,
+        business_it_solution_no: curInfo.business_it_solution_no || null,
+        value_chain: curInfo.value_chain || null,
+        application_landscape: curInfo.application_landscape || null,
+        business_requestor: quickFillForm.business_requestor.trim() || null,
+        business_user: quickFillForm.business_user.trim() || null,
+        value_rp: quickFillForm.value_rp.trim() || null,
+        coverage_area: quickFillForm.coverage_area.trim() || null,
+        access_internal: quickFillForm.access_internal || 'YES',
+        access_internal_remark: quickFillForm.access_internal_remark.trim() || null,
+        access_published_internet: quickFillForm.access_published_internet || 'NO',
+        access_published_internet_remark: quickFillForm.access_published_internet_remark.trim() || null,
+        security_penetration_test: quickFillForm.security_penetration_test.trim() || null,
+        security_secure_coding: quickFillForm.security_secure_coding.trim() || null,
+        security_reverse_proxy: quickFillForm.security_reverse_proxy.trim() || null,
+      },
+    })
+
+    // 2. Append any Quick-Fill Team roles to Section 9
+    const teamToAppend: Array<{ role: string; name: string }> = []
+    if (quickFillForm.developer_name.trim()) {
+      teamToAppend.push({ role: 'Developer', name: quickFillForm.developer_name.trim() })
+    }
+    if (quickFillForm.analyst_name.trim()) {
+      teamToAppend.push({ role: 'IT Solution Analyst', name: quickFillForm.analyst_name.trim() })
+    }
+    if (quickFillForm.uiux_name.trim()) {
+      teamToAppend.push({ role: 'Design UI/UX', name: quickFillForm.uiux_name.trim() })
+    }
+
+    for (const item of teamToAppend) {
+      await fetchApi<any>(`${basePath}/team`, {
+        method: 'POST',
+        body: item,
+      })
+    }
+
+    quickFillForm.developer_name = ''
+    quickFillForm.analyst_name = ''
+    quickFillForm.uiux_name = ''
+    await loadSections()
+    showQuickFillAccordion.value = false
+    showSoftWarningConfirm.value = false
+    toast.success('Metadata Tersimpan', 'Data Section 2 (Information) dan Section 9 (Team) berhasil disimpan ke database KMS.')
+  } catch (err: any) {
+    autoDocError.value = err?.message || 'Gagal menyimpan Quick-Fill metadata ke database.'
+  } finally {
+    isSavingQuickFill.value = false
+  }
+}
+
+const addAutoDocRepoRow = () => {
+  const nextTags = ['Backend / API', 'Frontend Web', 'Mobile App', 'Microservice / Worker']
+  const nextTag = nextTags[autoDocForm.repositories.length % nextTags.length] || 'Lainnya'
+  autoDocForm.repositories.push({ repo_tag: nextTag, repo_url: '', branch: '' })
+}
+
+const removeAutoDocRepoRow = (index: number) => {
+  if (autoDocForm.repositories.length > 1) {
+    autoDocForm.repositories.splice(index, 1)
+  }
+}
+
+const handleAutoDocZipChange = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const files = input.files
+  if (!files || !files.length) return
+
+  Array.from(files).forEach((file) => {
+    if (file.size > 50 * 1024 * 1024) {
+      autoDocError.value = `Berkas ${file.name} terlalu besar (> 50 MB). Kecualikan folder node_modules atau venv.`
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      autoDocForm.zip_files.push({
+        repo_tag: autoDocForm.repo_mode === 'MONOREPO' ? 'Fullstack / Monorepo' : file.name.replace(/\.zip$/i, ''),
+        filename: file.name,
+        zip_base64: String(reader.result || ''),
+      })
+    }
+    reader.readAsDataURL(file)
+  })
+  input.value = ''
+}
+
+const removeAutoDocZipRow = (index: number) => {
+  autoDocForm.zip_files.splice(index, 1)
+}
+
+const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
+  if (!appId.value || !selectedVersionId.value) return
+  autoDocError.value = ''
+
+  if (!autoDocPreCheck.value.allHardGatesOk) {
+    autoDocError.value =
+      'Prasyarat wajib (Hard-Gate) belum terpenuhi. Pastikan 4 Pejabat Persetujuan dan minimal 1 Developer telah terdaftar.'
+    handleFocusPreCheckAccordion()
+    return
+  }
+
+  const subfolders =
+    autoDocForm.repo_mode === 'MONOREPO' && autoDocForm.monorepo_subfolders.trim()
+      ? autoDocForm.monorepo_subfolders
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined
+
+  let repositoriesPayload: any[] = []
+  let zipFilesPayload: any[] | undefined = undefined
+
+  if (autoDocForm.source_type === 'github') {
+    const activeRepos =
+      autoDocForm.repo_mode === 'MONOREPO'
+        ? autoDocForm.repositories.slice(0, 1)
+        : autoDocForm.repositories
+
+    const validRepos = activeRepos.filter((r) => r.repo_url.trim())
+    if (validRepos.length === 0) {
+      autoDocError.value = 'Harap masukkan minimal 1 URL Repository GitHub yang valid.'
+      showSoftWarningConfirm.value = false
+      return
+    }
+    repositoriesPayload = validRepos.map((r) => ({
+      repo_tag: r.repo_tag || 'Backend / API',
+      repo_url: r.repo_url.trim(),
+      branch: r.branch.trim() || undefined,
+      subfolders,
+    }))
+  } else {
+    if (autoDocForm.zip_files.length === 0) {
+      autoDocError.value = 'Harap pilih minimal 1 berkas arsip .zip source code.'
+      showSoftWarningConfirm.value = false
+      return
+    }
+    zipFilesPayload = autoDocForm.zip_files.map((z) => ({
+      repo_tag: z.repo_tag || 'Source Code',
+      filename: z.filename,
+      zip_base64: z.zip_base64,
+      subfolders,
+    }))
+  }
+
+  if (!bypassSoftWarning && autoDocPreCheck.value.missingSoftCount > 0) {
+    showSoftWarningConfirm.value = true
+    nextTick(() => {
+      confirmContinueBtnRef.value?.focus()
+    })
+    return
+  }
+  showSoftWarningConfirm.value = false
+
+  isAutoDocRunning.value = true
+  autoDocResult.value = null
+  autoDocStages.value = ['Mengirim metadata KMS & Logo Pertamina ke layanan Auto-Doc Generator...']
+  autoDocProgressText.value = autoDocStages.value[0]!
+  autoDocElapsedSec.value = 0
+
+  const startedAt = Date.now()
+  const timer = setInterval(() => {
+    autoDocElapsedSec.value = Math.round((Date.now() - startedAt) / 1000)
+  }, 1000)
+
+  const basePath = `/applications/${appId.value}/versions/${selectedVersionId.value}`
+  try {
+    const startRes = await fetchApi<any>(`${basePath}/documents/auto-generate`, {
+      method: 'POST',
+      body: {
+        document_type: autoDocForm.document_type,
+        template_id: autoDocForm.template_id,
+        repo_mode: autoDocForm.repo_mode,
+        github_token: autoDocForm.github_token.trim() || undefined,
+        repositories: repositoriesPayload,
+        zip_files: zipFilesPayload,
+        auto_fill_sections: autoDocForm.auto_fill_sections,
+        merge_mode: autoDocForm.merge_mode,
+        include_drawio_bundle: autoDocForm.include_drawio_bundle,
+      },
+    })
+
+    const jobId = startRes.data?.job_id
+    if (!jobId) {
+      throw new Error('Tidak mendapatkan ID job dari server.')
+    }
+    autoDocJobId.value = jobId
+
+    // Poll job status every 2.5 seconds
+    while (isAutoDocRunning.value) {
+      await new Promise((r) => setTimeout(r, 2500))
+      const pollRes = await fetchApi<any>(`${basePath}/documents/auto-generate/${jobId}`)
+      const job = pollRes.data || {}
+
+      if (job.progress && autoDocStages.value[autoDocStages.value.length - 1] !== job.progress) {
+        autoDocStages.value.push(job.progress)
+        autoDocProgressText.value = job.progress
+      }
+
+      if (job.status === 'failed') {
+        throw new Error(job.error || 'Proses pembuatan dokumen gagal di layanan Auto-Doc.')
+      }
+
+      if (job.status === 'done') {
+        autoDocResult.value = job
+        await loadSections()
+        await mindmapSectionRef.value?.loadMindmap?.()
+        toast.success(
+          'Auto-Generate Selesai',
+          'Dokumen .docx (SHA-256) telah tersimpan di Section 10 dan seksi dokumentasi KMS telah disinkronkan!'
+        )
+        break
+      }
+    }
+  } catch (err: any) {
+    autoDocError.value = err?.data?.message || err?.message || 'Gagal menjalankan Auto-Generate dokumen.'
+  } finally {
+    clearInterval(timer)
+    isAutoDocRunning.value = false
+  }
+}
 
 const handleUploadRoleUseCases = async (files: File[]) => {
   if (!appId.value || !selectedVersionId.value || !files?.length) return
@@ -2457,23 +3162,84 @@ onMounted(loadApp)
 
       <!-- 10 DOCUMENTATION SECTIONS TABS (PREMCO Character) -->
       <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
-        <!-- Horizontal Tabs Nav -->
-        <div class="flex border-b border-slate-200/80 bg-slate-50/60 overflow-x-auto scrollbar-none px-2 pt-2">
+        <!-- Version-Level Documentation Card Header (Outside Tabs) -->
+        <div
+          v-if="currentVersion"
+          class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-slate-200/80"
+        >
+          <div class="min-w-0">
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 truncate">
+              Dokumentasi Versi v{{ currentVersion.version_number }}
+            </h2>
+            <p class="text-xs text-slate-600 mt-0.5">
+              {{
+                isVersionEditable
+                  ? 'Kelola 10 seksi dokumentasi, impor dari SolDes, atau susun dokumen SDD & UAT.'
+                  : 'Versi terkunci dalam mode baca. Anda tetap dapat mengekspor dokumen SDD & UAT.'
+              }}
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+            <!-- Import from SolDes (Editable Versions Only) -->
+            <button
+              v-if="isVersionEditable"
+              type="button"
+              @click="isSoldesImportModalOpen = true"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-xl text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066b3]"
+              title="Unggah berkas SolDes (.docx atau .pdf) untuk mengisi 10 Section KMS secara otomatis"
+            >
+              <FileUp class="w-4 h-4 text-[#0066b3] shrink-0" />
+              <span>Import dari SolDes</span>
+            </button>
+
+            <!-- Generate / Export SDD & UAT (All Statuses) -->
+            <button
+              type="button"
+              @click="openAutoDocModal('sections')"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-xl text-xs font-semibold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              :title="
+                isVersionEditable
+                  ? 'Susun dokumen SDD & UAT (.docx PREMCO) dari 10 Section KMS atau Source Code Repo'
+                  : 'Unduh dokumen SDD & UAT (.docx PREMCO) dari snapshot versi ini tanpa mengubah data'
+              "
+            >
+              <FileOutput v-if="isVersionEditable" class="w-4 h-4 shrink-0" />
+              <FileDown v-else class="w-4 h-4 shrink-0" />
+              <span>{{ isVersionEditable ? 'Generate SDD / UAT' : 'Export SDD / UAT' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Horizontal Tabs Nav (Elevated Folder-Tab UX) -->
+        <div
+          role="tablist"
+          aria-label="Seksi Dokumentasi Aplikasi"
+          class="flex items-end gap-1.5 border-b border-slate-200/90 bg-slate-100/85 overflow-x-auto scrollbar-none px-3 pt-3"
+        >
           <button
             v-for="t in tabs"
             :key="t.id"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === t.id"
             @click="activeTab = t.id"
-            class="px-4 py-3 text-sm font-semibold whitespace-nowrap transition border-b-2"
+            class="relative px-4 text-sm whitespace-nowrap rounded-t-xl transition-all duration-200 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0066b3] motion-reduce:transition-none"
             :class="activeTab === t.id
-              ? 'border-[#0066b3] text-[#0066b3] bg-white rounded-t-xl font-bold shadow-2xs'
-              : 'border-transparent text-slate-500 hover:text-slate-800'"
+              ? 'z-10 pt-3.5 pb-3 bg-white text-[#0066b3] font-bold border border-slate-200/90 border-b-0 shadow-[0_-6px_16px_-4px_rgba(7,43,94,0.10)]'
+              : 'py-2 mb-1 text-slate-500 font-medium border border-transparent hover:text-slate-800 hover:bg-white/65'"
           >
+            <span
+              v-if="activeTab === t.id"
+              class="pointer-events-none absolute inset-x-0 top-0 h-[3px] rounded-t-xl bg-[#0066b3]"
+              aria-hidden="true"
+            ></span>
             {{ t.label }}
           </button>
         </div>
 
         <!-- Section Action Toolbar (Edit Section Content / Add Member) -->
-        <div class="flex items-center justify-between px-6 py-3 bg-slate-50/70 border-b border-slate-200/80">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3.5 bg-white border-b border-slate-200/80">
           <div class="flex items-center gap-2.5">
             <span class="text-sm font-bold text-slate-800">
               {{ activeTab === 'mindmap' ? 'Virtual Mindmap Arsitektur' : (activeTab === 'verify' ? 'Audit & Verifikasi Integritas Kriptografi' : tabs.find(t => t.id === activeTab)?.label) }}
@@ -2487,26 +3253,31 @@ onMounted(loadApp)
           </div>
 
           <!-- Section Action Buttons -->
-          <button
-            v-if="activeTab === 'mindmap'"
-            type="button"
-            @click="handleRefreshMindmap"
-            class="button button-secondary h-9 w-9 !p-0 rounded-xl flex items-center justify-center cursor-pointer shadow-2xs"
-            title="Muat ulang Mindmap"
-            aria-label="Muat ulang Mindmap"
-          >
-            <RefreshCw class="w-4 h-4" />
-          </button>
-          <button
-            v-else-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify' && activeTab !== 'roles'"
-            @click="openSectionEditor"
-            class="button button-primary text-xs h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
-          >
-            <Pencil v-if="['about', 'information'].includes(activeTab)" class="w-3.5 h-3.5" />
-            <Upload v-else-if="activeTab === 'documents'" class="w-3.5 h-3.5" />
-            <Plus v-else class="w-3.5 h-3.5" />
-            <span>{{ sectionButtonLabel }}</span>
-          </button>
+          <div class="flex items-center gap-2 flex-wrap">
+            <!-- Sync Team from Project Leaders & App Members (Section 9 Team) -->
+            <button
+              v-if="isVersionEditable && activeTab === 'team'"
+              type="button"
+              :disabled="isSyncingTeamFromProject"
+              @click="handleSyncTeamFromProjectAndMembers"
+              class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              title="Tarik otomatis VP, Manager, Team Leader, PIC, dan Anggota Aplikasi ke daftar Tim Section 9"
+            >
+              <RefreshCw class="w-3.5 h-3.5 text-[#0066b3]" :class="{ 'animate-spin': isSyncingTeamFromProject }" />
+              <span>{{ isSyncingTeamFromProject ? 'Menyinkronkan...' : 'Sinkronkan Pejabat & Tim' }}</span>
+            </button>
+
+            <button
+              v-if="isVersionEditable && activeTab !== 'mindmap' && activeTab !== 'verify' && activeTab !== 'roles'"
+              @click="openSectionEditor"
+              class="button button-primary text-xs h-9 px-4 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            >
+              <Pencil v-if="['about', 'information'].includes(activeTab)" class="w-3.5 h-3.5" />
+              <Upload v-else-if="activeTab === 'documents'" class="w-3.5 h-3.5" />
+              <Plus v-else class="w-3.5 h-3.5" />
+              <span>{{ sectionButtonLabel }}</span>
+            </button>
+          </div>
         </div>
 
         <!-- Section Content Panel -->
@@ -2528,7 +3299,7 @@ onMounted(loadApp)
           </div>
 
           <!-- CRYPTOGRAPHIC VERIFICATION PANEL -->
-          <div v-if="canViewAudit" v-show="activeTab === 'verify'">
+          <div v-if="canViewAudit && activeTab === 'verify'">
             <VerificationSection
               :appId="appId"
               :versionId="selectedVersionId"
@@ -2571,7 +3342,19 @@ onMounted(loadApp)
                 />
               </div>
               <div v-show="activeTab === 'features'"><FeaturesSection :features="sectionsData.features || []" :editable="isVersionEditable" @edit-feature="(item) => openEditItemModal('features', item)" @delete-feature="openDeleteFeatureModal" @add-flow="openAddFlowModal" @delete-flow="openDeleteFlowModal" @add-screen="openAddScreenModal" @delete-screen="openDeleteScreenModal" /></div>
-              <div v-show="activeTab === 'architecture'"><ArchitectureSection :architecture="sectionsData.architecture || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('architecture', item)" @delete="openDeleteArchModal" /></div>
+              <div v-show="activeTab === 'architecture'">
+                <ArchitectureSection
+                  :architecture="sectionsData.architecture || []"
+                  :diagrams="sectionsData.architecture_diagrams || []"
+                  :uploading="isUploadingArchDiagrams"
+                  :editable="isVersionEditable"
+                  @add-layer="openSectionEditor"
+                  @edit="(item) => openEditItemModal('architecture', item)"
+                  @delete="openDeleteArchModal"
+                  @upload-diagrams="handleUploadArchDiagrams"
+                  @delete-diagram="handleDeleteArchDiagram"
+                />
+              </div>
               <div v-show="activeTab === 'tech_stacks'"><TechStacksSection :techStacks="sectionsData.tech_stacks || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('tech_stacks', item)" @delete="openDeleteTechStackModal" /></div>
               <div v-show="activeTab === 'history'"><HistorySection :history="sectionsData.history || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('history', item)" @delete="openDeleteHistoryModal" /></div>
               <div v-show="activeTab === 'team'"><TeamSection :team="sectionsData.team || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('team', item)" @delete="openDeleteTeamModal" /></div>
@@ -2594,12 +3377,13 @@ onMounted(loadApp)
     <!-- MODAL: EDIT METADATA APLIKASI (PUT /applications/:id) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isEditAppOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isEditAppOpen = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <Transition name="kms-modal">
+        <div
+          v-if="isEditAppOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isEditAppOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-900">Edit Metadata Aplikasi</h3>
@@ -2737,20 +3521,22 @@ onMounted(loadApp)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: SECTION CONTENT EDITOR -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isEditSectionOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="closeSectionEditorModal"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <Transition name="kms-modal">
+        <div
+          v-if="isEditSectionOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="closeSectionEditorModal"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-900">
@@ -2816,64 +3602,262 @@ onMounted(loadApp)
 
             <!-- SECTION 2: INFORMATION FORM -->
             <template v-else-if="activeTab === 'information'">
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Status Operasional</label>
-                <select
-                  v-model="infoForm.status"
-                  @change="sectionValidation.clearFieldError('status')"
-                  class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2"
-                  :class="sectionValidation.errors.status ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="INACTIVE">INACTIVE</option>
-                  <option value="SUNSET">SUNSET</option>
-                </select>
-                <p v-if="sectionValidation.errors.status" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ sectionValidation.errors.status }}
-                </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Status Operasional</label>
+                  <select
+                    v-model="infoForm.status"
+                    @change="sectionValidation.clearFieldError('status')"
+                    class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2 border-slate-200 focus:border-[#0066b3]"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="INACTIVE">INACTIVE</option>
+                    <option value="SUNSET">SUNSET</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Sistem (Dev System Type)</label>
+                  <select
+                    v-model="infoForm.dev_system_type"
+                    class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                  >
+                    <option value="NON ERP">NON ERP</option>
+                    <option value="ERP">ERP</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Tahun / Tanggal Awal Pengembangan</label>
-                <input
-                  v-model="infoForm.first_developed"
-                  type="text"
-                  placeholder="Contoh: 2026 atau 2026-01-01"
-                  @input="sectionValidation.clearFieldError('first_developed')"
-                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
-                  :class="sectionValidation.errors.first_developed ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                />
-                <p v-if="sectionValidation.errors.first_developed" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ sectionValidation.errors.first_developed }}
-                </p>
-                <p class="text-[10px] text-slate-400 mt-1">Dapat diisi tahun saja (misal: 2026) atau tanggal lengkap (YYYY-MM-DD).</p>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Tahun / Tanggal Awal Pengembangan</label>
+                  <input
+                    v-model="infoForm.first_developed"
+                    type="text"
+                    placeholder="Contoh: 2026 atau 2026-01-01"
+                    @input="sectionValidation.clearFieldError('first_developed')"
+                    class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  />
+                  <p v-if="sectionValidation.errors.first_developed" class="mt-1 text-[11px] font-medium text-red-600">
+                    {{ sectionValidation.errors.first_developed }}
+                  </p>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Estimasi Total Pengguna (Projected User)</label>
+                  <input
+                    v-model="infoForm.total_users"
+                    type="text"
+                    placeholder="Contoh: 1,500+ Pekerja"
+                    class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                  />
+                </div>
               </div>
+
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Estimasi Total Pengguna</label>
-                <input
-                  v-model="infoForm.total_users"
-                  type="text"
-                  placeholder="Contoh: 1,500+ Pekerja"
-                  @input="sectionValidation.clearFieldError('total_users')"
-                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
-                  :class="sectionValidation.errors.total_users ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                />
-                <p v-if="sectionValidation.errors.total_users" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ sectionValidation.errors.total_users }}
-                </p>
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Pengembang / Vendor Utama</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Pengembang / Profil Kolaborasi</label>
                 <input
                   v-model="infoForm.developer"
                   type="text"
                   placeholder="Contoh: Internal IT Digital Pertamina"
-                  @input="sectionValidation.clearFieldError('developer')"
-                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
-                  :class="sectionValidation.errors.developer ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
                 />
-                <p v-if="sectionValidation.errors.developer" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ sectionValidation.errors.developer }}
+              </div>
+
+              <!-- PREMCO Document Identity & Codification -->
+              <div class="pt-3 border-t border-slate-100 space-y-3">
+                <p class="text-xs font-bold uppercase tracking-wider text-[#0066b3]">
+                  Identitas &amp; Kodifikasi Sampul PREMCO (Opsional)
                 </p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">No. Solution Design</label>
+                    <input
+                      v-model="infoForm.solution_design_no"
+                      type="text"
+                      placeholder="SD-2026-014"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor RFC</label>
+                    <input
+                      v-model="infoForm.rfc_number"
+                      type="text"
+                      placeholder="RFC-2026-088"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">No. Work Order (UAT)</label>
+                    <input
+                      v-model="infoForm.work_order_number"
+                      type="text"
+                      placeholder="WO-2026-451"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">No. Business Relationship</label>
+                    <input
+                      v-model="infoForm.business_relationship_no"
+                      type="text"
+                      placeholder="No. Kodifikasi BR"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">No. Business IT Solution</label>
+                    <input
+                      v-model="infoForm.business_it_solution_no"
+                      type="text"
+                      placeholder="No. Kodifikasi BITS"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Proses Value Chain</label>
+                    <input
+                      v-model="infoForm.value_chain"
+                      type="text"
+                      placeholder="Kategori Value Chain"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Application Landscape</label>
+                    <input
+                      v-model="infoForm.application_landscape"
+                      type="text"
+                      placeholder="Kategori Landscape Aplikasi"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- PREMCO Demographics -->
+              <div class="pt-3 border-t border-slate-100 space-y-3">
+                <p class="text-xs font-bold uppercase tracking-wider text-[#0066b3]">
+                  Demografi Aplikasi PREMCO (Opsional)
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Business Requestor</label>
+                    <input
+                      v-model="infoForm.business_requestor"
+                      type="text"
+                      placeholder="Divisi Peminta"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Business User</label>
+                    <input
+                      v-model="infoForm.business_user"
+                      type="text"
+                      placeholder="Pengguna Bisnis"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Value (Rp)</label>
+                    <input
+                      v-model="infoForm.value_rp"
+                      type="text"
+                      placeholder="Contoh: Rp 450.000.000"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Coverage Area</label>
+                    <input
+                      v-model="infoForm.coverage_area"
+                      type="text"
+                      placeholder="Contoh: Nasional / Kantor Pusat"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- How to Access & Security Checklist -->
+              <div class="pt-3 border-t border-slate-100 space-y-3">
+                <p class="text-xs font-bold uppercase tracking-wider text-[#0066b3]">
+                  How to Access &amp; Checklist Keamanan (Opsional)
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Akses Internal</label>
+                    <select
+                      v-model="infoForm.access_internal"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                    >
+                      <option value="YES">YES</option>
+                      <option value="NO">NO</option>
+                    </select>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Akses Internal</label>
+                    <input
+                      v-model="infoForm.access_internal_remark"
+                      type="text"
+                      placeholder="Dapat diakses jaringan internal Pertamina"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Published to Internet</label>
+                    <select
+                      v-model="infoForm.access_published_internet"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-[#0066b3]"
+                    >
+                      <option value="NO">NO</option>
+                      <option value="YES">YES</option>
+                    </select>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Akses Internet</label>
+                    <input
+                      v-model="infoForm.access_published_internet_remark"
+                      type="text"
+                      placeholder="Tidak dibuka ke jaringan publik"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Penetration Test</label>
+                    <input
+                      v-model="infoForm.security_penetration_test"
+                      type="text"
+                      placeholder="Status Pentest"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Secure Coding</label>
+                    <input
+                      v-model="infoForm.security_secure_coding"
+                      type="text"
+                      placeholder="OWASP ASVS / Top 10"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Reverse Proxy</label>
+                    <input
+                      v-model="infoForm.security_reverse_proxy"
+                      type="text"
+                      placeholder="Nginx / WAF"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
               </div>
             </template>
 
@@ -3181,7 +4165,7 @@ onMounted(loadApp)
             <!-- SECTION 9: TEAM FORM -->
             <template v-else-if="activeTab === 'team'">
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Pengembang *</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Personel Tim *</label>
                 <input
                   v-model="teamForm.name"
                   type="text"
@@ -3195,17 +4179,29 @@ onMounted(loadApp)
                 </p>
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Peran / Jabatan Tim *</label>
-                <input
+                <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan Standar Tim Project (PREMCO) *</label>
+                <select
                   v-model="teamForm.role"
+                  @change="sectionValidation.clearFieldError('role')"
+                  class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2 border-slate-200 focus:border-[#0066b3]"
+                >
+                  <option v-for="r in PREMCO_TEAM_ROLES" :key="r" :value="r">
+                    {{ r }}
+                  </option>
+                </select>
+                <input
+                  v-if="teamForm.role === 'Lainnya'"
+                  v-model="teamForm.custom_role"
                   type="text"
-                  placeholder="Contoh: Lead Architect, Backend Engineer, UI/UX Designer"
+                  placeholder="Masukkan nama jabatan lainnya..."
                   @input="sectionValidation.clearFieldError('role')"
-                  class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
-                  :class="sectionValidation.errors.role ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                  class="mt-2 w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
                 />
                 <p v-if="sectionValidation.errors.role" class="mt-1 text-[11px] font-medium text-red-600">
                   {{ sectionValidation.errors.role }}
+                </p>
+                <p class="mt-1 text-[11px] text-slate-400">
+                  Jabatan standar ini otomatis dipetakan ke tabel Tim Project pada halaman sampul SDD &amp; UAT PREMCO.
                 </p>
               </div>
               <div>
@@ -3308,18 +4304,20 @@ onMounted(loadApp)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- Deep-Clone / Add New Version Modal -->
     <Teleport to="body">
-      <div
-        v-if="showCloneModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showCloneModal = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showCloneModal"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showCloneModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <h3 class="text-base font-bold text-slate-800">Buat Versi Baru (Deep-Cloning)</h3>
           <p class="mt-1 text-xs text-slate-500">
             Seluruh 10 seksi dokumentasi dan file dari versi aktif saat ini akan di-kloning secara otomatis ke dalam versi draf baru.
@@ -3382,19 +4380,21 @@ onMounted(loadApp)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
     <!-- ============================================================= -->
     <!-- MODAL: CONFIRM SUBMIT FOR REVIEW -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isSubmitModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isSubmitModalOpen = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <Transition name="kms-modal">
+        <div
+          v-if="isSubmitModalOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isSubmitModalOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <!-- Icon + Header -->
           <div class="flex items-start gap-4">
             <div class="w-12 h-12 rounded-2xl bg-blue-50 text-[#0066b3] border border-blue-100 flex items-center justify-center shrink-0">
@@ -3510,20 +4510,22 @@ onMounted(loadApp)
               <span>{{ isSubmitting ? 'Memproses Pengajuan...' : 'Ya, Ajukan Versi' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: CONFIRM DELETE APPLICATION -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isDeleteAppModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isDeleteAppModalOpen = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="isDeleteAppModalOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isDeleteAppModalOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-start gap-4">
             <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-600 border border-red-100 flex items-center justify-center shrink-0">
               <Trash2 class="w-6 h-6 text-red-600" />
@@ -3558,20 +4560,22 @@ onMounted(loadApp)
               <span>{{ isDeletingApp ? 'Menghapus...' : 'Ya, Hapus Aplikasi' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: CONFIRM DELETE DRAFT VERSION -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isDeleteDraftModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isDeleteDraftModalOpen = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="isDeleteDraftModalOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isDeleteDraftModalOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-start gap-4">
             <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-600 border border-red-100 flex items-center justify-center shrink-0">
               <Trash2 class="w-6 h-6 text-red-600" />
@@ -3610,18 +4614,20 @@ onMounted(loadApp)
               <span>{{ isDeletingDraft ? 'Menghapus Draf...' : 'Ya, Hapus Draf Versi' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- IN-PLACE APPROVAL CONFIRMATION MODAL -->
     <Teleport to="body">
-      <div
-        v-if="showAppActionModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showAppActionModal = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showAppActionModal"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showAppActionModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center gap-3 mb-3">
             <div
               class="grid h-10 w-10 place-items-center rounded-xl font-bold"
@@ -3687,8 +4693,9 @@ onMounted(loadApp)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
@@ -3697,12 +4704,13 @@ onMounted(loadApp)
     <!-- MODAL: KELOLA ANGGOTA APLIKASI -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isManageMembersOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isManageMembersOpen = false"
-      >
-        <div class="w-full max-w-4xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="isManageMembersOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isManageMembersOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-4xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col">
           <!-- Modal Header -->
           <div class="flex items-center justify-between pb-4 border-b border-slate-100 shrink-0">
             <div class="flex items-center gap-3">
@@ -3911,19 +4919,21 @@ onMounted(loadApp)
               Tutup
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- MODAL: TAMBAH ANGGOTA APLIKASI (POST /applications/:appId/users) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isAddAppMemberOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isAddAppMemberOpen = false"
-      >
-        <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] flex flex-col">
+      <Transition name="kms-modal">
+        <div
+          v-if="isAddAppMemberOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isAddAppMemberOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col">
           <!-- Modal Header -->
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
@@ -4040,20 +5050,22 @@ onMounted(loadApp)
               </button>
             </div>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: HAPUS ANGGOTA APLIKASI (DELETE /applications/:appId/users/:userId) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="showRemoveMemberModal && memberToRemove"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showRemoveMemberModal = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showRemoveMemberModal && memberToRemove"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showRemoveMemberModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center gap-3 text-red-600 mb-3">
             <div class="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
               <AlertCircle class="h-5 w-5" />
@@ -4109,20 +5121,22 @@ onMounted(loadApp)
               <span>{{ isRemovingMember ? 'Mengeluarkan...' : 'Ya, Keluarkan Personil' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: DETAIL ANGGOTA APLIKASI -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="showMemberDetailModal && selectedMemberDetail"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showMemberDetailModal = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showMemberDetailModal && selectedMemberDetail"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showMemberDetailModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <h3 class="text-base font-bold text-slate-900">Informasi Anggota Tim</h3>
             <button @click="showMemberDetailModal = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
@@ -4190,20 +5204,22 @@ onMounted(loadApp)
               Tutup
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: HAPUS ITEM DOKUMENTASI (LINKS / ARCHITECTURE) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="showDeleteSectionItemModal && itemToDelete"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="showDeleteSectionItemModal = false"
-      >
-        <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95">
+      <Transition name="kms-modal">
+        <div
+          v-if="showDeleteSectionItemModal && itemToDelete"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="showDeleteSectionItemModal = false"
+        >
+          <div class="kms-modal-panel w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
           <div class="flex items-center gap-3 mb-4">
             <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 grid place-items-center shrink-0">
               <AlertTriangle class="w-5 h-5" />
@@ -4250,20 +5266,22 @@ onMounted(loadApp)
               <span>{{ isDeletingSectionItem ? 'Menghapus...' : 'Ya, Hapus Item' }}</span>
             </button>
           </div>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: TAMBAH DIAGRAM ALUR (FLOW) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isAddFlowModalOpen && selectedFeatureForFlow"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isAddFlowModalOpen = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <Transition name="kms-modal">
+        <div
+          v-if="isAddFlowModalOpen && selectedFeatureForFlow"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isAddFlowModalOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-900">Tambah Diagram Alur Proses</h3>
@@ -4372,20 +5390,22 @@ onMounted(loadApp)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
 
     <!-- ============================================================= -->
     <!-- MODAL: TAMBAH MOCKUP LAYAR (SCREEN) -->
     <!-- ============================================================= -->
     <Teleport to="body">
-      <div
-        v-if="isAddScreenModalOpen && selectedFeatureForScreen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-        @click.self="isAddScreenModalOpen = false"
-      >
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+      <Transition name="kms-modal">
+        <div
+          v-if="isAddScreenModalOpen && selectedFeatureForScreen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="isAddScreenModalOpen = false"
+        >
+          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-900">Tambah Mockup Layar</h3>
@@ -4458,9 +5478,840 @@ onMounted(loadApp)
               </button>
             </div>
           </form>
+          </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
+
+    <!-- ============================================================= -->
+    <!-- MODAL: AUTO-GENERATE SDD & UAT DARI SOURCE CODE REPOSITORY -->
+    <!-- ============================================================= -->
+    <Teleport to="body">
+      <Transition name="kms-modal">
+        <div
+          v-if="isAutoDocModalOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          @click.self="!isAutoDocRunning && (isAutoDocModalOpen = false)"
+        >
+          <div class="kms-modal-panel w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[92vh] flex flex-col">
+          <!-- Modal Header -->
+          <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-100 shrink-0">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+                <FileOutput v-if="isVersionEditable" class="w-5 h-5" />
+                <FileDown v-else class="w-5 h-5" />
+              </div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">
+                  {{ isVersionEditable ? 'Generate Dokumen SDD & UAT (.docx PREMCO)' : 'Export Dokumen SDD & UAT (Mode Baca)' }}
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  {{
+                    autoDocModalTab === 'sections'
+                      ? 'Susun dokumen SDD & UAT dari 10 Section KMS beserta diagram dan mockup.'
+                      : 'Scan source code untuk menyusun SDD & UAT sekaligus mengisi Section 1, 3-7.'
+                  }}
+                </p>
+              </div>
+            </div>
+            <button
+              v-if="!isAutoDocRunning"
+              type="button"
+              aria-label="Tutup modal"
+              @click="isAutoDocModalOpen = false"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+            >
+              <X class="w-5 h-5" />
+            </button>
+          </div>
+
+          <!-- 2-Tab Source Switcher -->
+          <div class="flex items-center gap-2 pt-3 border-b border-slate-100 pb-3 shrink-0">
+            <button
+              type="button"
+              :disabled="isAutoDocRunning"
+              @click="autoDocModalTab = 'sections'; showSoftWarningConfirm = false"
+              class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+              :class="
+                autoDocModalTab === 'sections'
+                  ? 'bg-[#0066b3] text-white shadow-2xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              "
+            >
+              Dari 10 Section KMS
+            </button>
+            <button
+              v-if="isVersionEditable"
+              type="button"
+              :disabled="isAutoDocRunning"
+              @click="autoDocModalTab = 'source_code'; showSoftWarningConfirm = false"
+              class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+              :class="
+                autoDocModalTab === 'source_code'
+                  ? 'bg-[#0066b3] text-white shadow-2xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              "
+            >
+              Dari Source Code (GitHub / ZIP)
+            </button>
+          </div>
+
+          <!-- Scrollable Modal Body -->
+          <div class="flex-1 overflow-y-auto min-h-0 py-4 space-y-5 pr-1">
+            <!-- TAB 1: DARI 10 SECTION KMS -->
+            <GenerateFromSectionsTab
+              v-if="autoDocModalTab === 'sections'"
+              :app-id="appId"
+              :version-id="selectedVersionId"
+              :application-name="app?.application_name || ''"
+              :version-number="currentVersion?.version_number || '1.0.0'"
+              :version-status="currentVersion?.status || 'DRAFT'"
+              :is-version-editable="isVersionEditable"
+              :sections-data="sectionsData || {}"
+              :hard-gates="autoDocPreCheck.hardGates"
+              :all-hard-gates-ok="autoDocPreCheck.allHardGatesOk"
+              @jump-to-tab="handleJumpToTabFromModal"
+              @generated="handleSectionsDocGenerated"
+            />
+
+            <!-- TAB 2: DARI SOURCE CODE REPOSITORY -->
+            <template v-else>
+            <!-- Error Alert -->
+            <div
+              v-if="autoDocError"
+              class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-2.5"
+            >
+              <AlertCircle class="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div class="flex-1">{{ autoDocError }}</div>
+            </div>
+
+            <!-- 1. OUTPUT & TEMPLATE (COMPACT) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                  Dokumen Output *
+                </label>
+                <select
+                  v-model="autoDocForm.document_type"
+                  :disabled="isAutoDocRunning"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-[#0066b3]"
+                >
+                  <option value="BOTH">SDD &amp; UAT (1x Scan)</option>
+                  <option value="SDD">SDD Saja</option>
+                  <option value="UAT">UAT Saja</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">
+                  Template (.docx) *
+                </label>
+                <select
+                  v-model="autoDocForm.template_id"
+                  :disabled="isAutoDocRunning"
+                  class="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-[#0066b3]"
+                >
+                  <option value="premco">PREMCO Pertamina</option>
+                  <option value="default">Enterprise Default</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 2. SUMBER KODE & ARSITEKTUR REPOSITORY (COMPACT) -->
+            <div class="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <h4 class="text-xs font-bold text-slate-900">Sumber Kode</h4>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <!-- Switch A: GitHub vs ZIP -->
+                  <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
+                    <button
+                      type="button"
+                      :disabled="isAutoDocRunning"
+                      @click="autoDocForm.source_type = 'github'"
+                      class="px-2.5 py-1 rounded-lg transition cursor-pointer"
+                      :class="autoDocForm.source_type === 'github' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                    >
+                      GitHub
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="isAutoDocRunning"
+                      @click="autoDocForm.source_type = 'zip'"
+                      class="px-2.5 py-1 rounded-lg transition cursor-pointer"
+                      :class="autoDocForm.source_type === 'zip' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                    >
+                      ZIP
+                    </button>
+                  </div>
+
+                  <!-- Switch B: Monorepo vs Multi-Repo -->
+                  <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
+                    <button
+                      type="button"
+                      :disabled="isAutoDocRunning"
+                      @click="autoDocForm.repo_mode = 'MONOREPO'"
+                      class="px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1"
+                      :class="autoDocForm.repo_mode === 'MONOREPO' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                    >
+                      <Layers class="w-3 h-3" />
+                      <span>Monorepo</span>
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="isAutoDocRunning"
+                      @click="autoDocForm.repo_mode = 'MULTIREPO'; if (autoDocForm.repositories.length < 2) addAutoDocRepoRow()"
+                      class="px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1"
+                      :class="autoDocForm.repo_mode === 'MULTIREPO' ? 'bg-[#0066b3] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                    >
+                      <GitBranch class="w-3 h-3" />
+                      <span>Multi-Repo</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- GITHUB INPUTS -->
+              <div v-if="autoDocForm.source_type === 'github'" class="space-y-2.5">
+                <div class="hidden sm:grid sm:grid-cols-12 gap-2 text-[11px] font-semibold text-slate-600 px-0.5">
+                  <div class="sm:col-span-4">Peran</div>
+                  <div :class="autoDocForm.repo_mode === 'MULTIREPO' && autoDocForm.repositories.length > 1 ? 'sm:col-span-5' : 'sm:col-span-6'">
+                    URL Repository GitHub *
+                  </div>
+                  <div class="sm:col-span-2">Branch</div>
+                </div>
+
+                <div
+                  v-for="(repo, idx) in (autoDocForm.repo_mode === 'MONOREPO' ? autoDocForm.repositories.slice(0, 1) : autoDocForm.repositories)"
+                  :key="idx"
+                  class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                >
+                  <div class="sm:col-span-4">
+                    <select
+                      v-model="repo.repo_tag"
+                      :disabled="isAutoDocRunning"
+                      class="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-[#0066b3]"
+                    >
+                      <option v-for="tag in REPO_ROLE_TAGS" :key="tag" :value="tag">{{ tag }}</option>
+                    </select>
+                  </div>
+                  <div
+                    :class="
+                      autoDocForm.repo_mode === 'MULTIREPO' && autoDocForm.repositories.length > 1
+                        ? 'sm:col-span-5'
+                        : 'sm:col-span-6'
+                    "
+                  >
+                    <input
+                      v-model="repo.repo_url"
+                      :disabled="isAutoDocRunning"
+                      type="url"
+                      name="auto_doc_repo_url"
+                      autocomplete="off"
+                      placeholder="https://github.com/organisasi/nama-repo"
+                      class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <input
+                      v-model="repo.branch"
+                      :disabled="isAutoDocRunning"
+                      type="text"
+                      name="auto_doc_repo_branch"
+                      autocomplete="off"
+                      placeholder="main"
+                      class="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div
+                    v-if="autoDocForm.repo_mode === 'MULTIREPO' && autoDocForm.repositories.length > 1"
+                    class="sm:col-span-1 flex justify-end"
+                  >
+                    <button
+                      type="button"
+                      aria-label="Hapus baris repository"
+                      :disabled="isAutoDocRunning"
+                      @click="removeAutoDocRepoRow(idx)"
+                      class="h-10 w-10 rounded-xl border border-red-200 text-slate-400 hover:text-red-600 hover:bg-red-50 grid place-items-center cursor-pointer transition"
+                      title="Hapus baris repo"
+                    >
+                      <Trash2 class="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="autoDocForm.repo_mode === 'MULTIREPO'" class="pt-0.5">
+                  <button
+                    type="button"
+                    :disabled="isAutoDocRunning"
+                    @click="addAutoDocRepoRow"
+                    class="inline-flex items-center gap-1.5 text-xs font-bold text-[#0066b3] hover:underline cursor-pointer"
+                  >
+                    <Plus class="w-3.5 h-3.5" />
+                    <span>Tambah Repository</span>
+                  </button>
+                </div>
+
+                <!-- Collapsible Advanced Repo Options -->
+                <div class="pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    @click="showRepoAdvancedOptions = !showRepoAdvancedOptions"
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 py-1 cursor-pointer"
+                  >
+                    <ChevronUp v-if="showRepoAdvancedOptions" class="w-3.5 h-3.5" />
+                    <ChevronDown v-else class="w-3.5 h-3.5" />
+                    <span>Opsi Repo Lanjutan (Subfolder / Private Token)</span>
+                    <span
+                      v-if="autoDocForm.monorepo_subfolders.trim() || autoDocForm.github_token.trim()"
+                      class="ml-1 rounded-md bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[10px] font-bold text-[#0066b3]"
+                    >
+                      Terisi
+                    </span>
+                  </button>
+
+                  <div
+                    v-if="showRepoAdvancedOptions"
+                    class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3 items-end"
+                  >
+                    <div v-if="autoDocForm.repo_mode === 'MONOREPO'" class="flex flex-col justify-end">
+                      <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                        Filter Subfolder <span class="font-normal text-slate-500">(Opsional, pisah koma)</span>
+                      </label>
+                      <input
+                        v-model="autoDocForm.monorepo_subfolders"
+                        :disabled="isAutoDocRunning"
+                        type="text"
+                        name="auto_doc_subfolders"
+                        autocomplete="off"
+                        placeholder="backend, frontend"
+                        class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                      />
+                    </div>
+                    <div
+                      class="flex flex-col justify-end"
+                      :class="autoDocForm.repo_mode === 'MONOREPO' ? '' : 'sm:col-span-2'"
+                    >
+                      <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                        GitHub Token <span class="font-normal text-slate-500">(Opsional, Private Repo)</span>
+                      </label>
+                      <input
+                        v-model="autoDocForm.github_token"
+                        :disabled="isAutoDocRunning"
+                        type="password"
+                        name="github_pat_token_optional"
+                        autocomplete="new-password"
+                        placeholder="ghp_xxxx"
+                        class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ZIP UPLOAD INPUTS -->
+              <div v-else class="space-y-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">
+                    Unggah Arsip (.zip) *
+                  </label>
+                  <input
+                    type="file"
+                    accept=".zip"
+                    multiple
+                    :disabled="isAutoDocRunning"
+                    @change="handleAutoDocZipChange"
+                    class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
+                  />
+                  <p class="text-[11px] text-slate-500 mt-1">
+                    Maks. 50 MB per file. <code>node_modules</code> &amp; <code>venv</code> otomatis diabaikan.
+                  </p>
+                </div>
+
+                <div v-if="autoDocForm.zip_files.length > 0" class="space-y-2">
+                  <div
+                    v-for="(zf, zIdx) in autoDocForm.zip_files"
+                    :key="zIdx"
+                    class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                  >
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                      <select
+                        v-model="zf.repo_tag"
+                        :disabled="isAutoDocRunning"
+                        class="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800"
+                      >
+                        <option v-for="tag in REPO_ROLE_TAGS" :key="tag" :value="tag">{{ tag }}</option>
+                      </select>
+                      <span class="font-semibold text-slate-700 truncate">{{ zf.filename }}</span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Hapus berkas ZIP"
+                      :disabled="isAutoDocRunning"
+                      @click="removeAutoDocZipRow(zIdx)"
+                      class="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                    >
+                      <Trash2 class="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. SINKRONISASI DATABASE KMS (COMPACT) -->
+            <div class="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-3.5 space-y-2.5">
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  v-model="autoDocForm.auto_fill_sections"
+                  :disabled="isAutoDocRunning"
+                  type="checkbox"
+                  class="w-4 h-4 rounded text-[#0066b3] focus:ring-[#0066b3] border-slate-300"
+                />
+                <span class="text-xs font-bold text-slate-900">
+                  Sinkronkan otomatis ke Seksi KMS (Section 1, 3-7 &amp; ERD)
+                </span>
+              </label>
+
+              <div v-if="autoDocForm.auto_fill_sections" class="flex flex-wrap items-center gap-2 pl-6">
+                <label
+                  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
+                  :class="
+                    autoDocForm.merge_mode === 'SMART_MERGE'
+                      ? 'border-[#0066b3] bg-white font-semibold text-slate-900'
+                      : 'border-slate-200 bg-white/70 text-slate-600'
+                  "
+                  title="Lengkapi bagian yang kosong tanpa menghapus data manual yang sudah ada"
+                >
+                  <input
+                    v-model="autoDocForm.merge_mode"
+                    :disabled="isAutoDocRunning"
+                    type="radio"
+                    value="SMART_MERGE"
+                    class="text-[#0066b3]"
+                  />
+                  <span>Smart Merge (Disarankan)</span>
+                </label>
+
+                <label
+                  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
+                  :class="
+                    autoDocForm.merge_mode === 'OVERWRITE'
+                      ? 'border-[#c8102e] bg-red-50/40 font-semibold text-slate-900'
+                      : 'border-slate-200 bg-white/70 text-slate-600'
+                  "
+                  title="Timpa seluruh isi Section 1, 4, 5, 6, dan 7 dengan hasil scan terbaru"
+                >
+                  <input
+                    v-model="autoDocForm.merge_mode"
+                    :disabled="isAutoDocRunning"
+                    type="radio"
+                    value="OVERWRITE"
+                    class="text-[#c8102e]"
+                  />
+                  <span>Overwrite (Timpa)</span>
+                </label>
+              </div>
+
+              <div class="pl-6">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    v-model="autoDocForm.include_drawio_bundle"
+                    :disabled="isAutoDocRunning"
+                    type="checkbox"
+                    class="w-3.5 h-3.5 rounded text-[#0066b3] border-slate-300"
+                  />
+                  <span>Lampirkan paket <code>.drawio.zip</code> ke Section 10</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 4. PRASYARAT METADATA KMS (SINGLE ACCORDION DI BAWAH FORM) -->
+            <div
+              ref="preCheckSectionRef"
+              class="rounded-2xl border overflow-hidden"
+              :class="autoDocPreCheck.allHardGatesOk ? 'border-slate-200/90 bg-slate-50/60' : 'border-red-200 bg-red-50/40'"
+            >
+              <button
+                type="button"
+                @click="showQuickFillAccordion = !showQuickFillAccordion"
+                class="w-full flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-left cursor-pointer hover:bg-slate-100/70 transition"
+              >
+                <div class="flex items-center gap-2">
+                  <ShieldCheck v-if="autoDocPreCheck.allHardGatesOk" class="w-4 h-4 text-emerald-600 shrink-0" />
+                  <AlertTriangle v-else class="w-4 h-4 text-red-600 shrink-0" />
+                  <span class="text-xs font-bold text-slate-900">Prasyarat Metadata KMS</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <span
+                    class="rounded-lg border px-2 py-0.5 text-[11px] font-bold"
+                    :class="
+                      autoDocPreCheck.allHardGatesOk
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-red-50 text-red-700 border-red-200'
+                    "
+                  >
+                    {{ autoDocPreCheck.hardGatePassedCount }}/{{ autoDocPreCheck.hardGates.length }} Wajib
+                  </span>
+                  <span
+                    v-if="autoDocPreCheck.missingSoftCount > 0"
+                    class="rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
+                  >
+                    {{ autoDocPreCheck.missingSoftCount }} Opsional Kosong
+                  </span>
+                  <ChevronUp v-if="showQuickFillAccordion" class="w-4 h-4 text-slate-500" />
+                  <ChevronDown v-else class="w-4 h-4 text-slate-500" />
+                </div>
+              </button>
+
+              <!-- Accordion Body: Compact Hard-Gate Chips + Direct Quick-Fill Form -->
+              <div
+                v-if="showQuickFillAccordion"
+                class="px-4 pb-4 pt-3 border-t border-slate-200/70 bg-white space-y-3.5"
+              >
+                <div class="flex flex-wrap gap-1.5">
+                  <span
+                    v-for="gate in autoDocPreCheck.hardGates"
+                    :key="gate.key"
+                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] max-w-full"
+                    :class="
+                      gate.ok
+                        ? 'bg-slate-50 border-slate-200 text-slate-700'
+                        : 'bg-red-50 border-red-200 text-red-800'
+                    "
+                  >
+                    <CheckCircle2 v-if="gate.ok" class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <XCircle v-else class="w-3.5 h-3.5 text-red-500 shrink-0" />
+                    <span class="font-semibold shrink-0">{{ gate.label }}:</span>
+                    <span class="truncate font-medium">{{ gate.value }}</span>
+                  </span>
+                </div>
+
+                <p v-if="!autoDocPreCheck.allHardGatesOk" class="text-xs font-medium text-red-700">
+                  Lengkapi pejabat proyek atau tambah minimal 1 Developer di bawah sebelum generate.
+                </p>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <span class="text-xs font-bold text-[#0066b3]">
+                    Isi Cepat Section 2 &amp; 9
+                  </span>
+                  <button
+                    type="button"
+                    :disabled="isSyncingTeamFromProject"
+                    @click="handleSyncTeamFromProjectAndMembers"
+                    class="text-[11px] font-bold text-[#0066b3] hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw class="w-3 h-3" :class="{ 'animate-spin': isSyncingTeamFromProject }" />
+                    <span>Tarik Developer dari Anggota Aplikasi</span>
+                  </button>
+                </div>
+
+                <!-- Team Quick-Fill -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                      Tambah Developer (Section 9)
+                    </label>
+                    <input
+                      v-model="quickFillForm.developer_name"
+                      type="text"
+                      placeholder="Nama Developer"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                      IT Solution Analyst
+                    </label>
+                    <input
+                      v-model="quickFillForm.analyst_name"
+                      type="text"
+                      placeholder="Nama Solution Analyst"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                      Design UI/UX
+                    </label>
+                    <input
+                      v-model="quickFillForm.uiux_name"
+                      type="text"
+                      placeholder="Nama UI/UX Designer"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+
+                <!-- Document Identity & Demographics Quick-Fill -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">No. Solution Design</label>
+                    <input
+                      v-model="quickFillForm.solution_design_no"
+                      type="text"
+                      placeholder="SD-2026-014"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Nomor RFC</label>
+                    <input
+                      v-model="quickFillForm.rfc_number"
+                      type="text"
+                      placeholder="RFC-2026-088"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">No. Work Order (UAT)</label>
+                    <input
+                      v-model="quickFillForm.work_order_number"
+                      type="text"
+                      placeholder="WO-2026-451"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Estimasi Pengguna</label>
+                    <input
+                      v-model="quickFillForm.total_users"
+                      type="text"
+                      placeholder="Contoh: 1.200 Pekerja"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Area Cakupan</label>
+                    <input
+                      v-model="quickFillForm.coverage_area"
+                      type="text"
+                      placeholder="Contoh: Nasional"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Value (Rp)</label>
+                    <input
+                      v-model="quickFillForm.value_rp"
+                      type="text"
+                      placeholder="Internal Cost / Rp ..."
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Penetration Test</label>
+                    <input
+                      v-model="quickFillForm.security_penetration_test"
+                      type="text"
+                      placeholder="Sudah / Terjadwal QA"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Secure Coding</label>
+                    <input
+                      v-model="quickFillForm.security_secure_coding"
+                      type="text"
+                      placeholder="OWASP ASVS L2"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Reverse Proxy</label>
+                    <input
+                      v-model="quickFillForm.security_reverse_proxy"
+                      type="text"
+                      placeholder="Nginx / Cloudflare WAF"
+                      class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3]"
+                    />
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    :disabled="isSavingQuickFill"
+                    @click="handleSaveQuickFillMetadata"
+                    class="button button-primary text-xs h-8 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Loader2 v-if="isSavingQuickFill" class="w-3.5 h-3.5 animate-spin" />
+                    <span>{{ isSavingQuickFill ? 'Menyimpan...' : 'Simpan ke DB' }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 5. LIVE PROGRESS STEPPER -->
+            <div
+              v-if="isAutoDocRunning || autoDocResult"
+              class="rounded-2xl border p-4 space-y-3"
+              :class="
+                autoDocResult
+                  ? 'border-emerald-200 bg-emerald-50/60'
+                  : 'border-blue-200 bg-blue-50/50'
+              "
+            >
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <Loader2 v-if="isAutoDocRunning" class="w-4 h-4 text-[#0066b3] animate-spin" />
+                  <CheckCircle2 v-else class="w-4 h-4 text-emerald-600" />
+                  <span class="text-xs font-bold text-slate-900">
+                    {{
+                      isAutoDocRunning
+                        ? 'Sedang Memproses Source Code & Menyusun Dokumen...'
+                        : 'Proses Auto-Generate & Sinkronisasi Database Selesai!'
+                    }}
+                  </span>
+                </div>
+                <span class="font-mono text-xs font-bold text-slate-600">
+                  {{ autoDocElapsedSec }} detik
+                </span>
+              </div>
+
+              <div class="space-y-1.5 text-xs">
+                <div
+                  v-for="(stage, sIdx) in autoDocStages"
+                  :key="sIdx"
+                  class="flex items-center gap-2"
+                  :class="
+                    sIdx === autoDocStages.length - 1 && isAutoDocRunning
+                      ? 'text-[#0066b3] font-bold'
+                      : 'text-slate-600'
+                  "
+                >
+                  <CheckCircle2
+                    v-if="sIdx < autoDocStages.length - 1 || !isAutoDocRunning"
+                    class="w-3.5 h-3.5 text-emerald-600 shrink-0"
+                  />
+                  <Loader2 v-else class="w-3.5 h-3.5 text-[#0066b3] animate-spin shrink-0" />
+                  <span>{{ stage }}</span>
+                </div>
+              </div>
+
+              <!-- Completion Summary -->
+              <div
+                v-if="autoDocResult"
+                class="pt-3 border-t border-emerald-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
+              >
+                <div class="rounded-xl bg-white p-3 border border-emerald-200/60">
+                  <p class="font-bold text-slate-800 mb-1">
+                    Berkas Tersimpan di Section 10 ({{ autoDocResult.saved_documents?.length || 0 }} Berkas):
+                  </p>
+                  <ul class="space-y-1 text-[11px] text-slate-600">
+                    <li v-for="doc in autoDocResult.saved_documents" :key="doc.id" class="truncate">
+                      • <strong>[{{ doc.category }}]</strong> {{ doc.file_name }} (SHA-256 Terverifikasi)
+                    </li>
+                  </ul>
+                </div>
+
+                <div v-if="autoDocResult.sections_auto_fill" class="rounded-xl bg-white p-3 border border-emerald-200/60">
+                  <p class="font-bold text-slate-800 mb-1">Ringkasan Auto-Fill Database KMS:</p>
+                  <p class="text-[11px] text-slate-600 leading-relaxed">
+                    • About: {{ autoDocResult.sections_auto_fill.about_updated ? 'Diperbarui' : 'Tetap' }} ·
+                    Links: +{{ autoDocResult.sections_auto_fill.links_added }}<br />
+                    • Roles: +{{ autoDocResult.sections_auto_fill.roles_added }} (+{{ autoDocResult.sections_auto_fill.use_case_diagrams_added }} Use Case PNG)<br />
+                    • Features: +{{ autoDocResult.sections_auto_fill.features_added }} (+{{ autoDocResult.sections_auto_fill.flows_added }} Activity Flow PNG)<br />
+                    • Architecture: +{{ autoDocResult.sections_auto_fill.architecture_diagrams_added }} Diagram (Arsitektur &amp; ERD) ·
+                    Tech Stack: +{{ autoDocResult.sections_auto_fill.tech_stacks_added }}
+                  </p>
+                </div>
+              </div>
+            </div>
+            </template>
+          </div>
+
+          <!-- Inline Yellow Soft-Warning Confirmation Banner (Before Generate) -->
+          <div
+            v-if="showSoftWarningConfirm && autoDocModalTab === 'source_code' && !isAutoDocRunning"
+            class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0"
+            role="alert"
+          >
+            <div class="flex items-start gap-2.5 min-w-0">
+              <AlertTriangle class="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div class="text-xs text-amber-900 space-y-0.5">
+                <p class="font-bold">
+                  {{ autoDocPreCheck.missingSoftCount }} metadata opsional belum diisi:
+                </p>
+                <p class="text-amber-800">
+                  {{ autoDocPreCheck.missingSoftLabels.join(', ') }}. Bagian kosong akan memakai placeholder manual.
+                </p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                @click="handleFocusPreCheckAccordion"
+                class="min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/70 text-amber-900 text-xs font-semibold transition cursor-pointer"
+              >
+                Lengkapi Dulu
+              </button>
+              <button
+                ref="confirmContinueBtnRef"
+                type="button"
+                @click="handleStartAutoGenerate(true)"
+                class="min-h-[40px] sm:min-h-0 sm:h-8 px-3.5 rounded-xl bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
+              >
+                Ya, Lanjut Generate
+              </button>
+            </div>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <span class="text-[11px] text-slate-500">
+              Logo Pertamina &amp; SHA-256 otomatis.
+            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                :disabled="isAutoDocRunning"
+                @click="isAutoDocModalOpen = false"
+                class="button button-secondary text-xs cursor-pointer"
+              >
+                {{ autoDocResult ? 'Tutup' : 'Batal' }}
+              </button>
+              <button
+                v-if="!autoDocResult && autoDocModalTab === 'source_code' && !showSoftWarningConfirm"
+                type="button"
+                :disabled="isAutoDocRunning"
+                @click="handleStartAutoGenerate(false)"
+                class="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-xl text-xs font-bold bg-[#047857] hover:bg-[#065f46] text-white transition cursor-pointer shadow-2xs disabled:opacity-50 whitespace-nowrap"
+              >
+                <Loader2 v-if="isAutoDocRunning" class="w-4 h-4 animate-spin" />
+                <FileOutput v-else class="w-4 h-4" />
+                <span>
+                  {{
+                    isAutoDocRunning
+                      ? 'Memproses...'
+                      : 'Mulai Generate'
+                  }}
+                </span>
+              </button>
+            </div>
+          </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+
+    <!-- MODAL: IMPORT DARI DOKUMEN SOLDES (.docx / .pdf) -->
+    <SoldesImportModal
+      :open="isSoldesImportModalOpen"
+      :app-id="appId"
+      :version-id="selectedVersionId"
+      :application-name="app?.application_name || ''"
+      :version-number="currentVersion?.version_number || '1.0.0'"
+      :existing-feature-names="(sectionsData?.features || []).map((f: any) => f.feature_name)"
+      @close="isSoldesImportModalOpen = false"
+      @applied="handleSoldesApplied"
+    />
 
   </div>
 </template>

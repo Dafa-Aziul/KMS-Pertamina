@@ -54,6 +54,7 @@ Multi-step procedures and runbooks are loaded on demand via Antigravity Skills:
 - **Global Omnibox Search Engine**: [.agents/skills/kms-global-search/SKILL.md](.agents/skills/kms-global-search/SKILL.md)
 - **Hybrid Real-Time Notifications (DB + SSE)**: [.agents/skills/kms-notification-sse/SKILL.md](.agents/skills/kms-notification-sse/SKILL.md)
 - **Hybrid RAG AI Chatbot Assistant**: [.agents/skills/kms-ai-chatbot/SKILL.md](.agents/skills/kms-ai-chatbot/SKILL.md)
+- **Auto Document Generator (SDD & UAT + Section/ERD Auto-Fill)**: [.agents/skills/kms-auto-doc-generator/SKILL.md](.agents/skills/kms-auto-doc-generator/SKILL.md)
 - **Clean Code & Anti-Spaghetti Refactoring**: [.agents/skills/kms-clean-code/SKILL.md](.agents/skills/kms-clean-code/SKILL.md)
 
 ---
