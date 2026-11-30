@@ -43,12 +43,14 @@ export class AiService {
    * Ensures LanceDB is hydrated with active PUBLISHED versions and platform guides if brand new.
    */
   private static async ensureVectorStoreBootstrapped(): Promise<void> {
-    const exists = await VectorStore.hasKnowledgeTable();
-    if (exists || this.isBootstrapping) return;
-
+    if (this.isBootstrapping) return;
     this.isBootstrapping = true;
+
     try {
-      await AiIngestionHelper.indexPlatformGuides();
+      const exists = await VectorStore.hasKnowledgeTable();
+      if (!exists) {
+        await AiIngestionHelper.indexPlatformGuides();
+      }
 
       const publishedVersions = await prisma.application_versions.findMany({
         where: { status: VERSION_STATUS.PUBLISHED, is_active: true },
@@ -56,7 +58,11 @@ export class AiService {
       });
 
       for (const v of publishedVersions) {
-        await AiIngestionHelper.indexPublishedVersion(v.id);
+        try {
+          await AiIngestionHelper.indexPublishedVersion(v.id);
+        } catch (indexErr) {
+          console.warn(`[AiService] Failed to bootstrap published version ${v.id}:`, indexErr);
+        }
       }
     } catch (err) {
       console.warn('[AiService] Initial vector store bootstrap warning:', err);
@@ -172,6 +178,15 @@ export class AiService {
       const candidateMap = new Map<string, typeof rawCandidates[0]>();
       for (const guideChunk of platformGuideChunks) {
         candidateMap.set(guideChunk.source_label, guideChunk);
+      }
+
+      // Hybrid Retrieval: If user mentions a specific accessible application by name, inject its top chunks directly
+      const matchedApp = await AiRagHelper.findMatchingAccessibleApp(enrichedQuery, user);
+      if (matchedApp) {
+        const appChunks = await VectorStore.getChunksByAppId(matchedApp.id, 8);
+        for (const ac of appChunks) {
+          candidateMap.set(ac.id, ac);
+        }
       }
 
       // Dynamic Live RBAC Context: Inject latest database roles & permissions when asking about authorization

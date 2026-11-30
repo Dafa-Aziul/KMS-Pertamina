@@ -56,11 +56,61 @@ ATURAN MUTLAK (GUARDRAILS):
 
 export class AiRagHelper {
   static getSimilarityThreshold(): number {
-    const hasCloudKey = Boolean(
-      (env.AI_PROVIDER === 'gemini' && env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim() !== '') ||
-      (env.AI_PROVIDER === 'openrouter' && env.OPENROUTER_API_KEY && env.OPENROUTER_API_KEY.trim() !== '')
-    );
-    return hasCloudKey ? 0.55 : 0.20;
+    const hasCloudEmbedding = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim() !== '');
+    return hasCloudEmbedding ? 0.40 : 0.05;
+  }
+
+  /**
+   * Identifies if the user query explicitly refers to an accessible application by name
+   * to enable high-precision hybrid lexical matching.
+   */
+  static async findMatchingAccessibleApp(
+    query: string,
+    user: UserSession
+  ): Promise<{ id: string; application_name: string } | null> {
+    const scopeWhere = ResourceScopeHelper.buildApplicationScopeWhere(user);
+    const apps = await prisma.applications.findMany({
+      where: scopeWhere,
+      select: { id: true, application_name: true }
+    });
+
+    if (apps.length === 0) return null;
+
+    const lowerQuery = query.toLowerCase();
+    const cleanQuery = lowerQuery.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+    const queryTokens = cleanQuery.split(/\s+/).filter((t) => t.length >= 3);
+    const condensedQuery = cleanQuery.replace(/\s+/g, '');
+
+    for (const app of apps) {
+      const lowerName = app.application_name.toLowerCase();
+      const cleanName = lowerName.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+      const condensedName = cleanName.replace(/\s+/g, '');
+
+      // 1. Exact or substring match in condensed text (e.g. "dragfest" in "pertamaxturbodragfest")
+      if (
+        (condensedQuery.length >= 4 && condensedName.includes(condensedQuery)) ||
+        (condensedName.length >= 4 && condensedQuery.includes(condensedName))
+      ) {
+        return app;
+      }
+
+      // 2. Token overlap: e.g. "dragfest" contains sub-words or matches app tokens
+      const nameTokens = cleanName.split(/\s+/).filter((t) => t.length >= 3);
+      for (const qToken of queryTokens) {
+        if (qToken.length >= 4 && condensedName.includes(qToken)) {
+          return app;
+        }
+        for (const nToken of nameTokens) {
+          if (
+            (qToken.length >= 4 && nToken.length >= 4 && (qToken.includes(nToken) || nToken.includes(qToken)))
+          ) {
+            return app;
+          }
+        }
+      }
+    }
+
+    return null;
   }
 
   /**
