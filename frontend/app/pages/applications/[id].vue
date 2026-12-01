@@ -3225,7 +3225,7 @@ onUnmounted(clearPageTourContext)
             <!-- Content Panel (Retains existing content smoothly during section refetch) -->
             <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
               <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
-              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
+              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" :app="app" :sections-data="sectionsData" :current-version="currentVersion" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
               <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('links', item)" @delete="openDeleteLinkModal" /></div>
               <div v-show="activeTab === 'roles'">
                 <RolesSection

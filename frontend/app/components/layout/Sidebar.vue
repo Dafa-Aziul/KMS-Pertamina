@@ -53,6 +53,7 @@ const isActive = (path: string) => {
 
 <template>
   <aside
+    data-tour="sidebar-nav"
     class="sidebar"
     :class="{
       'is-collapsed': isCollapsed,
@@ -94,7 +95,7 @@ const isActive = (path: string) => {
     </div>
 
     <!-- Navigation Menu -->
-    <nav data-tour="sidebar-nav" class="flex-1 overflow-y-auto overflow-x-hidden space-y-4">
+    <nav class="flex-1 overflow-y-auto overflow-x-hidden space-y-4">
       <!-- Group 1: Workspace Utama -->
       <div class="nav-group">
         <p v-show="!isCollapsed" class="nav-group-label">Menu Utama</p>

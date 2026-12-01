@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   Network,
   Trash2,
@@ -33,6 +33,35 @@ const emit = defineEmits<{
   (e: 'delete-diagram', diagram: any): void
 }>()
 
+const LAYER_LABELS: Record<string, string> = {
+  PRESENTATION: 'Presentation',
+  FRONTEND: 'Presentation',
+  APPLICATION: 'Application',
+  BACKEND: 'Application',
+  AUTHENTICATION: 'Authentication',
+  SECURITY: 'Authentication',
+  DATA: 'Data',
+  DATABASE: 'Data',
+  KNOWLEDGE_MANAGEMENT: 'Knowledge Management',
+  GOVERNANCE: 'Governance',
+  INFRASTRUCTURE: 'Infrastructure',
+  CLOUD: 'Infrastructure',
+  INTEGRATION: 'Application',
+}
+
+const formatLayerLabel = (rawType?: string | null): string => {
+  if (!rawType) return 'Application'
+  const normalized = rawType.trim().toUpperCase().replace(/[\s-]+/g, '_')
+  return LAYER_LABELS[normalized] || rawType
+}
+
+const sortedArchitecture = computed(() => {
+  return [...(props.architecture || [])].sort(
+    (a, b) => Number(a.layer_order || 0) - Number(b.layer_order || 0)
+  )
+})
+
+const showArchitectureLayers = ref(true)
 const selectedDiagramType = ref('ERD')
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const isDragging = ref(false)
@@ -103,7 +132,7 @@ const closeLightbox = () => {
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div class="flex items-center gap-2">
-            <Database class="w-4 h-4 text-[#0066b3]" />
+            <Database class="w-4 h-4 text-[#0066b3]" aria-hidden="true" />
             <h3 class="text-sm font-bold text-slate-900">
               Diagram Arsitektur &amp; Skema Database (ERD)
             </h3>
@@ -120,7 +149,7 @@ const closeLightbox = () => {
         </div>
 
         <!-- Selector Kategori Diagram Saat Upload Manual -->
-        <div v-if="editable" class="flex items-center gap-2">
+        <div v-if="editable" class="flex items-center gap-2 shrink-0">
           <label class="text-xs font-semibold text-slate-600 whitespace-nowrap">Tipe Unggahan:</label>
           <select
             v-model="selectedDiagramType"
@@ -275,87 +304,133 @@ const closeLightbox = () => {
     </div>
 
     <!-- 2. Daftar Layer Arsitektur Sistem -->
-    <div class="p-6 space-y-4">
+    <div class="p-6">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div class="flex items-center gap-2">
-            <Layers class="w-4 h-4 text-[#0066b3]" />
+            <Layers class="w-4 h-4 text-[#0066b3]" aria-hidden="true" />
             <h3 class="text-sm font-bold text-slate-900">Komponen &amp; Layer Arsitektur</h3>
             <span
-              v-if="architecture?.length"
+              v-if="sortedArchitecture.length"
               class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600"
             >
-              {{ architecture.length }} layer
+              {{ sortedArchitecture.length }} layer
             </span>
           </div>
           <p class="mt-0.5 text-xs text-slate-500">
-            Susunan lapisan arsitektur aplikasi dari antarmuka pengguna (Presentation), layanan bisnis (Backend), hingga penyimpanan data.
+            Daftar lapisan arsitektur, komponen utama, dan deskripsi fungsi teknis aplikasi pada versi ini.
           </p>
         </div>
 
-        <button
-          v-if="editable"
-          type="button"
-          @click="emit('add-layer')"
-          class="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0066b3] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#005291] cursor-pointer shrink-0"
-        >
-          <Plus class="w-4 h-4" />
-          <span>Tambah Layer</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            v-if="editable && showArchitectureLayers"
+            type="button"
+            @click="emit('add-layer')"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0066b3] px-3.5 h-9 text-xs font-semibold text-white transition hover:bg-[#005291] cursor-pointer shrink-0"
+          >
+            <Plus class="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Tambah Layer</span>
+          </button>
+
+          <!-- Visibility Toggle Switch (ON/OFF) -->
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-medium" :class="showArchitectureLayers ? 'text-slate-700' : 'text-slate-400'">
+              {{ showArchitectureLayers ? 'Tampil' : 'Disembunyikan' }}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="showArchitectureLayers"
+              aria-label="Tampilkan atau sembunyikan tabel komponen dan layer arsitektur"
+              class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066b3]"
+              :class="showArchitectureLayers ? 'bg-[#0066b3] border-[#0066b3]' : 'bg-slate-200 border-slate-300'"
+              @click="showArchitectureLayers = !showArchitectureLayers"
+            >
+              <span
+                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-150"
+                :class="showArchitectureLayers ? 'translate-x-5' : 'translate-x-1'"
+                aria-hidden="true"
+              ></span>
+            </button>
+          </div>
+        </div>
       </div>
 
-      <EmptyState
-        v-if="!architecture?.length"
-        :icon="Network"
-        title="Belum ada layer arsitektur"
-        description="Layer arsitektur sistem (Frontend, Backend, Database, Cloud) belum didokumentasikan di versi ini."
-      />
-      <div v-else class="space-y-3">
-        <div
-          v-for="layer in architecture"
-          :key="layer.id"
-          class="group rounded-2xl border border-slate-200/80 bg-white p-5 transition hover:border-blue-300 shadow-2xs"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3.5 min-w-0">
-              <span class="grid h-8 w-8 place-items-center rounded-xl bg-[#0066b3] text-sm font-bold text-white shrink-0 shadow-2xs">
-                {{ layer.layer_order }}
-              </span>
-              <div class="min-w-0">
-                <h4 class="text-sm font-bold text-slate-900 truncate">{{ layer.layer_name }}</h4>
-                <div class="mt-1">
-                  <span class="inline-flex rounded-[30px] border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#0066b3]">
-                    {{ layer.layer_type }}
-                  </span>
-                </div>
-              </div>
-            </div>
+      <Transition name="fade">
+        <div v-if="showArchitectureLayers" class="mt-4">
+          <EmptyState
+            v-if="!sortedArchitecture.length"
+            :icon="Network"
+            title="Belum ada layer arsitektur"
+            description="Layer arsitektur aplikasi (Presentation, Application, Authentication, Data, Knowledge Management, Governance, Infrastructure) belum didokumentasikan pada versi ini."
+          />
 
-            <div v-if="editable" class="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                @click="emit('edit', layer)"
-                class="p-2 rounded-xl text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shrink-0 shadow-2xs"
-                title="Edit layer arsitektur ini"
-              >
-                <Pencil class="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                @click="emit('delete', layer)"
-                class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0 shadow-2xs"
-                title="Hapus layer arsitektur ini"
-              >
-                <Trash2 class="w-4 h-4" />
-              </button>
+          <div
+            v-else
+            class="overflow-hidden rounded-xl border border-slate-200/80 bg-white"
+          >
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[640px] border-collapse text-left">
+                <thead>
+                  <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th scope="col" class="px-4 py-3 w-[22%]">Layer</th>
+                    <th scope="col" class="px-4 py-3 w-[26%]">Component</th>
+                    <th scope="col" class="px-4 py-3">Description</th>
+                    <th v-if="editable" scope="col" class="px-4 py-3 w-[88px] text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+                  <tr
+                    v-for="(layer, idx) in sortedArchitecture"
+                    :key="layer.id"
+                    class="align-top transition-colors hover:bg-blue-50/30"
+                    :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
+                  >
+                    <td class="px-4 py-3.5 font-semibold text-slate-900 whitespace-nowrap">
+                      <span class="inline-flex items-center gap-2">
+                        <span class="text-[11px] font-mono text-slate-400 tabular-nums">{{ layer.layer_order }}.</span>
+                        <span>{{ formatLayerLabel(layer.layer_type) }}</span>
+                      </span>
+                    </td>
+
+                    <td class="px-4 py-3.5 font-semibold text-slate-800 leading-snug">
+                      {{ layer.layer_name }}
+                    </td>
+
+                    <td class="px-4 py-3.5 text-slate-600 leading-relaxed">
+                      {{ layer.description || 'Belum ada deskripsi komponen.' }}
+                    </td>
+
+                    <td v-if="editable" class="px-4 py-3.5 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          @click="emit('edit', layer)"
+                          class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                          title="Edit layer arsitektur ini"
+                          aria-label="Edit layer arsitektur"
+                        >
+                          <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          @click="emit('delete', layer)"
+                          class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                          title="Hapus layer arsitektur ini"
+                          aria-label="Hapus layer arsitektur"
+                        >
+                          <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
-
-          <p v-if="layer.description" class="mt-3 text-sm leading-relaxed text-slate-600">
-            {{ layer.description }}
-          </p>
         </div>
-      </div>
+      </Transition>
     </div>
 
     <!-- In-App Image Lightbox Modal -->
