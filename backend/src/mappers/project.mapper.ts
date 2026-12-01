@@ -15,7 +15,7 @@ export interface ProjectItemDto {
   division: string;
   description: string | null;
   image_url: string | null;
-  team_leader: { id: string; name: string; email: string } | null;
+  pic_project: { id: string; name: string; email: string } | null;
   manager: { id: string; name: string; email: string } | null;
   vp: { id: string; name: string; email: string } | null;
   applications_count: number;
@@ -44,8 +44,8 @@ export class ProjectMapper {
       division: item.function?.name ?? '',
       description: item.description ?? null,
       image_url: item.image_url ?? null,
-      team_leader: item.team_leader
-        ? { id: item.team_leader.id, name: item.team_leader.name, email: item.team_leader.email }
+      pic_project: item.pic_project
+        ? { id: item.pic_project.id, name: item.pic_project.name, email: item.pic_project.email }
         : null,
       manager: item.manager
         ? { id: item.manager.id, name: item.manager.name, email: item.manager.email }

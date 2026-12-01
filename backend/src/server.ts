@@ -3,6 +3,7 @@ import { env } from '@/config/env';
 import { prisma } from '@/config/database';
 import { PermissionCache } from '@/utils/permission-cache';
 import { AiService } from '@/services/ai.service';
+import { SseManager } from '@/utils/sse-manager';
 
 async function bootstrap() {
   try {
@@ -20,6 +21,7 @@ async function bootstrap() {
 
     const shutdown = async (signal: string) => {
       console.log(`[Server] Received ${signal}, shutting down...`);
+      SseManager.closeAll();
       server.close(async () => {
         await prisma.$disconnect();
         console.log('[Server] Closed');

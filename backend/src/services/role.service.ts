@@ -1,6 +1,7 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { PermissionCache } from '@/utils/permission-cache';
-import { AppError } from '@/utils/app-error';
+import { AppError, assertFound } from '@/utils/app-error';
 import { RbacMapper } from '@/mappers';
 import { RbacHelper } from '@/helpers/rbac.helper';
 import { SYSTEM_ROLES } from '@/constants/status';
@@ -13,10 +14,10 @@ import {
 } from '@/validations/rbac.validation';
 
 const DEPRECATED_APPROVAL_ACTION_CODES: string[] = [
-  PERMISSIONS.APPROVAL_ACTION_PIC,
-  PERMISSIONS.APPROVAL_ACTION_ASST_MGR,
-  PERMISSIONS.APPROVAL_ACTION_MGR,
-  PERMISSIONS.APPROVAL_ACTION_VP
+  'APPROVAL_ACTION_PIC',
+  'APPROVAL_ACTION_ASST_MGR',
+  'APPROVAL_ACTION_MGR',
+  'APPROVAL_ACTION_VP'
 ];
 
 export class RoleService {
@@ -53,6 +54,25 @@ export class RoleService {
     return roles.map((r) => RbacMapper.toRoleDto(r));
   }
 
+  private static async syncRolePermissionsInTx(
+    tx: Prisma.TransactionClient,
+    roleId: string,
+    permissionIds?: string[],
+    permissionCodes?: string[],
+    clearExisting = false
+  ): Promise<void> {
+    const resolvedPermIds = await RbacHelper.resolvePermissionIds(tx, permissionIds, permissionCodes);
+    if (clearExisting) {
+      await tx.role_permissions.deleteMany({ where: { role_id: roleId } });
+    }
+    if (resolvedPermIds.length > 0) {
+      await tx.role_permissions.createMany({
+        data: resolvedPermIds.map((permId) => ({ role_id: roleId, permission_id: permId })),
+        skipDuplicates: true
+      });
+    }
+  }
+
   static async getRoleById(roleId: string) {
     const role = await prisma.roles.findUnique({
       where: { id: roleId },
@@ -62,9 +82,7 @@ export class RoleService {
       }
     });
 
-    if (!role) {
-      throw AppError.notFound('ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
-    }
+    assertFound(role, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
 
     return RbacMapper.toRoleDto(role);
   }
@@ -88,21 +106,7 @@ export class RoleService {
         }
       });
 
-      const resolvedPermIds = await RbacHelper.resolvePermissionIds(
-        tx,
-        input.permission_ids,
-        input.permission_codes
-      );
-
-      if (resolvedPermIds.length > 0) {
-        await tx.role_permissions.createMany({
-          data: resolvedPermIds.map((permId) => ({
-            role_id: newRole.id,
-            permission_id: permId
-          })),
-          skipDuplicates: true
-        });
-      }
+      await this.syncRolePermissionsInTx(tx, newRole.id, input.permission_ids, input.permission_codes, false);
 
       return await tx.roles.findUnique({
         where: { id: newRole.id },
@@ -122,23 +126,21 @@ export class RoleService {
     const hasPermissionUpdates =
       input.permission_ids !== undefined || input.permission_codes !== undefined;
 
-    if (hasPermissionUpdates && currentUser) {
-      if (
-        currentUser.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
-        !PermissionCache.hasPermission(currentUser.roleId, PERMISSIONS.ROLE_UPDATE_PERMISSIONS)
-      ) {
-        throw AppError.forbidden(
-          'FORBIDDEN',
-          'Anda memerlukan izin ROLE_UPDATE_PERMISSIONS untuk mengubah matriks hak akses peran.'
-        );
-      }
+    if (
+      hasPermissionUpdates &&
+      currentUser &&
+      currentUser.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+      !PermissionCache.hasPermission(currentUser.roleId, PERMISSIONS.ROLE_UPDATE_PERMISSIONS)
+    ) {
+      throw AppError.forbidden(
+        'FORBIDDEN',
+        'Anda memerlukan izin ROLE_UPDATE_PERMISSIONS untuk mengubah matriks hak akses peran.'
+      );
     }
 
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.roles.findUnique({ where: { id: roleId } });
-      if (!existing) {
-        throw AppError.notFound('ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
-      }
+      assertFound(existing, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
 
       if (input.role_name !== undefined || input.description !== undefined) {
         await tx.roles.update({
@@ -151,25 +153,7 @@ export class RoleService {
       }
 
       if (hasPermissionUpdates) {
-        const resolvedPermIds = await RbacHelper.resolvePermissionIds(
-          tx,
-          input.permission_ids,
-          input.permission_codes
-        );
-
-        await tx.role_permissions.deleteMany({
-          where: { role_id: roleId }
-        });
-
-        if (resolvedPermIds.length > 0) {
-          await tx.role_permissions.createMany({
-            data: resolvedPermIds.map((permId) => ({
-              role_id: roleId,
-              permission_id: permId
-            })),
-            skipDuplicates: true
-          });
-        }
+        await this.syncRolePermissionsInTx(tx, roleId, input.permission_ids, input.permission_codes, true);
       }
 
       return await tx.roles.findUnique({
@@ -191,29 +175,9 @@ export class RoleService {
   static async updateRolePermissions(roleId: string, input: UpdateRolePermissionsInput) {
     const updatedRole = await prisma.$transaction(async (tx) => {
       const role = await tx.roles.findUnique({ where: { id: roleId } });
-      if (!role) {
-        throw AppError.notFound('ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
-      }
+      assertFound(role, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
 
-      const resolvedPermIds = await RbacHelper.resolvePermissionIds(
-        tx,
-        input.permission_ids,
-        input.permission_codes
-      );
-
-      await tx.role_permissions.deleteMany({
-        where: { role_id: roleId }
-      });
-
-      if (resolvedPermIds.length > 0) {
-        await tx.role_permissions.createMany({
-          data: resolvedPermIds.map((permId) => ({
-            role_id: roleId,
-            permission_id: permId
-          })),
-          skipDuplicates: true
-        });
-      }
+      await this.syncRolePermissionsInTx(tx, roleId, input.permission_ids, input.permission_codes, true);
 
       return await tx.roles.findUnique({
         where: { id: roleId },
@@ -235,9 +199,7 @@ export class RoleService {
       include: { _count: { select: { users: true } } }
     });
 
-    if (!role) {
-      throw AppError.notFound('ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
-    }
+    assertFound(role, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
 
     if (role.is_system) {
       throw AppError.badRequest(

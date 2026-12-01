@@ -5,6 +5,7 @@ import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { calculateFileHash } from '@/utils/file-hash';
 import { ApplicationMapper } from '@/mappers';
+import { syncAboutSection } from '@/helpers/section-sync.helper';
 
 const APPLICATION_TYPE_LABELS: Record<string, string> = {
   WEB_APPLICATION: 'Web Application',
@@ -31,10 +32,10 @@ export class AutoDocHelper {
     if (this.cachedPertaminaLogoBase64) return this.cachedPertaminaLogoBase64;
 
     const candidates = [
+      process.env.CORPORATE_LOGO_PATH ? path.resolve(process.env.CORPORATE_LOGO_PATH) : '',
       path.resolve(process.cwd(), '..', 'frontend', 'public', 'images', 'LogoPertaminaBlue.png'),
-      path.resolve(process.cwd(), 'frontend', 'public', 'images', 'LogoPertaminaBlue.png'),
-      path.resolve('d:/Magang/KMS/frontend/public/images/LogoPertaminaBlue.png')
-    ];
+      path.resolve(process.cwd(), 'frontend', 'public', 'images', 'LogoPertaminaBlue.png')
+    ].filter(Boolean);
 
     for (const logoPath of candidates) {
       if (fs.existsSync(logoPath)) {
@@ -73,7 +74,7 @@ export class AutoDocHelper {
             project: {
               include: {
                 function: { select: { id: true, name: true } },
-                team_leader: { select: { id: true, name: true, email: true } },
+                pic_project: { select: { id: true, name: true, email: true } },
                 manager: { select: { id: true, name: true, email: true } },
                 vp: { select: { id: true, name: true, email: true } }
               }
@@ -111,14 +112,14 @@ export class AutoDocHelper {
     const requestorNames = findRoleNames(['application requestor', 'requestor']);
     const bpoNames = findRoleNames(['business process owner', 'bpo']);
     const picNames = findRoleNames(['pic']);
-    const leadCoordNames = findRoleNames(['lead coordinator', 'team leader', 'coordinator']);
+    const leadCoordNames = findRoleNames(['lead coordinator', 'pic project', 'team leader', 'coordinator']);
     const analystNames = findRoleNames(['it solution analyst', 'solution analyst', 'system analyst', 'business analyst', 'analyst']);
     const uiuxNames = findRoleNames(['design ui/ux', 'ui/ux', 'ui', 'ux', 'designer']);
 
     // HARD-GATE CHECK: 4 Structural Leaders (from Project OR Section 9 Team) + at least 1 Developer
     const missingHardGates: string[] = [];
     if (!app.pic?.name && picNames.length === 0) missingHardGates.push('PIC Aplikasi');
-    if (!project.team_leader?.name && leadCoordNames.length === 0) missingHardGates.push('Team Leader / Lead Coordinator');
+    if (!project.pic_project?.name && leadCoordNames.length === 0) missingHardGates.push('PIC Project / Lead Coordinator');
     if (!project.manager?.name && bpoNames.length === 0) missingHardGates.push('Manager / Business Process Owner');
     if (!project.vp?.name && requestorNames.length === 0) missingHardGates.push('Vice President (VP) / Application Requestor');
     if (effectiveDevelopers.length === 0 && !app.pic?.name) {
@@ -159,7 +160,7 @@ export class AutoDocHelper {
     setMeta('team_application_requestor', requestorNames.join(', ') || project.vp?.name);
     setMeta('team_business_process_owner', bpoNames.join(', ') || project.manager?.name);
     setMeta('team_pic', picNames.join(', ') || app.pic?.name);
-    setMeta('team_lead_coordinator', leadCoordNames.join(', ') || project.team_leader?.name);
+    setMeta('team_lead_coordinator', leadCoordNames.join(', ') || project.pic_project?.name);
     setMeta('team_it_solution_analyst', analystNames.join(', '));
     setMeta('team_developer', (effectiveDevelopers.length > 0 ? effectiveDevelopers : [app.pic?.name || '']).filter(Boolean).join(', '));
     setMeta('team_design_uiux', uiuxNames.join(', '));
@@ -188,11 +189,11 @@ export class AutoDocHelper {
     setMeta('change_owner', bpoNames.join(', ') || project.manager?.name);
     setMeta('prepared_by', picNames.join(', ') || app.pic?.name);
     setMeta('preparation_date', todayIso);
-    setMeta('reviewed_by', leadCoordNames.join(', ') || project.team_leader?.name);
+    setMeta('reviewed_by', leadCoordNames.join(', ') || project.pic_project?.name);
     setMeta('review_date', todayIso);
     setMeta(
       'distribution_list',
-      [divisionName, project.vp?.name, project.manager?.name, project.team_leader?.name, app.pic?.name]
+      [divisionName, project.vp?.name, project.manager?.name, project.pic_project?.name, app.pic?.name]
         .filter(Boolean)
         .join(', ')
     );
@@ -286,6 +287,161 @@ export class AutoDocHelper {
   }
 
   /**
+   * Downloads SDD.docx, UAT.docx, and optional .drawio.zip from the Python Sidecar
+   * and persists each into Section 10 with SHA-256 verification.
+   */
+  static async downloadAndSaveSidecarArtifacts(params: {
+    baseUrl: string;
+    jobId: string;
+    appId: string;
+    versionId: string;
+    versionNumber: string;
+    applicationName: string;
+    documentType: 'SDD' | 'UAT' | 'BOTH';
+    includeDrawioBundle: boolean;
+    diagramsUrl?: string | null;
+    appSummary: string | null;
+    drawioSummary: string;
+    timeoutMs?: number;
+  }): Promise<any[]> {
+    const {
+      baseUrl,
+      jobId,
+      appId,
+      versionId,
+      versionNumber,
+      applicationName,
+      documentType,
+      includeDrawioBundle,
+      diagramsUrl,
+      appSummary,
+      drawioSummary,
+      timeoutMs = 30_000
+    } = params;
+
+    const savedDocuments: any[] = [];
+    const cleanAppSlug = applicationName.replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const encodedJobId = encodeURIComponent(jobId);
+
+    if (documentType === 'SDD' || documentType === 'BOTH') {
+      const sddResp = await fetch(`${baseUrl}/documents/jobs/${encodedJobId}/download?doc_type=SDD`, {
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (sddResp.ok) {
+        const buf = Buffer.from(await sddResp.arrayBuffer());
+        savedDocuments.push(
+          await this.saveBufferAsSection10Document({
+            appId,
+            versionId,
+            versionNumber,
+            documentName: `Solution Design Document (SDD) - ${applicationName}`.slice(0, 150),
+            category: 'FSD',
+            originalFileName: `SDD_${cleanAppSlug}_v${versionNumber}.docx`,
+            summary: appSummary,
+            buffer: buf
+          })
+        );
+      }
+    }
+
+    if (documentType === 'UAT' || documentType === 'BOTH') {
+      const uatQuery = documentType === 'BOTH' ? '?doc_type=UAT' : '';
+      const uatResp = await fetch(`${baseUrl}/documents/jobs/${encodedJobId}/download${uatQuery}`, {
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (uatResp.ok) {
+        const buf = Buffer.from(await uatResp.arrayBuffer());
+        savedDocuments.push(
+          await this.saveBufferAsSection10Document({
+            appId,
+            versionId,
+            versionNumber,
+            documentName: `Dokumen User Acceptance Testing (UAT) - ${applicationName}`.slice(0, 150),
+            category: 'UAT',
+            originalFileName: `UAT_${cleanAppSlug}_v${versionNumber}.docx`,
+            summary: appSummary ? `Skenario pengujian UAT — ${appSummary}` : null,
+            buffer: buf
+          })
+        );
+      }
+    }
+
+    if (includeDrawioBundle && diagramsUrl) {
+      try {
+        const drawioResp = await fetch(`${baseUrl}/documents/jobs/${encodedJobId}/diagrams`, {
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (drawioResp.ok) {
+          const buf = Buffer.from(await drawioResp.arrayBuffer());
+          savedDocuments.push(
+            await this.saveBufferAsSection10Document({
+              appId,
+              versionId,
+              versionNumber,
+              documentName: `Paket Editable Activity Diagrams (.drawio) - ${applicationName}`.slice(0, 150),
+              category: 'ARCHITECTURE',
+              originalFileName: `Activity_Diagrams_${cleanAppSlug}_v${versionNumber}.zip`,
+              summary: drawioSummary,
+              buffer: buf
+            })
+          );
+        }
+      } catch {
+        // Optional bonus bundle
+      }
+    }
+
+    return savedDocuments;
+  }
+
+  /**
+   * Saves a PNG image buffer to a public version folder and computes its SHA-256 hash.
+   */
+  static async savePublicImageBuffer(
+    appId: string,
+    versionId: string,
+    subFolder: 'role-usecases' | 'flows' | 'screens' | 'architecture-diagrams',
+    prefix: string,
+    buffer: Buffer,
+    fallbackName = 'diagram'
+  ): Promise<{ relativeUrl: string; fileName: string; fileSize: bigint; fileHash: string } | null> {
+    if (!buffer || buffer.length === 0) return null;
+
+    const destDir = path.join(
+      process.cwd(),
+      'storage',
+      'public',
+      'applications',
+      appId,
+      'versions',
+      versionId,
+      subFolder
+    );
+    if (!fs.existsSync(destDir)) {
+      fs.mkdirSync(destDir, { recursive: true });
+    }
+
+    const safePrefix =
+      prefix
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 48) || fallbackName;
+    const diskFilename = `${Date.now()}-${crypto.randomUUID().substring(0, 8)}-${safePrefix}.png`;
+    const fullPath = path.join(destDir, diskFilename);
+
+    await fs.promises.writeFile(fullPath, buffer);
+    const fileHash = await calculateFileHash(fullPath);
+
+    return {
+      relativeUrl: `/storage/public/applications/${appId}/versions/${versionId}/${subFolder}/${diskFilename}`,
+      fileName: `${safePrefix}.png`,
+      fileSize: BigInt(buffer.length),
+      fileHash
+    };
+  }
+
+  /**
    * Saves a base64 PNG image to a public version folder and computes its SHA-256 hash.
    */
   private static async savePublicPngFromBase64(
@@ -298,35 +454,7 @@ export class AutoDocHelper {
     if (!pngBase64 || !pngBase64.trim()) return null;
     try {
       const buf = Buffer.from(pngBase64.trim(), 'base64');
-      if (buf.length === 0) return null;
-
-      const destDir = path.join(
-        process.cwd(),
-        'storage',
-        'public',
-        'applications',
-        appId,
-        'versions',
-        versionId,
-        subFolder
-      );
-      if (!fs.existsSync(destDir)) {
-        fs.mkdirSync(destDir, { recursive: true });
-      }
-
-      const safePrefix = prefix.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'diagram';
-      const diskFilename = `${Date.now()}-${crypto.randomUUID().substring(0, 8)}-${safePrefix}.png`;
-      const fullPath = path.join(destDir, diskFilename);
-
-      await fs.promises.writeFile(fullPath, buf);
-      const fileHash = await calculateFileHash(fullPath);
-
-      return {
-        relativeUrl: `/storage/public/applications/${appId}/versions/${versionId}/${subFolder}/${diskFilename}`,
-        fileName: `${safePrefix}.png`,
-        fileSize: BigInt(buf.length),
-        fileHash
-      };
+      return await this.savePublicImageBuffer(appId, versionId, subFolder, prefix, buf, 'diagram');
     } catch {
       return null;
     }
@@ -459,40 +587,16 @@ export class AutoDocHelper {
         .slice(0, 1000) || 'Pengguna Internal & Eksternal Aplikasi';
 
       if (appDesc) {
-        const existingAbout = await tx.application_about.findUnique({
-          where: { application_version_id: versionId }
-        });
-        if (!existingAbout) {
-          await tx.application_about.create({
-            data: {
-              application_version_id: versionId,
-              overview: appDesc,
-              objective: bizFlowDesc || appDesc,
-              target_user: targetUserText
-            }
-          });
-          summaryCounts.about_updated = true;
-        } else if (isOverwrite) {
-          await tx.application_about.update({
-            where: { application_version_id: versionId },
-            data: {
-              overview: appDesc,
-              objective: bizFlowDesc || existingAbout.objective,
-              target_user: targetUserText
-            }
-          });
-          summaryCounts.about_updated = true;
-        } else {
-          await tx.application_about.update({
-            where: { application_version_id: versionId },
-            data: {
-              overview: existingAbout.overview?.trim() ? existingAbout.overview : appDesc,
-              objective: existingAbout.objective?.trim() ? existingAbout.objective : (bizFlowDesc || appDesc),
-              target_user: existingAbout.target_user?.trim() ? existingAbout.target_user : targetUserText
-            }
-          });
-          summaryCounts.about_updated = true;
-        }
+        summaryCounts.about_updated = await syncAboutSection(
+          tx,
+          versionId,
+          {
+            overview: appDesc,
+            objective: bizFlowDesc,
+            targetUser: targetUserText
+          },
+          isOverwrite
+        );
       }
 
       // --- SECTION 3: LINKS (2-Way Sync for Monorepo / Multi-Repo URLs) ---
@@ -861,7 +965,7 @@ export class AutoDocHelper {
       }
 
       return summaryCounts;
-    });
+    }, { timeout: 30000 });
   }
 }
 

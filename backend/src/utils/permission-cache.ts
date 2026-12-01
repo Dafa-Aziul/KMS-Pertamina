@@ -3,6 +3,7 @@ import { prisma } from '@/config/database';
 export class PermissionCache {
   private static cache = new Map<string, Set<string>>();
   private static inactiveUserIds = new Set<string>();
+  private static userInvalidBefore = new Map<string, number>();
 
   static async initialize(): Promise<void> {
     try {
@@ -54,6 +55,16 @@ export class PermissionCache {
     } else {
       this.inactiveUserIds.add(userId);
     }
+  }
+
+  static invalidateUserSession(userId: string): void {
+    this.userInvalidBefore.set(userId, Math.floor(Date.now() / 1000));
+  }
+
+  static isTokenStale(userId: string, iatSeconds?: number): boolean {
+    const invalidBeforeSec = this.userInvalidBefore.get(userId);
+    if (!invalidBeforeSec) return false;
+    return (iatSeconds ?? 0) < invalidBeforeSec;
   }
 
   static async refresh(): Promise<void> {

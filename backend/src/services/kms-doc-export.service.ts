@@ -8,6 +8,7 @@ import { PermissionCache } from '@/utils/permission-cache';
 import { AutoDocHelper } from '@/helpers/auto-doc.helper';
 import { KmsDocExportHelper } from '@/helpers/kms-doc-export.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
+import { VersionHelper } from '@/helpers/version.helper';
 import {
   CONTEXTUAL_PIC_GRANTED_PERMISSIONS,
   UserApplicationAccessDto
@@ -26,11 +27,23 @@ interface ActiveSectionExportMeta {
   includeDrawioBundle: boolean;
   finalized: boolean;
   finalizedResult?: any;
+  createdAt?: number;
 }
 
 export class KmsDocExportService {
   private static exportJobStore = new Map<string, ActiveSectionExportMeta>();
   private static finalizingJobs = new Set<string>();
+  private static readonly JOB_TTL_MS = 60 * 60 * 1000;
+  private static readonly SIDECAR_TIMEOUT_MS = 30_000;
+
+  private static pruneExpiredJobs(): void {
+    const cutoff = Date.now() - this.JOB_TTL_MS;
+    for (const [id, meta] of this.exportJobStore.entries()) {
+      if ((meta.createdAt ?? 0) < cutoff) {
+        this.exportJobStore.delete(id);
+      }
+    }
+  }
 
   private static getSidecarBaseUrl(): string {
     return env.AUTO_DOC_SERVICE_URL.replace(/\/+$/, '');
@@ -69,7 +82,7 @@ export class KmsDocExportService {
     if (isEditable) {
       const isSuperAdmin = user?.roleCode === SYSTEM_ROLES.SUPER_ADMIN;
       const isPicOrLeader =
-        Boolean(appAccess?.is_pic || appAccess?.is_team_leader) &&
+        Boolean(appAccess?.is_pic || appAccess?.is_pic_project) &&
         CONTEXTUAL_PIC_GRANTED_PERMISSIONS.has(PERMISSIONS.DOC_SECTION_FILES_UPLOAD);
       const hasPbac = Boolean(
         user && PermissionCache.hasPermission(user.roleId, PERMISSIONS.DOC_SECTION_FILES_UPLOAD)
@@ -98,7 +111,8 @@ export class KmsDocExportService {
       resp = await fetch(`${baseUrl}/documents/generate-from-kms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody)
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(this.SIDECAR_TIMEOUT_MS)
       });
     } catch {
       throw AppError.badRequest(
@@ -126,7 +140,8 @@ export class KmsDocExportService {
       readOnlyExport: !isEditable,
       syncMissingDiagrams: isEditable ? input.sync_missing_diagrams : false,
       includeDrawioBundle: isEditable ? input.include_drawio_bundle : false,
-      finalized: false
+      finalized: false,
+      createdAt: Date.now()
     });
 
     return {
@@ -147,18 +162,21 @@ export class KmsDocExportService {
     jobId: string,
     user?: UserSession
   ) {
+    this.pruneExpiredJobs();
     const existingMeta = this.exportJobStore.get(jobId);
-    if (existingMeta && (existingMeta.appId !== appId || existingMeta.versionId !== versionId)) {
-      throw AppError.notFound('AUTO_DOC_JOB_NOT_FOUND', 'Job export dokumen tidak cocok dengan versi ini.');
+    if (!existingMeta || existingMeta.appId !== appId || existingMeta.versionId !== versionId) {
+      throw AppError.notFound('AUTO_DOC_JOB_NOT_FOUND', 'Job export dokumen tidak ditemukan untuk versi ini.');
     }
-    if (existingMeta?.finalized && existingMeta.finalizedResult) {
+    if (existingMeta.finalized && existingMeta.finalizedResult) {
       return existingMeta.finalizedResult;
     }
 
     const baseUrl = this.getSidecarBaseUrl();
     let statusResp: Response;
     try {
-      statusResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}`);
+      statusResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}`, {
+        signal: AbortSignal.timeout(this.SIDECAR_TIMEOUT_MS)
+      });
     } catch {
       throw AppError.badRequest(
         'AUTO_DOC_SIDECAR_UNREACHABLE',
@@ -213,7 +231,16 @@ export class KmsDocExportService {
         downloadUrls.uat = `${baseDownload}?doc_type=UAT`;
       }
 
-      if (meta.readOnlyExport) {
+      let isStillEditable = !meta.readOnlyExport;
+      if (isStillEditable) {
+        try {
+          await VersionHelper.verifyEditableVersion(appId, versionId);
+        } catch {
+          isStillEditable = false;
+        }
+      }
+
+      if (!isStillEditable) {
         const readOnlyResult = {
           job_id: jobId,
           status: 'done',
@@ -231,7 +258,9 @@ export class KmsDocExportService {
 
       let contractPayload: any = null;
       try {
-        const contentResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/content`);
+        const contentResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/content`, {
+          signal: AbortSignal.timeout(this.SIDECAR_TIMEOUT_MS)
+        });
         if (contentResp.ok) {
           contractPayload = await contentResp.json();
         }
@@ -240,67 +269,20 @@ export class KmsDocExportService {
       }
 
       const appSummary = (contractPayload?.contract_b?.app_description || '').trim() || null;
-      const savedDocuments: any[] = [];
-      const cleanAppSlug = meta.applicationName.replace(/[^a-zA-Z0-9_-]+/g, '_');
-
-      if (meta.documentType === 'SDD' || meta.documentType === 'BOTH') {
-        const sddResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/download?doc_type=SDD`);
-        if (sddResp.ok) {
-          const buf = Buffer.from(await sddResp.arrayBuffer());
-          const sddDoc = await AutoDocHelper.saveBufferAsSection10Document({
-            appId,
-            versionId,
-            versionNumber: meta.versionNumber,
-            documentName: `Solution Design Document (SDD) - ${meta.applicationName}`.slice(0, 150),
-            category: 'FSD',
-            originalFileName: `SDD_${cleanAppSlug}_v${meta.versionNumber}.docx`,
-            summary: appSummary,
-            buffer: buf
-          });
-          savedDocuments.push(sddDoc);
-        }
-      }
-
-      if (meta.documentType === 'UAT' || meta.documentType === 'BOTH') {
-        const uatQuery = meta.documentType === 'BOTH' ? '?doc_type=UAT' : '';
-        const uatResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/download${uatQuery}`);
-        if (uatResp.ok) {
-          const buf = Buffer.from(await uatResp.arrayBuffer());
-          const uatDoc = await AutoDocHelper.saveBufferAsSection10Document({
-            appId,
-            versionId,
-            versionNumber: meta.versionNumber,
-            documentName: `Dokumen User Acceptance Testing (UAT) - ${meta.applicationName}`.slice(0, 150),
-            category: 'UAT',
-            originalFileName: `UAT_${cleanAppSlug}_v${meta.versionNumber}.docx`,
-            summary: appSummary ? `Skenario pengujian UAT — ${appSummary}` : null,
-            buffer: buf
-          });
-          savedDocuments.push(uatDoc);
-        }
-      }
-
-      if (meta.includeDrawioBundle && jobData.diagrams_url) {
-        try {
-          const drawioResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/diagrams`);
-          if (drawioResp.ok) {
-            const buf = Buffer.from(await drawioResp.arrayBuffer());
-            const drawioDoc = await AutoDocHelper.saveBufferAsSection10Document({
-              appId,
-              versionId,
-              versionNumber: meta.versionNumber,
-              documentName: `Paket Editable Activity Diagrams (.drawio) - ${meta.applicationName}`.slice(0, 150),
-              category: 'ARCHITECTURE',
-              originalFileName: `Activity_Diagrams_${cleanAppSlug}_v${meta.versionNumber}.zip`,
-              summary: 'Bundel file .drawio Activity Diagram hasil kompilasi dari 10 Section KMS.',
-              buffer: buf
-            });
-            savedDocuments.push(drawioDoc);
-          }
-        } catch {
-          // Optional bundle
-        }
-      }
+      const savedDocuments = await AutoDocHelper.downloadAndSaveSidecarArtifacts({
+        baseUrl,
+        jobId,
+        appId,
+        versionId,
+        versionNumber: meta.versionNumber,
+        applicationName: meta.applicationName,
+        documentType: meta.documentType,
+        includeDrawioBundle: meta.includeDrawioBundle,
+        diagramsUrl: jobData.diagrams_url,
+        appSummary,
+        drawioSummary: 'Bundel file .drawio Activity Diagram hasil kompilasi dari 10 Section KMS.',
+        timeoutMs: this.SIDECAR_TIMEOUT_MS
+      });
 
       let syncedDiagrams = null;
       if (meta.syncMissingDiagrams && contractPayload?.rendered_diagrams) {
@@ -361,7 +343,9 @@ export class KmsDocExportService {
         : docType === 'SDD'
           ? '?doc_type=SDD'
           : '';
-    const resp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/download${queryType}`);
+    const resp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/download${queryType}`, {
+      signal: AbortSignal.timeout(this.SIDECAR_TIMEOUT_MS)
+    });
     if (!resp.ok) {
       throw AppError.notFound(
         'AUTO_DOC_FILE_NOT_FOUND',

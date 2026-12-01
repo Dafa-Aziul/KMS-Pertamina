@@ -22,7 +22,7 @@ export function requirePermission(permissionCode: string) {
 
     // 2. Contextual Application Scope Check (when operating on a specific application)
     if (req.appAccess) {
-      // If user is ONLY an ordinary member on THIS application (not its PIC, Team Leader, or Manager),
+      // If user is ONLY an ordinary member on THIS application (not its PIC, PIC Project, or Manager),
       // block PIC/Leadership-exclusive actions on this application.
       if (
         CONTEXTUAL_PIC_EXCLUSIVE_PERMISSIONS.has(permissionCode) &&
@@ -38,10 +38,10 @@ export function requirePermission(permissionCode: string) {
         return;
       }
 
-      // Conversely, if user IS appointed as PIC (or Team Leader) on THIS application,
+      // Conversely, if user IS appointed as PIC (or PIC Project) on THIS application,
       // automatically grant PIC-level capabilities on this application regardless of base role.
       if (
-        (req.appAccess.is_pic || req.appAccess.is_team_leader) &&
+        (req.appAccess.is_pic || req.appAccess.is_pic_project) &&
         CONTEXTUAL_PIC_GRANTED_PERMISSIONS.has(permissionCode)
       ) {
         next();

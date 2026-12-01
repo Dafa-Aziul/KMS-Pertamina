@@ -271,16 +271,12 @@ export class AiProvider {
 
         console.error(`[AiProvider] OpenRouter HTTP ${response.status} error:`, errorMsg);
 
-        if (response.status === 401) {
-          yield 'Kunci API OpenRouter (OPENROUTER_API_KEY) tidak valid. Silakan periksa kembali API Key Anda di dashboard OpenRouter.';
-          return;
-        }
-        if (response.status === 402) {
-          yield 'Saldo kredit OpenRouter Anda telah habis. Silakan lakukan top-up saldo (Credits) di dashboard OpenRouter.';
-          return;
-        }
-
-        yield 'Maaf, layanan Asisten AI via OpenRouter sedang mengalami kendala. Silakan coba beberapa saat lagi.';
+        const openRouterErrorMap: Record<number, string> = {
+          401: 'Kunci API OpenRouter (OPENROUTER_API_KEY) tidak valid. Silakan periksa kembali API Key Anda di dashboard OpenRouter.',
+          402: 'Saldo kredit OpenRouter Anda telah habis. Silakan lakukan top-up saldo (Credits) di dashboard OpenRouter.'
+        };
+        yield openRouterErrorMap[response.status] ??
+          'Maaf, layanan Asisten AI via OpenRouter sedang mengalami kendala. Silakan coba beberapa saat lagi.';
         return;
       }
 

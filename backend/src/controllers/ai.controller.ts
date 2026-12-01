@@ -16,8 +16,10 @@ export class AiController {
       res.flushHeaders?.();
 
       const abortController = new AbortController();
-      req.on('close', () => {
-        abortController.abort();
+      res.on('close', () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
       });
 
       const writeFrame = (payload: Record<string, unknown>) => {

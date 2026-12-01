@@ -1,10 +1,11 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
-import { AppError } from '@/utils/app-error';
-import { calculateFileHash, deleteFileSafe } from '@/utils/file-hash';
+import { AppError, assertFound } from '@/utils/app-error';
+import { calculateFileHash, deleteFileSafe, resolveSafeStoragePath } from '@/utils/file-hash';
 import { ApplicationMapper } from '@/mappers';
 import { VersionHelper } from '@/helpers/version.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
@@ -146,29 +147,66 @@ export class DocumentationService {
     });
   }
 
+  // Shared generic helpers for simple list sections (Links, Architecture Layers, Tech Stack, History, Team)
+
+  private static async replaceVersionList<TRow extends Record<string, unknown>, TResult>(
+    appId: string,
+    versionId: string,
+    getDelegate: (tx: Prisma.TransactionClient) => {
+      deleteMany: (args: any) => Promise<any>;
+      createMany: (args: any) => Promise<any>;
+      findMany: (args: any) => Promise<TResult[]>;
+    },
+    rows: TRow[],
+    orderBy?: Record<string, 'asc' | 'desc'>
+  ): Promise<TResult[]> {
+    return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
+      const delegate = getDelegate(tx);
+      await delegate.deleteMany({ where: { application_version_id: versionId } });
+      if (rows.length > 0) {
+        await delegate.createMany({ data: rows });
+      }
+      return await delegate.findMany({
+        where: { application_version_id: versionId },
+        ...(orderBy ? { orderBy } : {})
+      });
+    });
+  }
+
+  private static async deleteVersionRecord(
+    appId: string,
+    versionId: string,
+    delegate: {
+      findFirst: (args: any) => Promise<any>;
+      delete: (args: any) => Promise<any>;
+    },
+    id: string,
+    errorCode: string,
+    errorMsg: string
+  ): Promise<null> {
+    await VersionHelper.verifyEditableVersion(appId, versionId);
+    const existing = await delegate.findFirst({ where: { id, application_version_id: versionId } });
+    assertFound(existing, errorCode, errorMsg);
+    await delegate.delete({ where: { id } });
+    return null;
+  }
+
   // Section 3: Links
 
   static async replaceLinks(appId: string, versionId: string, input: BatchReplaceLinksInput) {
-    return await prisma.$transaction(async (tx) => {
-      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
-      await tx.application_links.deleteMany({ where: { application_version_id: versionId } });
-
-      if (input.items.length > 0) {
-        await tx.application_links.createMany({
-          data: input.items.map((item) => ({
-            application_version_id: versionId,
-            link_type: item.link_type,
-            label: item.label,
-            url: item.url
-          }))
-        });
-      }
-
-      return await tx.application_links.findMany({
-        where: { application_version_id: versionId },
-        orderBy: { created_at: 'asc' }
-      });
-    });
+    return this.replaceVersionList(
+      appId,
+      versionId,
+      (tx) => tx.application_links,
+      input.items.map((item) => ({
+        application_version_id: versionId,
+        link_type: item.link_type,
+        label: item.label,
+        url: item.url
+      })),
+      { created_at: 'asc' }
+    );
   }
 
   static async createLink(appId: string, versionId: string, input: { link_type: string; label: string; url: string }) {
@@ -184,13 +222,14 @@ export class DocumentationService {
   }
 
   static async deleteLink(appId: string, versionId: string, linkId: string) {
-    await VersionHelper.verifyEditableVersion(appId, versionId);
-    const existing = await prisma.application_links.findFirst({
-      where: { id: linkId, application_version_id: versionId }
-    });
-    if (!existing) throw AppError.notFound('LINK_NOT_FOUND', 'Tautan aplikasi tidak ditemukan.');
-    await prisma.application_links.delete({ where: { id: linkId } });
-    return null;
+    return this.deleteVersionRecord(
+      appId,
+      versionId,
+      prisma.application_links,
+      linkId,
+      'LINK_NOT_FOUND',
+      'Tautan aplikasi tidak ditemukan.'
+    );
   }
 
   // Section 4: Roles
@@ -203,6 +242,22 @@ export class DocumentationService {
       const newItems = input.items.filter((i) => !i.id);
       const incomingIds = existingItems.map((i) => i.id!);
 
+      if (incomingIds.length > 0) {
+        const validRows = await tx.application_roles.findMany({
+          where: { application_version_id: versionId },
+          select: { id: true }
+        });
+        const validIdSet = new Set(validRows.map((r) => r.id));
+        for (const id of incomingIds) {
+          if (!validIdSet.has(id)) {
+            throw AppError.forbidden(
+              'FORBIDDEN_RESOURCE',
+              'ID peran tidak termasuk dalam versi aplikasi ini.'
+            );
+          }
+        }
+      }
+
       await tx.application_roles.deleteMany({
         where: {
           application_version_id: versionId,
@@ -213,16 +268,9 @@ export class DocumentationService {
       if (existingItems.length > 0) {
         await Promise.all(
           existingItems.map((item) =>
-            tx.application_roles.upsert({
-              where: { id: item.id! },
-              create: {
-                id: item.id!,
-                application_version_id: versionId,
-                role_name: item.role_name,
-                access_level: item.access_level ?? null,
-                description: item.description ?? null
-              },
-              update: {
+            tx.application_roles.updateMany({
+              where: { id: item.id!, application_version_id: versionId },
+              data: {
                 role_name: item.role_name,
                 access_level: item.access_level ?? null,
                 description: item.description ?? null
@@ -441,8 +489,13 @@ export class DocumentationService {
 
     await prisma.application_features.delete({ where: { id: featureId } });
 
-    for (const flow of feature.flows) deleteFileSafe(flow.preview_url);
-    for (const screen of feature.screens) deleteFileSafe(screen.image_url);
+    const versionPublicPrefix = `/storage/public/applications/${appId}/versions/${versionId}/`;
+    for (const flow of feature.flows) {
+      if (flow.preview_url?.startsWith(versionPublicPrefix)) deleteFileSafe(flow.preview_url);
+    }
+    for (const screen of feature.screens) {
+      if (screen.image_url?.startsWith(versionPublicPrefix)) deleteFileSafe(screen.image_url);
+    }
 
     return null;
   }
@@ -490,7 +543,10 @@ export class DocumentationService {
     if (!flow) throw AppError.notFound('FLOW_NOT_FOUND', 'Diagram alur fitur tidak ditemukan.');
 
     await prisma.feature_flows.delete({ where: { id: flowId } });
-    deleteFileSafe(flow.preview_url);
+    const versionPublicPrefix = `/storage/public/applications/${appId}/versions/${versionId}/`;
+    if (flow.preview_url?.startsWith(versionPublicPrefix)) {
+      deleteFileSafe(flow.preview_url);
+    }
     return null;
   }
 
@@ -535,34 +591,29 @@ export class DocumentationService {
     if (!screen) throw AppError.notFound('SCREEN_NOT_FOUND', 'Mockup layar fitur tidak ditemukan.');
 
     await prisma.feature_screens.delete({ where: { id: screenId } });
-    deleteFileSafe(screen.image_url);
+    const versionPublicPrefix = `/storage/public/applications/${appId}/versions/${versionId}/`;
+    if (screen.image_url?.startsWith(versionPublicPrefix)) {
+      deleteFileSafe(screen.image_url);
+    }
     return null;
   }
 
   // Section 6: Architecture layers
 
   static async replaceArchitecture(appId: string, versionId: string, input: BatchReplaceArchitectureInput) {
-    return await prisma.$transaction(async (tx) => {
-      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
-      await tx.application_architecture_layers.deleteMany({ where: { application_version_id: versionId } });
-
-      if (input.items.length > 0) {
-        await tx.application_architecture_layers.createMany({
-          data: input.items.map((item) => ({
-            application_version_id: versionId,
-            layer_order: item.layer_order,
-            layer_name: item.layer_name,
-            layer_type: item.layer_type,
-            description: item.description ?? null
-          }))
-        });
-      }
-
-      return await tx.application_architecture_layers.findMany({
-        where: { application_version_id: versionId },
-        orderBy: { layer_order: 'asc' }
-      });
-    });
+    return this.replaceVersionList(
+      appId,
+      versionId,
+      (tx) => tx.application_architecture_layers,
+      input.items.map((item) => ({
+        application_version_id: versionId,
+        layer_order: item.layer_order,
+        layer_name: item.layer_name,
+        layer_type: item.layer_type,
+        description: item.description ?? null
+      })),
+      { layer_order: 'asc' }
+    );
   }
 
   static async createArchitectureLayer(
@@ -583,13 +634,14 @@ export class DocumentationService {
   }
 
   static async deleteArchitectureLayer(appId: string, versionId: string, layerId: string) {
-    await VersionHelper.verifyEditableVersion(appId, versionId);
-    const existing = await prisma.application_architecture_layers.findFirst({
-      where: { id: layerId, application_version_id: versionId }
-    });
-    if (!existing) throw AppError.notFound('ARCHITECTURE_LAYER_NOT_FOUND', 'Layer arsitektur tidak ditemukan.');
-    await prisma.application_architecture_layers.delete({ where: { id: layerId } });
-    return null;
+    return this.deleteVersionRecord(
+      appId,
+      versionId,
+      prisma.application_architecture_layers,
+      layerId,
+      'ARCHITECTURE_LAYER_NOT_FOUND',
+      'Layer arsitektur tidak ditemukan.'
+    );
   }
 
   static async listArchitectureDiagrams(appId: string, versionId: string) {
@@ -662,26 +714,18 @@ export class DocumentationService {
   // Section 7: Technology stack
 
   static async replaceTechStack(appId: string, versionId: string, input: BatchReplaceTechStackInput) {
-    return await prisma.$transaction(async (tx) => {
-      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
-      await tx.application_technology_stack.deleteMany({ where: { application_version_id: versionId } });
-
-      if (input.items.length > 0) {
-        await tx.application_technology_stack.createMany({
-          data: input.items.map((item) => ({
-            application_version_id: versionId,
-            category: item.category,
-            technology_name: item.technology_name,
-            value: item.value ?? null
-          }))
-        });
-      }
-
-      return await tx.application_technology_stack.findMany({
-        where: { application_version_id: versionId },
-        orderBy: { category: 'asc' }
-      });
-    });
+    return this.replaceVersionList(
+      appId,
+      versionId,
+      (tx) => tx.application_technology_stack,
+      input.items.map((item) => ({
+        application_version_id: versionId,
+        category: item.category,
+        technology_name: item.technology_name,
+        value: item.value ?? null
+      })),
+      { category: 'asc' }
+    );
   }
 
   static async createTechStack(
@@ -701,38 +745,31 @@ export class DocumentationService {
   }
 
   static async deleteTechStack(appId: string, versionId: string, techId: string) {
-    await VersionHelper.verifyEditableVersion(appId, versionId);
-    const existing = await prisma.application_technology_stack.findFirst({
-      where: { id: techId, application_version_id: versionId }
-    });
-    if (!existing) throw AppError.notFound('TECH_STACK_NOT_FOUND', 'Item teknologi tidak ditemukan.');
-    await prisma.application_technology_stack.delete({ where: { id: techId } });
-    return null;
+    return this.deleteVersionRecord(
+      appId,
+      versionId,
+      prisma.application_technology_stack,
+      techId,
+      'TECH_STACK_NOT_FOUND',
+      'Item teknologi tidak ditemukan.'
+    );
   }
 
   // Section 8: Development history
 
   static async replaceHistory(appId: string, versionId: string, input: BatchReplaceHistoryInput) {
-    return await prisma.$transaction(async (tx) => {
-      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
-      await tx.application_development_history.deleteMany({ where: { application_version_id: versionId } });
-
-      if (input.items.length > 0) {
-        await tx.application_development_history.createMany({
-          data: input.items.map((item) => ({
-            application_version_id: versionId,
-            history_date: new Date(item.history_date),
-            title: item.title,
-            description: item.description
-          }))
-        });
-      }
-
-      return await tx.application_development_history.findMany({
-        where: { application_version_id: versionId },
-        orderBy: { history_date: 'desc' }
-      });
-    });
+    return this.replaceVersionList(
+      appId,
+      versionId,
+      (tx) => tx.application_development_history,
+      input.items.map((item) => ({
+        application_version_id: versionId,
+        history_date: new Date(item.history_date),
+        title: item.title,
+        description: item.description
+      })),
+      { history_date: 'desc' }
+    );
   }
 
   static async createHistory(
@@ -752,37 +789,30 @@ export class DocumentationService {
   }
 
   static async deleteHistory(appId: string, versionId: string, historyId: string) {
-    await VersionHelper.verifyEditableVersion(appId, versionId);
-    const existing = await prisma.application_development_history.findFirst({
-      where: { id: historyId, application_version_id: versionId }
-    });
-    if (!existing) throw AppError.notFound('HISTORY_NOT_FOUND', 'Riwayat pengembangan tidak ditemukan.');
-    await prisma.application_development_history.delete({ where: { id: historyId } });
-    return null;
+    return this.deleteVersionRecord(
+      appId,
+      versionId,
+      prisma.application_development_history,
+      historyId,
+      'HISTORY_NOT_FOUND',
+      'Riwayat pengembangan tidak ditemukan.'
+    );
   }
 
   // Section 9: Team developers
 
   static async replaceTeam(appId: string, versionId: string, input: BatchReplaceTeamInput) {
-    return await prisma.$transaction(async (tx) => {
-      await VersionHelper.verifyEditableVersion(appId, versionId, tx);
-      await tx.application_team_developers.deleteMany({ where: { application_version_id: versionId } });
-
-      if (input.items.length > 0) {
-        await tx.application_team_developers.createMany({
-          data: input.items.map((item) => ({
-            application_version_id: versionId,
-            role: item.role,
-            name: item.name,
-            contact: item.contact ?? null
-          }))
-        });
-      }
-
-      return await tx.application_team_developers.findMany({
-        where: { application_version_id: versionId }
-      });
-    });
+    return this.replaceVersionList(
+      appId,
+      versionId,
+      (tx) => tx.application_team_developers,
+      input.items.map((item) => ({
+        application_version_id: versionId,
+        role: item.role,
+        name: item.name,
+        contact: item.contact ?? null
+      }))
+    );
   }
 
   static async createTeamMember(
@@ -802,13 +832,14 @@ export class DocumentationService {
   }
 
   static async deleteTeamMember(appId: string, versionId: string, memberId: string) {
-    await VersionHelper.verifyEditableVersion(appId, versionId);
-    const existing = await prisma.application_team_developers.findFirst({
-      where: { id: memberId, application_version_id: versionId }
-    });
-    if (!existing) throw AppError.notFound('TEAM_MEMBER_NOT_FOUND', 'Anggota tim pengembang tidak ditemukan.');
-    await prisma.application_team_developers.delete({ where: { id: memberId } });
-    return null;
+    return this.deleteVersionRecord(
+      appId,
+      versionId,
+      prisma.application_team_developers,
+      memberId,
+      'TEAM_MEMBER_NOT_FOUND',
+      'Anggota tim pengembang tidak ditemukan.'
+    );
   }
 
   // Section 10: Documents
@@ -872,10 +903,8 @@ export class DocumentationService {
     });
     if (!doc) throw AppError.notFound('DOCUMENT_NOT_FOUND', 'Dokumen tidak ditemukan.');
 
-    const normalized = doc.file_path.replace(/^\/+/, '');
-    const absolutePath = path.join(process.cwd(), normalized);
-
-    if (!fs.existsSync(absolutePath)) {
+    const absolutePath = resolveSafeStoragePath(doc.file_path, 'storage/private');
+    if (!absolutePath || !fs.existsSync(absolutePath)) {
       throw AppError.notFound('PHYSICAL_FILE_MISSING', 'Berkas fisik dokumen tidak ditemukan di penyimpanan server.');
     }
 

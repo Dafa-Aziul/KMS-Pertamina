@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/config/database';
 import { AutoDocHelper } from '@/helpers/auto-doc.helper';
+import { syncAboutSection } from '@/helpers/section-sync.helper';
 import { calculateFileHash } from '@/utils/file-hash';
 import { SoldesImageMappingInput } from '@/validations/documentation.validation';
 
@@ -60,40 +61,7 @@ export class SoldesImportHelper {
     prefix: string,
     buffer: Buffer
   ): Promise<SavedPublicImageAsset | null> {
-    if (!buffer || buffer.length === 0) return null;
-
-    const destDir = path.join(
-      process.cwd(),
-      'storage',
-      'public',
-      'applications',
-      appId,
-      'versions',
-      versionId,
-      subFolder
-    );
-    if (!fs.existsSync(destDir)) {
-      fs.mkdirSync(destDir, { recursive: true });
-    }
-
-    const safePrefix =
-      prefix
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 48) || 'asset';
-    const diskFilename = `${Date.now()}-${crypto.randomUUID().substring(0, 8)}-${safePrefix}.png`;
-    const fullPath = path.join(destDir, diskFilename);
-
-    await fs.promises.writeFile(fullPath, buffer);
-    const fileHash = await calculateFileHash(fullPath);
-
-    return {
-      relativeUrl: `/storage/public/applications/${appId}/versions/${versionId}/${subFolder}/${diskFilename}`,
-      fileName: `${safePrefix}.png`,
-      fileSize: BigInt(buffer.length),
-      fileHash
-    };
+    return AutoDocHelper.savePublicImageBuffer(appId, versionId, subFolder, prefix, buffer, 'asset');
   }
 
   /**
@@ -203,48 +171,16 @@ export class SoldesImportHelper {
       // --- SECTION 1: ABOUT ---
       if (sectionSet.has(1) && parsedData?.section_1_about) {
         const sec1 = parsedData.section_1_about;
-        const overview = String(sec1.overview || '').trim();
-        const objective = String(sec1.objective || '').trim();
-        const targetUser = String(sec1.target_user || '').trim();
-
-        if (overview || objective || targetUser) {
-          const existing = await tx.application_about.findUnique({
-            where: { application_version_id: versionId }
-          });
-          if (!existing) {
-            await tx.application_about.create({
-              data: {
-                application_version_id: versionId,
-                overview: overview || objective || '-',
-                objective: objective || overview || '-',
-                target_user: targetUser || 'Pengguna Internal & Eksternal'
-              }
-            });
-            counts.about_updated = true;
-          } else if (isOverwrite) {
-            await tx.application_about.update({
-              where: { application_version_id: versionId },
-              data: {
-                overview: overview || existing.overview,
-                objective: objective || existing.objective,
-                target_user: targetUser || existing.target_user
-              }
-            });
-            counts.about_updated = true;
-          } else {
-            await tx.application_about.update({
-              where: { application_version_id: versionId },
-              data: {
-                overview: existing.overview?.trim() ? existing.overview : overview || existing.overview,
-                objective: existing.objective?.trim() ? existing.objective : objective || existing.objective,
-                target_user: existing.target_user?.trim()
-                  ? existing.target_user
-                  : targetUser || existing.target_user
-              }
-            });
-            counts.about_updated = true;
-          }
-        }
+        counts.about_updated = await syncAboutSection(
+          tx,
+          versionId,
+          {
+            overview: String(sec1.overview || '').trim(),
+            objective: String(sec1.objective || '').trim(),
+            targetUser: String(sec1.target_user || '').trim()
+          },
+          isOverwrite
+        );
       }
 
       // --- SECTION 2: INFORMATION ---
@@ -668,7 +604,7 @@ export class SoldesImportHelper {
       }
 
       return counts;
-    });
+    }, { timeout: 30000 });
 
     // --- SECTION 10: ATTACH ORIGINAL SOLDES DOCUMENT (SHA-256) ---
     let attachedDocument = null;

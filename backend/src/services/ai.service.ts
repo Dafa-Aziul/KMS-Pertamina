@@ -54,11 +54,15 @@ export class AiService {
 
       const publishedVersions = await prisma.application_versions.findMany({
         where: { status: VERSION_STATUS.PUBLISHED, is_active: true },
-        select: { id: true }
+        select: { id: true, application_id: true }
       });
 
       for (const v of publishedVersions) {
         try {
+          if (exists) {
+            const existingChunks = await VectorStore.getChunksByAppId(v.application_id, 1);
+            if (existingChunks.length > 0) continue;
+          }
           await AiIngestionHelper.indexPublishedVersion(v.id);
         } catch (indexErr) {
           console.warn(`[AiService] Failed to bootstrap published version ${v.id}:`, indexErr);
@@ -139,7 +143,7 @@ export class AiService {
       const isRbacInquiry = AiRagHelper.isRbacOrPermissionInquiry(enrichedQuery);
 
       // 4. Check RBAC-scoped LRU cache (bypassed for live RBAC queries so DB role changes reflect immediately)
-      const cacheKey = AiQueryCache.buildKey(enrichedQuery, allowedAppIds);
+      const cacheKey = AiQueryCache.buildKey(enrichedQuery, allowedAppIds, user.roleCode);
       const cachedHit = isRbacInquiry ? null : AiQueryCache.get(cacheKey);
 
       if (cachedHit) {
@@ -190,7 +194,7 @@ export class AiService {
           user.roleCode
         );
         for (const guideChunk of platformGuideChunks) {
-          candidateMap.set(guideChunk.source_label, guideChunk);
+          candidateMap.set(guideChunk.id, guideChunk);
         }
       }
 
@@ -198,13 +202,13 @@ export class AiService {
       if (isRbacInquiry) {
         const liveRbacChunk = await AiRagHelper.getLiveRbacContext(user);
         if (liveRbacChunk) {
-          candidateMap.set(liveRbacChunk.source_label, liveRbacChunk);
+          candidateMap.set(liveRbacChunk.id, liveRbacChunk);
         }
       }
 
       for (const rawChunk of rawCandidates) {
-        if (!candidateMap.has(rawChunk.source_label)) {
-          candidateMap.set(rawChunk.source_label, rawChunk);
+        if (!candidateMap.has(rawChunk.id)) {
+          candidateMap.set(rawChunk.id, rawChunk);
         }
       }
 
@@ -283,8 +287,11 @@ export class AiService {
           usedIndices.includes(c.index)
         );
 
-        const isConnectionError = accumulatedAnswer.includes('kendala koneksi');
-        if (!isRbacInquiry && !isConnectionError) {
+        const isProviderError =
+          /kendala koneksi|mengalami kendala|gangguan koneksi|tidak valid|telah habis|belum dikonfigurasi|tidak ada respon data/i.test(
+            accumulatedAnswer
+          );
+        if (!isRbacInquiry && !isProviderError) {
           AiQueryCache.set(cacheKey, {
             answer: accumulatedAnswer,
             citations: filteredCitations.length > 0 ? filteredCitations : citations,

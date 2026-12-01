@@ -1,8 +1,9 @@
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { SYSTEM_ROLES } from '@/constants/status';
-import { AppError } from '@/utils/app-error';
+import { AppError, assertFound } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { deleteFileSafe, deleteDirectorySafe } from '@/utils/file-hash';
@@ -48,25 +49,24 @@ export class ApplicationService {
     filters?: { projectId?: string; applicationType?: string; developmentStatus?: string }
   ) {
     const scopeWhere = ResourceScopeHelper.buildApplicationScopeWhere(user);
-    const andConditions: any[] = [];
+    const andConditions: Prisma.applicationsWhereInput[] = [
+      ...(Object.keys(scopeWhere).length > 0 ? [scopeWhere as Prisma.applicationsWhereInput] : []),
+      ...(filters?.projectId ? [{ project_id: filters.projectId }] : []),
+      ...(filters?.applicationType ? [{ application_type: filters.applicationType }] : []),
+      ...(filters?.developmentStatus ? [{ development_status: filters.developmentStatus }] : []),
+      ...(pagination.search
+        ? [
+            {
+              OR: [
+                { application_name: { contains: pagination.search } },
+                { description: { contains: pagination.search } }
+              ]
+            }
+          ]
+        : [])
+    ];
 
-    if (Object.keys(scopeWhere).length > 0) {
-      andConditions.push(scopeWhere);
-    }
-    if (filters?.projectId) andConditions.push({ project_id: filters.projectId });
-    if (filters?.applicationType) andConditions.push({ application_type: filters.applicationType });
-    if (filters?.developmentStatus) andConditions.push({ development_status: filters.developmentStatus });
-
-    if (pagination.search) {
-      andConditions.push({
-        OR: [
-          { application_name: { contains: pagination.search } },
-          { description: { contains: pagination.search } }
-        ]
-      });
-    }
-
-    const where: any = andConditions.length > 0 ? { AND: andConditions } : {};
+    const where: Prisma.applicationsWhereInput = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const [rows, total] = await Promise.all([
       prisma.applications.findMany({
@@ -80,7 +80,7 @@ export class ApplicationService {
               id: true,
               project_name: true,
               function_id: true,
-              team_leader_id: true,
+              pic_project_id: true,
               manager_id: true,
               vp_id: true,
               function: { select: { id: true, name: true } }
@@ -116,11 +116,11 @@ export class ApplicationService {
             id: true,
             project_name: true,
             function_id: true,
-            team_leader_id: true,
+            pic_project_id: true,
             manager_id: true,
             vp_id: true,
             function: { select: { id: true, name: true } },
-            team_leader: { select: { id: true, name: true, email: true } },
+            pic_project: { select: { id: true, name: true, email: true } },
             manager: { select: { id: true, name: true, email: true } },
             vp: { select: { id: true, name: true, email: true } }
           }
@@ -155,9 +155,7 @@ export class ApplicationService {
       }
     });
 
-    if (!item) {
-      throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-    }
+    assertFound(item, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
 
     return {
       ...ApplicationMapper.toApplicationDto(item, user),
@@ -184,9 +182,7 @@ export class ApplicationService {
     const project = await prisma.projects.findUnique({
       where: { id: input.project_id }
     });
-    if (!project) {
-      throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek induk yang dipilih tidak ditemukan.');
-    }
+    assertFound(project, 'PROJECT_NOT_FOUND', 'Proyek induk yang dipilih tidak ditemukan.');
 
     if (user.roleCode === SYSTEM_ROLES.MANAGER && project.function_id !== user.functionId) {
       throw AppError.forbidden('FORBIDDEN_RESOURCE', 'Manager hanya dapat membuat aplikasi pada proyek di divisinya.');
@@ -197,10 +193,10 @@ export class ApplicationService {
       user.roleCode !== SYSTEM_ROLES.VP &&
       user.roleCode !== SYSTEM_ROLES.MANAGER
     ) {
-      if (project.team_leader_id !== user.userId) {
+      if (project.pic_project_id !== user.userId) {
         throw AppError.forbidden(
           'FORBIDDEN_RESOURCE',
-          'Anda hanya dapat membuat aplikasi pada proyek yang ditugaskan kepada Anda sebagai Team Leader.'
+          'Anda hanya dapat membuat aplikasi pada proyek yang ditugaskan kepada Anda sebagai PIC Project.'
         );
       }
     }
@@ -253,7 +249,7 @@ export class ApplicationService {
               id: true,
               project_name: true,
               function_id: true,
-              team_leader_id: true,
+              pic_project_id: true,
               manager_id: true,
               vp_id: true,
               function: { select: { id: true, name: true } }
@@ -290,12 +286,11 @@ export class ApplicationService {
     iconFilename?: string
   ) {
     const existing = await prisma.applications.findUnique({ where: { id: appId } });
-    if (!existing) {
-      throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-    }
+    assertFound(existing, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
 
-    if (input.pic_id && input.pic_id !== existing.pic_id) {
-      await this.validateActiveUsers([input.pic_id], 'User PIC baru');
+    const newPicId = input.pic_id && input.pic_id !== existing.pic_id ? input.pic_id : null;
+    if (newPicId) {
+      await this.validateActiveUsers([newPicId], 'User PIC baru');
     }
 
     const newImageUrl = iconFilename
@@ -303,9 +298,9 @@ export class ApplicationService {
       : undefined;
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (input.pic_id && input.pic_id !== existing.pic_id) {
+      if (newPicId) {
         await tx.user_applications.createMany({
-          data: [{ application_id: appId, user_id: input.pic_id }],
+          data: [{ application_id: appId, user_id: newPicId }],
           skipDuplicates: true
         });
       }
@@ -327,7 +322,7 @@ export class ApplicationService {
               id: true,
               project_name: true,
               function_id: true,
-              team_leader_id: true,
+              pic_project_id: true,
               manager_id: true,
               vp_id: true,
               function: { select: { id: true, name: true } }
@@ -345,9 +340,9 @@ export class ApplicationService {
       deleteFileSafe(existing.image_url);
     }
 
-    if (input.pic_id && input.pic_id !== existing.pic_id) {
+    if (newPicId) {
       await NotificationHelper.notifyResourceAssignment({
-        targetUserIds: [input.pic_id],
+        targetUserIds: [newPicId],
         resourceType: 'APPLICATION',
         resourceId: updated.id,
         resourceName: updated.application_name,
@@ -392,9 +387,7 @@ export class ApplicationService {
       include: { versions: { select: { id: true, status: true } } }
     });
 
-    if (!existing) {
-      throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-    }
+    assertFound(existing, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
 
     const hasPublishedVersion = existing.versions.some((v) => v.status === 'PUBLISHED');
     if (hasPublishedVersion) {
@@ -413,9 +406,7 @@ export class ApplicationService {
 
   static async assignUsers(appId: string, input: AssignApplicationUsersInput) {
     const app = await prisma.applications.findUnique({ where: { id: appId } });
-    if (!app) {
-      throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-    }
+    assertFound(app, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
 
     await this.validateActiveUsers(input.user_ids, 'Anggota tim');
 
@@ -451,9 +442,7 @@ export class ApplicationService {
 
   static async removeUser(appId: string, userId: string, user?: UserSession) {
     const app = await prisma.applications.findUnique({ where: { id: appId } });
-    if (!app) {
-      throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-    }
+    assertFound(app, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
 
     if (app.pic_id === userId) {
       throw AppError.badRequest(
@@ -468,9 +457,7 @@ export class ApplicationService {
       }
     });
 
-    if (!assignment) {
-      throw AppError.notFound('MEMBER_NOT_FOUND', 'Pengguna tidak terdaftar sebagai anggota dalam aplikasi ini.');
-    }
+    assertFound(assignment, 'MEMBER_NOT_FOUND', 'Pengguna tidak terdaftar sebagai anggota dalam aplikasi ini.');
 
     await prisma.user_applications.delete({
       where: {

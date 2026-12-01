@@ -19,7 +19,7 @@ export const createProjectSchema = z.object({
   function_id: z
     .string({ required_error: 'ID divisi (function_id) wajib diisi.' })
     .uuid({ message: 'Format ID divisi tidak valid (harus UUID).' }),
-  team_leader_id: optionalUuidField('Team Leader'),
+  pic_project_id: optionalUuidField('PIC Project'),
   manager_id: optionalUuidField('Manager'),
   vp_id: optionalUuidField('Vice President'),
   description: z
@@ -40,7 +40,7 @@ export const updateProjectSchema = z.object({
     .string()
     .uuid({ message: 'Format ID divisi tidak valid (harus UUID).' })
     .optional(),
-  team_leader_id: optionalUuidField('Team Leader'),
+  pic_project_id: optionalUuidField('PIC Project'),
   manager_id: optionalUuidField('Manager'),
   vp_id: optionalUuidField('Vice President'),
   description: z

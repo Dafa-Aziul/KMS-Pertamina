@@ -142,7 +142,7 @@ export class DashboardService {
         applications_by_approval_tier_target: ApprovalMapper.mapGroupByCount(
           appsByTierTargetRaw,
           'approval_tier_target',
-          ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP']
+          ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP']
         ),
         applications_by_type: ApprovalMapper.mapGroupByCount(appsByTypeRaw, 'application_type'),
         versions_by_status: ApprovalMapper.mapGroupByCount(versionsByStatusRaw, 'status', [

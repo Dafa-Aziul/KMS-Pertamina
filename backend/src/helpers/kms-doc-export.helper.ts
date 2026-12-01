@@ -27,16 +27,16 @@ export class KmsDocExportHelper {
   static readPublicStorageFileAsBase64(relativeUrl?: string | null): string | null {
     if (!relativeUrl || !relativeUrl.trim()) return null;
     const cleanRel = relativeUrl.trim().replace(/^\/+/, '');
-    if (!cleanRel.startsWith('storage/')) return null;
+    if (!cleanRel.startsWith('storage/public/')) return null;
 
     const ext = path.extname(cleanRel).toLowerCase();
     if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
       return null;
     }
 
-    const storageRoot = path.resolve(process.cwd(), 'storage');
+    const storagePublicRoot = path.resolve(process.cwd(), 'storage', 'public');
     const resolvedPath = path.resolve(process.cwd(), cleanRel);
-    if (!resolvedPath.startsWith(storageRoot + path.sep)) {
+    if (!resolvedPath.startsWith(storagePublicRoot + path.sep)) {
       return null;
     }
 

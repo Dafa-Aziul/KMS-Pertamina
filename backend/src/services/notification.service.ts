@@ -7,7 +7,6 @@ import { NotificationHelper } from '@/helpers/notification.helper';
 
 export class NotificationService {
   static async getUnreadCount(userId: string): Promise<number> {
-    await NotificationHelper.syncPendingApprovalNotifications(userId);
     return await prisma.notifications.count({
       where: { user_id: userId, is_read: false, deleted_at: null }
     });

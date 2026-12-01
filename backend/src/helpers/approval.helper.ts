@@ -8,14 +8,14 @@ import {
 
 export const TIER_SEQUENCE: ApprovalTier[] = [
   APPROVAL_TIER.PIC,
-  APPROVAL_TIER.TEAM_LEADER,
+  APPROVAL_TIER.PIC_PROJECT,
   APPROVAL_TIER.MANAGER,
   APPROVAL_TIER.VP
 ];
 
 const TIER_LABELS: Record<ApprovalTier, string> = {
   [APPROVAL_TIER.PIC]: 'PIC Utama',
-  [APPROVAL_TIER.TEAM_LEADER]: 'Team Leader',
+  [APPROVAL_TIER.PIC_PROJECT]: 'PIC Project',
   [APPROVAL_TIER.MANAGER]: 'Manager',
   [APPROVAL_TIER.VP]: 'Vice President (VP)'
 };
@@ -26,7 +26,7 @@ export interface ApprovableAppScope {
   project_id: string;
   project: {
     function_id: string;
-    team_leader_id: string | null;
+    pic_project_id: string | null;
     manager_id: string | null;
     vp_id: string | null;
     vp?: { id: string; role?: { role_code: string } | null } | null;
@@ -37,7 +37,7 @@ export interface ApprovableAppScope {
 export interface ApprovalChainApp {
   pic_id: string | null;
   project: {
-    team_leader_id: string | null;
+    pic_project_id: string | null;
     manager_id: string | null;
     vp_id: string | null;
   };
@@ -98,7 +98,7 @@ export class ApprovalHelper {
 
   private static getTierAssigneeId(tier: ApprovalTier, app: ApprovalChainApp): string | null {
     if (tier === APPROVAL_TIER.PIC) return app.pic_id;
-    if (tier === APPROVAL_TIER.TEAM_LEADER) return app.project.team_leader_id;
+    if (tier === APPROVAL_TIER.PIC_PROJECT) return app.project.pic_project_id;
     if (tier === APPROVAL_TIER.MANAGER) return app.project.manager_id;
     if (tier === APPROVAL_TIER.VP) return app.project.vp_id;
     return null;
@@ -158,10 +158,10 @@ export class ApprovalHelper {
       if (pendingTier === APPROVAL_TIER.PIC) {
         throw AppError.forbidden('FORBIDDEN_RESOURCE', 'Hanya PIC Utama aplikasi yang dapat menyetujui tahap ini.');
       }
-      if (pendingTier === APPROVAL_TIER.TEAM_LEADER) {
+      if (pendingTier === APPROVAL_TIER.PIC_PROJECT) {
         throw AppError.forbidden(
           'FORBIDDEN_RESOURCE',
-          'Anda tidak terdaftar sebagai Team Leader pada proyek induk aplikasi ini.'
+          'Anda tidak terdaftar sebagai PIC Project pada proyek induk aplikasi ini.'
         );
       }
       if (pendingTier === APPROVAL_TIER.MANAGER) {

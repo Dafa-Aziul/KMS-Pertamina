@@ -42,8 +42,7 @@ if (env.NODE_ENV !== 'test') {
       const pad = (n: number) => String(n).padStart(2, '0');
       const timestamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 
-      const forwarded = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim();
-      const rawIp = forwarded || req.ip || req.socket?.remoteAddress || '-';
+      const rawIp = req.ip || req.socket?.remoteAddress || '-';
       const clientIp =
         rawIp === '::1' || rawIp === '::ffff:127.0.0.1'
           ? '127.0.0.1'
@@ -86,26 +85,36 @@ app.use(
 );
 
 // Static public media storage
-app.use('/storage/public', express.static(path.join(process.cwd(), 'storage', 'public')));
-
-// Swagger OpenAPI documentation
-app.get('/api-docs.json', (req: Request, res: Response) => {
-  res.setHeader('Content-Type', 'application/json');
-  res.send(swaggerSpec);
-});
 app.use(
-  '/api-docs',
-  swaggerUi.serve,
-  swaggerUi.setup(swaggerSpec, {
-    customSiteTitle: 'KMS Enterprise API Docs',
-    swaggerOptions: {
-      persistAuthorization: true,
-      withCredentials: true,
-      docExpansion: 'list',
-      filter: true
+  '/storage/public',
+  express.static(path.join(process.cwd(), 'storage', 'public'), {
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     }
   })
 );
+
+// Swagger OpenAPI documentation (non-production only)
+if (env.NODE_ENV !== 'production') {
+  app.get('/api-docs.json', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.send(swaggerSpec);
+  });
+  app.use(
+    '/api-docs',
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec, {
+      customSiteTitle: 'KMS Enterprise API Docs',
+      swaggerOptions: {
+        persistAuthorization: true,
+        withCredentials: true,
+        docExpansion: 'list',
+        filter: true
+      }
+    })
+  );
+}
 
 // API routes
 app.use('/api/v1', apiRouter);

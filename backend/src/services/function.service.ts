@@ -1,19 +1,20 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
-import { AppError } from '@/utils/app-error';
+import { AppError, assertFound } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { ProjectMapper } from '@/mappers';
 import { CreateFunctionInput, UpdateFunctionInput } from '@/validations/function.validation';
 
 export class FunctionService {
   static async listFunctions(pagination: PaginationParams) {
-    const where: any = {};
-
-    if (pagination.search) {
-      where.OR = [
-        { name: { contains: pagination.search } },
-        { description: { contains: pagination.search } }
-      ];
-    }
+    const where: Prisma.functionsWhereInput = pagination.search
+      ? {
+          OR: [
+            { name: { contains: pagination.search } },
+            { description: { contains: pagination.search } }
+          ]
+        }
+      : {};
 
     const [rows, total] = await Promise.all([
       prisma.functions.findMany({
@@ -51,9 +52,7 @@ export class FunctionService {
       }
     });
 
-    if (!item) {
-      throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
-    }
+    assertFound(item, 'FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
 
     return {
       ...ProjectMapper.toFunctionDto(item),
@@ -85,9 +84,7 @@ export class FunctionService {
 
   static async updateFunction(id: string, input: UpdateFunctionInput) {
     const existing = await prisma.functions.findUnique({ where: { id } });
-    if (!existing) {
-      throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
-    }
+    assertFound(existing, 'FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
 
     if (input.name && input.name !== existing.name) {
       const duplicate = await prisma.functions.findUnique({
@@ -120,9 +117,7 @@ export class FunctionService {
       }
     });
 
-    if (!existing) {
-      throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
-    }
+    assertFound(existing, 'FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
 
     if (existing._count.projects > 0 || existing._count.users > 0) {
       throw AppError.badRequest(

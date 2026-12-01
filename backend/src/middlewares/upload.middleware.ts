@@ -3,6 +3,29 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { Request } from 'express';
+import { AppError } from '@/utils/app-error';
+
+const UUID_OR_UNASSIGNED = /^(unassigned|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+const MIME_TO_ALLOWED_EXT: Record<string, string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+  'application/pdf': ['.pdf'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+  'application/msword': ['.doc'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+  'application/vnd.ms-excel': ['.xls'],
+  'application/zip': ['.zip'],
+  'application/x-zip-compressed': ['.zip']
+};
+
+function hasValidMimeAndExtension(file: Express.Multer.File, allowedMimes: string[]): boolean {
+  if (!allowedMimes.includes(file.mimetype)) return false;
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const allowedExts = MIME_TO_ALLOWED_EXT[file.mimetype];
+  return Boolean(allowedExts && allowedExts.includes(ext));
+}
 
 export type UploadTarget = 
   | 'project-image'
@@ -19,6 +42,14 @@ export function resolveUploadDestination(req: Request, target: UploadTarget): st
   const projectId = req.params.projectId || 'unassigned';
   const appId = req.params.appId || 'unassigned';
   const versionId = req.params.versionId || 'unassigned';
+
+  if (
+    !UUID_OR_UNASSIGNED.test(projectId) ||
+    !UUID_OR_UNASSIGNED.test(appId) ||
+    !UUID_OR_UNASSIGNED.test(versionId)
+  ) {
+    throw AppError.badRequest('INVALID_UPLOAD_PATH', 'Parameter path unggahan tidak valid.');
+  }
 
   let subPath = '';
 
@@ -49,7 +80,12 @@ export function resolveUploadDestination(req: Request, target: UploadTarget): st
       break;
   }
 
-  const fullPath = path.join(root, subPath);
+  const storageRoot = path.resolve(root, 'storage');
+  const fullPath = path.resolve(root, subPath);
+  if (!fullPath.startsWith(storageRoot + path.sep)) {
+    throw AppError.badRequest('INVALID_UPLOAD_PATH', 'Tujuan unggahan berada di luar direktori penyimpanan.');
+  }
+
   if (!fs.existsSync(fullPath)) {
     fs.mkdirSync(fullPath, { recursive: true });
   }
@@ -81,11 +117,11 @@ export const uploadImage = (target: 'project-image' | 'app-icon' | 'version-scre
     storage: createDiskStorage(target),
     limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
     fileFilter: (req, file, cb) => {
-      const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
-      if (allowedMimes.includes(file.mimetype)) {
+      const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+      if (hasValidMimeAndExtension(file, allowedMimes)) {
         cb(null, true);
       } else {
-        cb(new Error('INVALID_IMAGE_FORMAT: Format gambar tidak didukung. Gunakan JPEG, PNG, WEBP, atau SVG.'));
+        cb(new Error('INVALID_IMAGE_FORMAT: Format gambar tidak didukung. Gunakan JPEG, PNG, atau WEBP.'));
       }
     }
   });
@@ -106,7 +142,7 @@ export const uploadDocument = multer({
       'image/png',
       'image/jpeg'
     ];
-    if (allowedMimes.includes(file.mimetype)) {
+    if (hasValidMimeAndExtension(file, allowedMimes)) {
       cb(null, true);
     } else {
       cb(new Error('INVALID_DOCUMENT_FORMAT: Format dokumen tidak didukung. Gunakan PDF, DOCX, XLSX, ZIP, PNG, atau JPEG.'));
@@ -122,13 +158,12 @@ export const uploadRoleUseCaseFiles = multer({
       'image/jpeg',
       'image/png',
       'image/webp',
-      'image/svg+xml',
       'application/pdf'
     ];
-    if (allowedMimes.includes(file.mimetype)) {
+    if (hasValidMimeAndExtension(file, allowedMimes)) {
       cb(null, true);
     } else {
-      cb(new Error('INVALID_ROLE_USECASE_FORMAT: Format berkas tidak didukung. Gunakan PNG, JPG, WEBP, SVG, atau PDF.'));
+      cb(new Error('INVALID_ROLE_USECASE_FORMAT: Format berkas tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.'));
     }
   }
 });
@@ -141,13 +176,12 @@ export const uploadArchitectureDiagramFiles = multer({
       'image/jpeg',
       'image/png',
       'image/webp',
-      'image/svg+xml',
       'application/pdf'
     ];
-    if (allowedMimes.includes(file.mimetype)) {
+    if (hasValidMimeAndExtension(file, allowedMimes)) {
       cb(null, true);
     } else {
-      cb(new Error('INVALID_ARCH_DIAGRAM_FORMAT: Format berkas tidak didukung. Gunakan PNG, JPG, WEBP, SVG, atau PDF.'));
+      cb(new Error('INVALID_ARCH_DIAGRAM_FORMAT: Format berkas tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.'));
     }
   }
 });

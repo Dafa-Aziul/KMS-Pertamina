@@ -36,11 +36,7 @@ export class AuthController {
         },
         200
       );
-    } catch (err: any) {
-      if (err.statusCode && err.errorConstant) {
-        ApiResponse.error(res, err.message, err.errorConstant, err.statusCode);
-        return;
-      }
+    } catch (err) {
       next(err);
     }
   }
@@ -61,11 +57,7 @@ export class AuthController {
       const profile = await AuthService.getProfile(userId);
 
       ApiResponse.success(res, 'Profil sesi pengguna berhasil diambil.', profile, 200);
-    } catch (err: any) {
-      if (err.statusCode && err.errorConstant) {
-        ApiResponse.error(res, err.message, err.errorConstant, err.statusCode);
-        return;
-      }
+    } catch (err) {
       next(err);
     }
   }
@@ -78,11 +70,7 @@ export class AuthController {
       await AuthService.changePassword(userId, validatedInput);
 
       ApiResponse.success(res, 'Password berhasil diperbarui.', null, 200);
-    } catch (err: any) {
-      if (err.statusCode && err.errorConstant) {
-        ApiResponse.error(res, err.message, err.errorConstant, err.statusCode);
-        return;
-      }
+    } catch (err) {
       next(err);
     }
   }

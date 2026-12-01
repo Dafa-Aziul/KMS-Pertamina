@@ -27,7 +27,7 @@ export class AiQueryCache {
   private static readonly MAX_ENTRIES = 200;
   private static readonly TTL_MS = 15 * 60 * 1000; // 15 minutes
 
-  static buildKey(query: string, allowedAppIds: string[] | 'ALL'): string {
+  static buildKey(query: string, allowedAppIds: string[] | 'ALL', roleCode = 'UNKNOWN'): string {
     const normalizedQuery = query
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s]/gu, ' ')
@@ -36,8 +36,8 @@ export class AiQueryCache {
 
     const scopeSignature =
       allowedAppIds === 'ALL'
-        ? 'SCOPE:ALL'
-        : `SCOPE:${[...allowedAppIds].sort().join(',')}`;
+        ? `ROLE:${roleCode}|SCOPE:ALL`
+        : `ROLE:${roleCode}|SCOPE:${[...allowedAppIds].sort().join(',')}`;
 
     return crypto
       .createHash('sha256')

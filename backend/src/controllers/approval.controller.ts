@@ -55,7 +55,7 @@ export class ApprovalController {
     try {
       const { versionId } = req.params;
       const validated = approvalActionSchema.parse(req.body);
-      const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || '127.0.0.1';
+      const ipAddress = req.ip || req.socket?.remoteAddress || '127.0.0.1';
       const userAgent = req.headers['user-agent'] || 'Unknown-Client';
 
       const result = await ApprovalService.processApprovalAction(versionId, validated, req.user!, {

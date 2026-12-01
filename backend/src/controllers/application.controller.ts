@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
-import fs from 'fs';
 import { ApplicationService } from '@/services/application.service';
 import { VersionService } from '@/services/version.service';
 import { ApiResponse } from '@/utils/api-response';
+import { cleanupUploadedFiles } from '@/utils/file-hash';
 import { parsePaginationParams } from '@/utils/pagination';
 import {
   createApplicationSchema,
@@ -14,7 +14,13 @@ import {
 export class ApplicationController {
   static async list(req: Request, res: Response, next: NextFunction) {
     try {
-      const pagination = parsePaginationParams(req.query);
+      const pagination = parsePaginationParams(req.query, 'created_at', [
+        'created_at',
+        'updated_at',
+        'application_name',
+        'application_type',
+        'development_status'
+      ]);
       const filters = {
         projectId: req.query.project_id as string | undefined,
         applicationType: req.query.application_type as string | undefined,
@@ -70,10 +76,7 @@ export class ApplicationController {
         201
       );
     } catch (error) {
-      // Clean up uploaded file on error
-      if (req.file?.path && fs.existsSync(req.file.path)) {
-        try { fs.unlinkSync(req.file.path); } catch {}
-      }
+      cleanupUploadedFiles(req);
       next(error);
     }
   }
@@ -97,9 +100,7 @@ export class ApplicationController {
         data
       );
     } catch (error) {
-      if (req.file?.path && fs.existsSync(req.file.path)) {
-        try { fs.unlinkSync(req.file.path); } catch {}
-      }
+      cleanupUploadedFiles(req);
       next(error);
     }
   }
@@ -155,7 +156,13 @@ export class ApplicationController {
   static async listVersions(req: Request, res: Response, next: NextFunction) {
     try {
       const { appId } = req.params;
-      const pagination = parsePaginationParams(req.query);
+      const pagination = parsePaginationParams(req.query, 'created_at', [
+        'created_at',
+        'updated_at',
+        'version_number',
+        'status',
+        'is_active'
+      ]);
       const statusFilter = req.query.status as string | undefined;
 
       const result = await VersionService.listVersions(appId, pagination, statusFilter);
@@ -207,7 +214,7 @@ export class ApplicationController {
   static async submitVersion(req: Request, res: Response, next: NextFunction) {
     try {
       const { appId, versionId } = req.params;
-      const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || '127.0.0.1';
+      const ipAddress = req.ip || req.socket?.remoteAddress || '127.0.0.1';
       const userAgent = req.headers['user-agent'] || 'Unknown-Client';
       const comments = req.body?.comments as string | undefined;
 
@@ -219,7 +226,7 @@ export class ApplicationController {
 
       return ApiResponse.success(
         res,
-        'Versi dokumen berhasil diajukan dan ditandatangani secara kriptografi oleh PIC (Tier 1).',
+        'Versi dokumen berhasil diajukan untuk peninjauan (IN_REVIEW) dan menunggu persetujuan Tier 1 (PIC).',
         data
       );
     } catch (error) {

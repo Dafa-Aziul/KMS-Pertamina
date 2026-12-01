@@ -37,4 +37,14 @@ export class AppError extends Error {
   }
 }
 
+export function assertFound<T>(
+  value: T | null | undefined,
+  errorConstant: string,
+  message: string
+): asserts value is T {
+  if (value === null || value === undefined) {
+    throw AppError.notFound(errorConstant, message);
+  }
+}
+
 export default AppError;
