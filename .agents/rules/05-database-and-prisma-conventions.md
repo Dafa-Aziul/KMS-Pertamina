@@ -22,7 +22,7 @@ All database operations and models in KMS **MUST** adhere to the following rules
   - `functions` cannot be deleted if projects or users are linked.
   - `roles` cannot be deleted if users or permissions are assigned.
 * **Optional References (`onDelete: SetNull`)**:
-  - Approver / creator assignments in `projects` (`team_leader_id`, `manager_id`, `vp_id`).
+  - Approver / creator assignments in `projects` (`pic_project_id`, `manager_id`, `vp_id`).
 
 ---
 

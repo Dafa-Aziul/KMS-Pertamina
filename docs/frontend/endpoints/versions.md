@@ -161,8 +161,8 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 ### `POST /applications/:appId/versions/:versionId/submit` — Ajukan Versi ke Review
 
 - **Tujuan:** Mengajukan versi berstatus `DRAFT` atau `REJECTED` ke tahap peninjauan berjenjang (`IN_REVIEW`).
-  - Dapat dieksekusi oleh **PIC Utama (`app.pic_id`)**, **anggota pengembang aplikasi (`user_applications`)**, **Team Leader proyek (`project.team_leader_id`)**, atau **`ROLE_SUPER_ADMIN`**.
-  - Backend memvalidasi kelengkapan **10 seksi dokumentasi** dan kelengkapan **rantai pejabat persetujuan** hingga `app.approval_tier_target` (jika ada jabatan `pic_id` / `team_leader_id` / `manager_id` / `vp_id` yang masih kosong, pengajuan ditolak dengan `422 INCOMPLETE_APPROVAL_CHAIN`).
+  - Dapat dieksekusi oleh **PIC Utama (`app.pic_id`)**, **anggota pengembang aplikasi (`user_applications`)**, **PIC Project (`project.pic_project_id`)**, atau **`ROLE_SUPER_ADMIN`**.
+  - Backend memvalidasi kelengkapan **10 seksi dokumentasi** dan kelengkapan **rantai pejabat persetujuan** hingga `app.approval_tier_target` (jika ada jabatan `pic_id` / `pic_project_id` / `manager_id` / `vp_id` yang masih kosong, pengajuan ditolak dengan `422 INCOMPLETE_APPROVAL_CHAIN`).
   - Mengubah status versi murni menjadi **`IN_REVIEW`** **tanpa** auto-approve Tier 1 (`PIC`) dan **tanpa** auto-publish, lalu memicu notifikasi `APPROVAL_REQUIRED` atau `VERSION_RESUBMITTED` ke **Tier 1 (`PIC`)**.
 - **Auth/Guard:** `authGuard` · `requireResourceAccess('application')` · validasi pemanggil di `VersionService.submitForReview`
 - **Content-Type:** `application/json`
@@ -210,7 +210,7 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
 | `400` | `INVALID_VERSION_STATE` | Versi sudah `IN_REVIEW` atau `PUBLISHED` |
-| `403` | `FORBIDDEN` | Pemanggil bukan `app.pic_id`, anggota `user_applications`, `project.team_leader_id`, maupun Super Admin |
+| `403` | `FORBIDDEN` | Pemanggil bukan `app.pic_id`, anggota `user_applications`, `project.pic_project_id`, maupun Super Admin |
 | `404` | `VERSION_NOT_FOUND` | Versi tidak ditemukan |
 | `422` | `INCOMPLETE_SECTIONS` / `INCOMPLETE_APPROVAL_CHAIN` | Masih ada seksi dokumentasi yang kosong atau pejabat pada rantai approval sampai `approval_tier_target` belum ditugaskan |
 

@@ -6,7 +6,7 @@ Menjelaskan urutan pembuatan dan pengelolaan struktur inti KMS dari level Divisi
 - **Aktor:**
   - **Super Admin / VP**: Mengelola Divisi (`Function`), Proyek lintas divisi, dan Aplikasi.
   - **Manager**: Membuat & mengelola Proyek serta Aplikasi di dalam divisinya sendiri.
-  - **Team Leader**: Mengelola Proyek yang dipimpinnya dan membuat Aplikasi di dalam proyek tersebut.
+  - **PIC Project**: Mengelola Proyek yang dipimpinnya dan membuat Aplikasi di dalam proyek tersebut.
   - **PIC Lead Developer**: Mengelola Aplikasi yang ditugaskan kepadanya & mengisi versi `1.0.0` `DRAFT`.
 
 ## 2. Prasyarat
@@ -20,7 +20,7 @@ Menjelaskan urutan pembuatan dan pengelolaan struktur inti KMS dari level Divisi
 
 ```mermaid
 sequenceDiagram
-    actor Admin as Admin / Manager / TL
+    actor Admin as Admin / Manager / PIC Project
     participant FE as Frontend
     participant API as KMS Backend
 
@@ -31,9 +31,9 @@ sequenceDiagram
 
     Note over Admin,API: Tahap 2: Buat Proyek & Tetapkan Pejabat Approval
     FE->>API: GET /api/v1/users/options?function_id=...
-    API-->>FE: Daftar kandidat Team Leader, Manager, VP
+    API-->>FE: Daftar kandidat PIC Project, Manager, VP
     Admin->>FE: Submit Form Proyek
-    FE->>API: POST /api/v1/projects { project_name, function_id, team_leader_id, manager_id, vp_id }
+    FE->>API: POST /api/v1/projects { project_name, function_id, pic_project_id, manager_id, vp_id }
     API-->>FE: 201 Created (project.id)
     opt Upload Banner Proyek (Opsional)
         FE->>API: POST /api/v1/projects/:projectId/upload-image (FormData: image)
@@ -54,10 +54,10 @@ sequenceDiagram
    - Ambil daftar divisi dari `GET /functions?limit=100`.
      - Jika user yang login adalah `ROLE_MANAGER`, kunci/pre-select `function_id` ke divisi milik Manager tersebut karena Manager hanya diizinkan membuat proyek di divisinya sendiri.
    - Ambil daftar kandidat pejabat dari `GET /users/options`:
-     - Dropdown **Team Leader**: bisa difilter `?role_code=ROLE_TEAM_LEADER` (atau tampilkan semua user aktif).
+     - Dropdown **PIC Project**: bisa difilter `?role_code=ROLE_PIC_PROJECT` (atau tampilkan semua user aktif).
      - Dropdown **Manager**: `?role_code=ROLE_MANAGER`.
      - Dropdown **VP**: `?role_code=ROLE_VP`.
-   - **Penting untuk Approval Flow:** Ingatkan user di UI bahwa pejabat `team_leader`, `manager`, dan `vp` yang dipasang pada Proyek akan menjadi **Approver Tier 2, Tier 3, dan Tier 4** untuk seluruh aplikasi di dalam proyek tersebut.
+   - **Penting untuk Approval Flow:** Ingatkan user di UI bahwa pejabat `pic_project`, `manager`, dan `vp` yang dipasang pada Proyek akan menjadi **Approver Tier 2, Tier 3, dan Tier 4** untuk seluruh aplikasi di dalam proyek tersebut.
    - Karena `POST /projects` menerima JSON murni, jika di form Create Project ada input file gambar sampul (`image`), lakukan **2 langkah berurutan**: panggil `POST /projects` dulu, lalu jika ada file, lanjut panggil `POST /projects/:projectId/upload-image` menggunakan `id` dari response pertama.
 
 2. **Form Create Application (Mendukung Single-Request Multipart!)**
@@ -86,7 +86,7 @@ export async function createApplicationWithIcon(payload: {
   application_name: string;
   application_type: 'WEB_APPLICATION' | 'MOBILE_APPLICATION' | 'BACKEND_SERVICE' | 'INTEGRATION_SYSTEM';
   pic_id: string;
-  approval_tier_target?: 'PIC' | 'TEAM_LEADER' | 'MANAGER' | 'VP';
+  approval_tier_target?: 'PIC' | 'PIC_PROJECT' | 'MANAGER' | 'VP';
   development_status?: 'DEVELOPMENT' | 'PRODUCTION' | 'MAINTENANCE' | 'DEPRECATED';
   description?: string;
   iconFile?: File | null;
@@ -110,6 +110,6 @@ export async function createApplicationWithIcon(payload: {
 ```
 
 ## 7. Checklist Implementasi FE
-- [ ] Gunakan `GET /users/options` untuk semua dropdown pemilihan PIC, Team Leader, Manager, dan VP.
+- [ ] Gunakan `GET /users/options` untuk semua dropdown pemilihan PIC, PIC Project, Manager, dan VP.
 - [ ] Untuk Create Project + Banner: panggil `POST /projects` lalu `POST /projects/:id/upload-image`.
 - [ ] Untuk Create Application + Icon: cukup satu kali panggil `POST /applications` dengan `FormData` (field file bernama `icon`).

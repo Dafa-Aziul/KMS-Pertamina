@@ -33,7 +33,7 @@ Platform KMS menyediakan 11 modul dan fitur utama yang saling terintegrasi:
 
 ### 4. Manajemen Proyek (`/projects`)
 - Pengelolaan wadah proyek di bawah Divisi/Function korporat (misal: IT Digital, Finance, HC).
-- Penetapan struktur pimpinan proyek berjenjang: **Team Leader**, **Manager**, dan **Vice President (VP)**.
+- Penetapan struktur pimpinan proyek berjenjang: **PIC Project**, **Manager**, dan **Vice President (VP)**.
 - Unggah langsung gambar banner/sampul proyek via single-endpoint.
 
 ### 5. Manajemen Aplikasi (`/applications`)
@@ -63,14 +63,14 @@ Setiap aplikasi mendokumentasikan 10 aspek teknis lengkap:
 ### 8. Alur Persetujuan Berjenjang (Sequential Multi-Tier Approval `/approvals`)
 - PIC mengajukan review versi DRAFT yang sudah lengkap.
 - Peninjauan berurutan 3 tingkatan kepemimpinan:
-  - **Tier 1 — Team Leader**: Pemeriksaan teknis dan fitur.
+  - **Tier 1 — PIC Project**: Pemeriksaan teknis dan fitur.
   - **Tier 2 — Manager**: Pemeriksaan keselarasan proses bisnis dan integrasi.
   - **Tier 3 — Vice President (VP)**: Otorisasi final eksekutif.
 - Setiap persetujuan dibubuhi tanda tangan digital **HMAC-SHA256** dan hash snapshot Canonical JSON.
 - **Auto-Publish Transition**: Begitu approver tingkat terakhir (VP) menyetujui, versi langsung terpublikasi resmi (*PUBLISHED*), mengarsipkan versi lama, dan memicu pengindeksan AI.
 
 ### 9. Manajemen Role dan Hak Akses Dinamis (2-Tier Dynamic RBAC `/admin/roles`)
-- Kombinasi Master Roles (`SUPER_ADMIN`, `VP`, `MANAGER`, `TEAM_LEADER`, `DEVELOPER`) dan izin aksi berbutir halus (PBAC granular).
+- Kombinasi Master Roles (`SUPER_ADMIN`, `VP`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER`) dan izin aksi berbutir halus (PBAC granular).
 - **In-Memory PermissionCache**: Validasi hak akses berlangsung dalam 0 milidetik.
 - **Contextual PIC Engine**: PIC aplikasi secara otomatis mendapatkan hak kelola penuh atas aplikasi yang ditugaskan kepadanya.
 

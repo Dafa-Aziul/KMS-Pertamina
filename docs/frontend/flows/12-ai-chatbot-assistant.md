@@ -3,7 +3,7 @@
 ## 1. Tujuan & Aktor
 Menjelaskan arsitektur dan panduan implementasi frontend untuk fitur **AI Knowledge Assistant (Chatbot)** yang mengintegrasikan pencarian vektor dokumen (*Hybrid RAG*) dengan aliran teks *real-time* via **Server-Sent Events (SSE)**.
 
-- **Aktor:** Seluruh pengguna terautentikasi (Developer, Lead Developer / PIC, Team Leader, Manager, VP, Auditor).
+- **Aktor:** Seluruh pengguna terautentikasi (Developer, Lead Developer / PIC, PIC Project, Manager, VP, Auditor).
 - **Prinsip Keamanan:** Pengguna hanya dapat memperoleh informasi dari aplikasi yang diizinkan sesuai `ResourceScopeHelper` (Strict Zero-Trust RBAC).
 
 ---

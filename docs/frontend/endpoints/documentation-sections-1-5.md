@@ -156,7 +156,7 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
 {
   "overview": "Sistem manajemen pengetahuan teknis lintas divisi.",
   "objective": "Menstandarkan dokumentasi aplikasi dan jejak audit persetujuan.",
-  "target_user": "Developer, Team Leader, Manager, VP"
+  "target_user": "Developer, PIC Project, Manager, VP"
 }
 ```
 

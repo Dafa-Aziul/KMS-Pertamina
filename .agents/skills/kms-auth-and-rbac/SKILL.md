@@ -3,7 +3,7 @@ name: kms-auth-and-rbac
 description: >-
   Use this skill when implementing, testing, or modifying the backend Authentication (HttpOnly JWT Cookies)
   and 2-Tier Dynamic RBAC engine in KMS, including In-Memory PermissionCache (0 ms Action Guard),
-  Hierarchical Resource Scoping (VP cross-function, Manager per function, Team Leader per project, PIC per app),
+  Hierarchical Resource Scoping (VP cross-function, Manager per function, PIC Project per project, PIC per app),
   runtime permission mutation, dynamic delegation matrix, and frontend sync contracts.
 ---
 
@@ -39,8 +39,8 @@ Evaluated via the enterprise organizational tree across 4 tiers:
 │    - Automatically unlocks ALL Projects and Applications inside their       │
 │      assigned Division (users.function_id == projects.function_id).         │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ 4. TEAM LEADER (projects.team_leader_id) — Project-Level Scope              │
-│    - Appointed directly on `projects.team_leader_id`.                       │
+│ 4. PIC PROJECT (projects.pic_project_id) — Project-Level Scope              │
+│    - Appointed directly on `projects.pic_project_id`.                       │
 │    - Automatically unlocks the Project and ALL Applications inside it.      │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ 5. CONTEXTUAL PIC vs APPLICATION MEMBER (`pic_id` vs `user_applications`)   │
@@ -56,7 +56,7 @@ Evaluated via the enterprise organizational tree across 4 tiers:
 │      `can_create_version`, etc.) so the Frontend renders buttons dynamically│
 │      with zero hardcoded role checks.                                       │
 │    - Note: 4-tier approval actions are hardcoded via explicit assignment    │
-│      only (`pic_id`, `team_leader_id`, `manager_id`, `vp_id`) with strict   │
+│      only (`pic_id`, `pic_project_id`, `manager_id`, `vp_id`) with strict   │
 │      audit (no `APPROVAL_ACTION_*` PBAC and no `ROLE_SUPER_ADMIN` bypass).  │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -67,7 +67,7 @@ Evaluated via the enterprise organizational tree across 4 tiers:
 
 All features are governed by granular permissions in the `permissions` table. Super Admin can toggle any checkbox at runtime:
 
-| Feature / Modul | Default Super Admin | Default VP | Default Manager | Default Team Leader | Default PIC | Custom Role (e.g. HR / Auditor) |
+| Feature / Modul | Default Super Admin | Default VP | Default Manager | Default PIC Project | Default PIC | Custom Role (e.g. HR / Auditor) |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Role Management** (`/roles`) | ☑️ Full CRUD | ❌ No Access | ❌ *(Delegatable)* | ❌ No Access | ❌ No Access | ❌ *(Delegatable)* |
 | **User Management** (`/users`) | ☑️ Full CRUD | ❌ No Access | ❌ *(Delegatable)* | ❌ No Access | ❌ No Access | ☑️ *(Can be assigned to HR)* |
@@ -77,9 +77,9 @@ All features are governed by granular permissions in the `permissions` table. Su
 | **10 Seksi Dokumen Teknis** | ☑️ Full CRUD | 👁️ View All | ☑️ Review & Edit | ☑️ Review & Edit | ✏️ Isi & Edit Draf | 👁️ View Only |
 
 *Key Enforcement Directives:*
-1. **Default Lockdown of Admin Modules:** By default, neither VP, Manager, Team Leader, nor PIC have access to User Management (`/users`) or Role Management (`/roles`). These menus and pages are completely hidden in the frontend and blocked with `403 FORBIDDEN` on the backend.
+1. **Default Lockdown of Admin Modules:** By default, neither VP, Manager, PIC Project, nor PIC have access to User Management (`/users`) or Role Management (`/roles`). These menus and pages are completely hidden in the frontend and blocked with `403 FORBIDDEN` on the backend.
 2. **Dynamic Delegation by Super Admin:** Super Admin can grant `USER_VIEW`, `USER_CREATE`, `ROLE_VIEW`, etc., or `PROJECT_CREATE` to ANY role at runtime (e.g., delegating User Management to an HR Specialist or Department Manager).
-3. **Project View-Only Mode:** Team Leader and PIC default to `PROJECT_VIEW` (View-Only). In the frontend, the project catalog is visible, but the `[+ Create Project]` button is hidden. Any manual `POST /projects` request is blocked by Guard 2 (`requirePermission('PROJECT_CREATE')`).
+3. **Project View-Only Mode:** PIC Project and PIC default to `PROJECT_VIEW` (View-Only). In the frontend, the project catalog is visible, but the `[+ Create Project]` button is hidden. Any manual `POST /projects` request is blocked by Guard 2 (`requirePermission('PROJECT_CREATE')`).
 4. **Guard 3 Scope Applicability:** Guard 3 (`requireResourceAccess`) applies ONLY to hierarchical resources (`project` and `application`). Administrative modules (`/users`, `/roles`, `/functions`) are global and are guarded exclusively by Guard 1 (`authGuard`) and Guard 2 (`requirePermission`).
 
 ---
@@ -105,7 +105,7 @@ erDiagram
 #### 1. `roles` (System Role Catalog)
 - `id` (VARCHAR(36), PK)
 - `name` (VARCHAR(100), e.g. "Department Manager")
-- `role_code` (VARCHAR(50), UNIQUE: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER`)
+- `role_code` (VARCHAR(50), UNIQUE: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_PIC_PROJECT`, `ROLE_DEVELOPER`)
 - `description` (TEXT)
 - Note: **PIC** is NOT a static system role; it is a contextual per-application appointment (`applications.pic_id`).
 
@@ -141,7 +141,7 @@ erDiagram
 - `user_id` (VARCHAR(36), FK `users.id`)
 - `application_id` (VARCHAR(36), FK `applications.id`)
 - `@@unique([user_id, application_id])`
-- Note: Project leadership (`team_leader_id`, `manager_id`, `vp_id`) is stored directly on `projects`, and Application PIC (`pic_id`) is stored directly on `applications` (and synced to `user_applications`). There is no `user_projects` table.
+- Note: Project leadership (`pic_project_id`, `manager_id`, `vp_id`) is stored directly on `projects`, and Application PIC (`pic_id`) is stored directly on `applications` (and synced to `user_applications`). There is no `user_projects` table.
 
 ---
 
@@ -235,7 +235,7 @@ export function requirePermission(permissionCode: string) {
 ---
 
 ### 4.3. Guard 3: Hierarchical Resource Scoping Guard (`src/middlewares/resource.middleware.ts`)
-Implements the 4-tier organizational access logic: VP $\rightarrow$ Manager $\rightarrow$ Team Leader $\rightarrow$ PIC.
+Implements the 4-tier organizational access logic: VP $\rightarrow$ Manager $\rightarrow$ PIC Project $\rightarrow$ PIC.
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
@@ -263,7 +263,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
       // Fetch parent project and function of the application
       const app = await prisma.applications.findUnique({
         where: { id: appId },
-        select: { id: true, pic_id: true, project_id: true, project: { select: { function_id: true, team_leader_id: true, manager_id: true, vp_id: true } } }
+        select: { id: true, pic_id: true, project_id: true, project: { select: { function_id: true, pic_project_id: true, manager_id: true, vp_id: true } } }
       });
 
       if (!app) {
@@ -276,8 +276,8 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Application does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Project Structural Leaders (Team Leader / Manager / VP of parent project)
-      if (app.project.team_leader_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) {
+      // 3. Project Structural Leaders (PIC Project / Manager / VP of parent project)
+      if (app.project.pic_project_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) {
         return next();
       }
 
@@ -300,7 +300,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const project = await prisma.projects.findUnique({
         where: { id: projectId },
-        select: { id: true, function_id: true, team_leader_id: true, manager_id: true, vp_id: true }
+        select: { id: true, function_id: true, pic_project_id: true, manager_id: true, vp_id: true }
       });
 
       if (!project) {
@@ -314,7 +314,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
       }
 
       // 3. Project Structural Leader Rule
-      if (project.team_leader_id === userId || project.manager_id === userId || project.vp_id === userId) {
+      if (project.pic_project_id === userId || project.manager_id === userId || project.vp_id === userId) {
         return next();
       }
 
@@ -464,7 +464,7 @@ Returns the user identity and flat array of authorized permission codes:
 1. **Dynamic Navigation Sidebar:**
    - Menus with `permission: 'USER_VIEW'` or `permission: 'ROLE_VIEW'` are hidden completely if not in `permissions` array.
 2. **Action Buttons:**
-   - Create Project button `[+ Tambah Proyek]` renders only if `can('PROJECT_CREATE')` is true. If Team Leader/PIC only has `PROJECT_VIEW`, the button is omitted.
+   - Create Project button `[+ Tambah Proyek]` renders only if `can('PROJECT_CREATE')` is true. If PIC Project/PIC only has `PROJECT_VIEW`, the button is omitted.
 3. **Global 403 Response Interceptor:**
    - If Super Admin revokes permissions while a user is active, the next API call returns `403 FORBIDDEN`. The frontend interceptor triggers `refreshPermissions()` and immediately removes the revoked action buttons/menus from view.
 
@@ -496,6 +496,6 @@ When implementing or reviewing changes to Auth and RBAC:
 3. **[ ] Project View Only:** Verify a role with only `PROJECT_VIEW` can query `GET /projects` but receives `403` on `POST /projects`.
 4. **[ ] VP Cross-Function:** Verify `ROLE_VP` can view/edit projects across any `function_id`.
 5. **[ ] Manager & Below-VP Division Boundary:** Verify `ROLE_MANAGER` CAN access projects in their division and CANNOT access projects belonging to other divisions (`403 FORBIDDEN_RESOURCE`), `?function_id=` on `GET /projects` never overwrites division scope (`AND`-combined), and no role below `ROLE_VP` can create or move a project to another division.
-6. **[ ] Team Leader Project Boundary:** Verify Team Leader assigned to Project A can access all applications in Project A, but gets `403` when accessing applications in Project B.
+6. **[ ] PIC Project Project Boundary:** Verify PIC Project assigned to Project A can access all applications in Project A, but gets `403` when accessing applications in Project B.
 7. **[ ] PIC Application Boundary:** Verify PIC assigned to Application 1 gets `403` when accessing Application 2.
 8. **[ ] Zero DB Overhead:** Verify Guard 2 (`requirePermission`) does NOT invoke Prisma queries during request handling (reads strictly from `PermissionCache`).

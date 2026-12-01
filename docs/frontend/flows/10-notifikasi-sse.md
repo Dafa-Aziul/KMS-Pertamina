@@ -15,8 +15,8 @@ Setiap aksi backend yang relevan memicu penulisan notifikasi ke DB sekaligus pus
 | **2** | `VERSION_RESUBMITTED` | Versi yang pernah ditolak selesai direvisi & diajukan lagi | **Tier 1 (`PIC`)** & penolak sebelumnya (jika di luar Tier 1) |
 | **3** | `VERSION_APPROVED` | Suatu tier berhasil disetujui (sebelum tier akhir) | PIC Utama & pembuat versi |
 | **4** | `VERSION_REJECTED` | Versi ditolak oleh approver tier mana pun | PIC Utama, author, anggota app, dan approver sebelumnya |
-| **5** | `VERSION_PUBLISHED` | Versi berhasil disetujui di tier akhir | PIC, Team Leader, Manager, VP, dan semua anggota aplikasi |
-| **6** | `VERSION_DRAFT_CREATED` | Versi draft baru dibuka via `addVersion` | PIC, Team Leader, dan anggota tim aplikasi |
+| **5** | `VERSION_PUBLISHED` | Versi berhasil disetujui di tier akhir | PIC, PIC Project, Manager, VP, dan semua anggota aplikasi |
+| **6** | `VERSION_DRAFT_CREATED` | Versi draft baru dibuka via `addVersion` | PIC, PIC Project, dan anggota tim aplikasi |
 | **7** | `DOCUMENT_UPLOADED_BY_MEMBER` | Anggota/intern mengunggah berkas di Section 10 | PIC Utama aplikasi |
 | **8** | `PROJECT_ASSIGNED` | Ditugaskan sebagai anggota atau pejabat proyek | Pengguna yang baru ditugaskan |
 | **9** | `APPLICATION_ASSIGNED` | Ditugaskan sebagai anggota atau PIC aplikasi | Pengguna yang baru ditugaskan |

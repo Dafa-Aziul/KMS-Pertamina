@@ -81,8 +81,8 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 
 1. **`APPROVAL_REQUIRED`** (`notifyVersionSubmitted` & `notifyNextTierApprovers`)
    - **When**:
-     - PIC, assigned app member, Team Leader, or Super Admin submits a version (`POST /applications/:appId/versions/:versionId/submit`) $\rightarrow$ notifies **Tier 1 (`PIC`)** (`app.pic_id`, without auto-approving Tier 1).
-     - An approver approves an intermediate tier (`PIC`, `TEAM_LEADER`, or `MANAGER` via `POST /approvals/:versionId/action`) $\rightarrow$ notifies ONLY the explicitly assigned next-tier approver (`team_leader_id`, `manager_id`, or `vp_id`).
+     - PIC, assigned app member, PIC Project, or Super Admin submits a version (`POST /applications/:appId/versions/:versionId/submit`) $\rightarrow$ notifies **Tier 1 (`PIC`)** (`app.pic_id`, without auto-approving Tier 1).
+     - An approver approves an intermediate tier (`PIC`, `PIC_PROJECT`, or `MANAGER` via `POST /approvals/:versionId/action`) $\rightarrow$ notifies ONLY the explicitly assigned next-tier approver (`pic_project_id`, `manager_id`, or `vp_id`).
    - **Title**: `"Menunggu Persetujuan Tier <NEXT_TIER>: <AppName> v<Ver>"`
    - **Message**:
      - Initial submit: `"<Actor> mengajukan Versi <Ver> aplikasi '<AppName>' ke tahap peninjauan. Silakan periksa dan berikan persetujuan Anda."`
@@ -93,18 +93,18 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
    - **When**: A version previously in `REJECTED` status is revised and re-submitted (`POST .../submit`).
    - **Recipients & Messages**:
      - To **Tier 1 (`PIC`)**: `"<Actor> telah menyelesaikan revisi pada Versi <Ver> aplikasi '<AppName>' (sebelumnya ditolak oleh <Rejector> pada Tier <RejectTier>) dan kini menunggu persetujuan Tier PIC Anda."`
-     - To **Previous Rejector** (if outside Tier 1, e.g., `TEAM_LEADER`, `MANAGER`, or `VP`): `"<Actor> telah memperbaiki Versi <Ver> aplikasi '<AppName>' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang."`
+     - To **Previous Rejector** (if outside Tier 1, e.g., `PIC_PROJECT`, `MANAGER`, or `VP`): `"<Actor> telah memperbaiki Versi <Ver> aplikasi '<AppName>' sesuai catatan penolakan Anda dan kini sedang dalam proses peninjauan ulang."`
    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 3. **`VERSION_APPROVED`** (`notifyNextTierApprovers`)
-   - **When**: A version passes an intermediate tier (`PIC`, `TEAM_LEADER`, or `MANAGER`) and advances to the next tier.
+   - **When**: A version passes an intermediate tier (`PIC`, `PIC_PROJECT`, or `MANAGER`) and advances to the next tier.
    - **Recipients**: Application `pic_id` and Version `created_by`.
    - **Title**: `"Lolos Tier <ExecutedTier>: <AppName> v<Ver>"`
    - **Message**: `"<Actor> menyetujui Versi <Ver> aplikasi '<AppName>' pada Tier <ExecutedTier>. Giliran selanjutnya: Tier <NextTier>."`
    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 4. **`VERSION_REJECTED`** (`notifyVersionRejected`)
-   - **When**: Any tier (`PIC`, `TEAM_LEADER`, `MANAGER`, or `VP`) rejects a version (`action = 'REJECTED'`).
+   - **When**: Any tier (`PIC`, `PIC_PROJECT`, `MANAGER`, or `VP`) rejects a version (`action = 'REJECTED'`).
    - **Recipients**: Application `pic_id`, Version `created_by`, all Application `members` (including interns/collaborators), and any prior-tier approvers who already approved in that cycle.
    - **Title**: `"Versi <Ver> Ditolak pada Tier <ExecutedTier>: <AppName>"`
    - **Message**: `"<Actor> menolak Versi <Ver> aplikasi '<AppName>' pada Tier <ExecutedTier>. Catatan Revisi: \"<Comments>\""`
@@ -112,14 +112,14 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 
 5. **`VERSION_PUBLISHED`** (`notifyVersionPublished`)
    - **When**: The final target tier (`approval_tier_target`) approves the version and it transitions to `PUBLISHED` (`is_active = true`).
-   - **Recipients**: Application `pic_id`, Version `created_by`, all Application `members`, and Project `team_leader_id`, `manager_id`, `vp_id`.
+   - **Recipients**: Application `pic_id`, Version `created_by`, all Application `members`, and Project `pic_project_id`, `manager_id`, `vp_id`.
    - **Title**: `"Resmi Dipublikasikan (PUBLISHED): <AppName> v<Ver>"`
    - **Message**: `"Versi <Ver> aplikasi '<AppName>' telah menyelesaikan persetujuan final (Tier <FinalTier>) oleh <Actor> dan kini resmi aktif (PUBLISHED)."`
    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
 
 6. **`VERSION_DRAFT_CREATED`** (`notifyVersionDraftCreated`)
    - **When**: A new development draft version is deep-cloned via `addVersion` (`POST /applications/:appId/versions`).
-   - **Recipients**: All Application `members` (Developers / Interns), Application `pic_id`, and Project `team_leader_id`.
+   - **Recipients**: All Application `members` (Developers / Interns), Application `pic_id`, and Project `pic_project_id`.
    - **Title**: `"Versi Draft Baru Dibuka: <AppName> v<Ver>"`
    - **Message**: `"<Actor> telah membuka ruang kerja Versi <Ver> (DRAFT) untuk aplikasi '<AppName>'. Silakan perbarui seksi dokumentasi sesuai catatan perubahan."`
    - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
@@ -136,7 +136,7 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 ### B. Resource Assignment & Application Lifecycle Notifications
 
 8. **`PROJECT_ASSIGNED`** (`notifyResourceAssignment`)
-   - **When**: A user is appointed as `Team Leader Proyek`, `Manager Proyek`, or `VP Proyek` (`POST /projects` or `PUT /projects/:projectId`).
+   - **When**: A user is appointed as `PIC Project`, `Manager Proyek`, or `VP Proyek` (`POST /projects` or `PUT /projects/:projectId`).
    - **Title**: `"Penugasan Proyek Baru: <ProjectName>"`
    - **Message**: `"Anda telah ditugaskan pada proyek '<ProjectName>' sebagai <RoleContext> oleh <Actor>."`
    - **Reference IDs**: `reference_type: "PROJECT"`, `project_id`, `application_id: null`, `version_id: null`
@@ -151,7 +151,7 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 
 10. **`RESOURCE_UNASSIGNED`** (`notifyResourceUnassigned`)
     - **When**:
-      - A leadership role (`PIC Utama Aplikasi`, `Team Leader Proyek`, `Manager Proyek`, `VP Proyek`) is handed over to another user in `PUT /applications/:appId` or `PUT /projects/:projectId`.
+      - A leadership role (`PIC Utama Aplikasi`, `PIC Project`, `Manager Proyek`, `VP Proyek`) is handed over to another user in `PUT /applications/:appId` or `PUT /projects/:projectId`.
       - A member is removed from an application via `DELETE /applications/:appId/users/:userId`.
     - **Title**: `"Perubahan Penugasan Proyek/Aplikasi: <ResourceName>"`
     - **Message**: `"Penugasan Anda sebagai <RoleContext> pada <proyek/aplikasi> '<ResourceName>' telah berakhir dan telah dialihkan kepada <NewLeaderName> oleh <Actor>."`
@@ -159,7 +159,7 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 
 11. **`APPLICATION_STATUS_CHANGED`** (`notifyApplicationStatusChanged`)
     - **When**: `development_status` of an application changes in `PUT /applications/:appId` (e.g., from `DEVELOPMENT` to `PRODUCTION`, or retired to `DEPRECATED`).
-    - **Recipients**: Application `pic_id`, all Application `members`, and Project `team_leader_id`, `manager_id`, `vp_id`.
+    - **Recipients**: Application `pic_id`, all Application `members`, and Project `pic_project_id`, `manager_id`, `vp_id`.
     - **Title**: `"Perubahan Status Aplikasi (<NewStatus>): <AppName>"`
     - **Message**: `"Status pengembangan aplikasi '<AppName>' telah diubah dari '<OldStatus>' menjadi '<NewStatus>' oleh <Actor>."`
     - **Reference IDs**: `reference_type: "APPLICATION"`, `project_id`, `application_id`, `version_id: null`
@@ -170,7 +170,7 @@ Backend **never** hardcodes Frontend URLs inside the `notifications` table or SS
 
 12. **`SECURITY_TAMPER_ALERT`** (`notifySecurityTamperAlert`)
     - **When**: On-demand cryptographic verification (`GET /approvals/:versionId/verify`) detects `TAMPER_DETECTED` (mismatch in Canonical JSON `content_hash`, HMAC-SHA256 `signature_hash`, or physical file SHA-256).
-    - **Recipients**: All active `ROLE_SUPER_ADMIN` users, Application `pic_id`, and Project `team_leader_id`, `manager_id`, `vp_id`.
+    - **Recipients**: All active `ROLE_SUPER_ADMIN` users, Application `pic_id`, and Project `pic_project_id`, `manager_id`, `vp_id`.
     - **Title**: `"PERINGATAN KEAMANAN (TAMPER DETECTED): <AppName> v<Ver>"`
     - **Message**: `"Terdeteksi ketidaksesuaian sidik jari kriptografi (SHA-256 / HMAC-SHA256) pada snapshot atau berkas fisik Versi <Ver> aplikasi '<AppName>'. Segera lakukan audit keamanan!"`
     - **Reference IDs**: `reference_type: "VERSION"`, `project_id`, `application_id`, `version_id`
@@ -185,15 +185,15 @@ Because the Backend provides `reference_type`, `reference_id`, `project_id`, `ap
 
 | No | Notification `type` | `reference_type` | Available UUIDs | Recommended Target Page & Tab (Frontend) | Recommended Route / Deep-Link | Why / UX Rationale |
 |---|---|---|---|---|---|---|
-| 1 | `PROJECT_ASSIGNED` | `PROJECT` | `project_id` | **Halaman Detail Proyek** (Overview & Daftar Aplikasi di dalam Proyek) | `/projects/:project_id` | Saat anggota baru / Team Leader / Manager / VP ditugaskan ke proyek, arahkan langsung ke halaman proyek agar mereka bisa melihat daftar aplikasi dan tim di dalamnya. |
+| 1 | `PROJECT_ASSIGNED` | `PROJECT` | `project_id` | **Halaman Detail Proyek** (Overview & Daftar Aplikasi di dalam Proyek) | `/projects/:project_id` | Saat anggota baru / PIC Project / Manager / VP ditugaskan ke proyek, arahkan langsung ke halaman proyek agar mereka bisa melihat daftar aplikasi dan tim di dalamnya. |
 | 2 | `APPLICATION_ASSIGNED` | `APPLICATION` | `project_id`, `application_id` | **Halaman Detail Aplikasi** (Overview Aplikasi & Daftar Versi) | `/projects/:project_id/applications/:application_id` | Saat PIC baru atau anggota tim (Developer / Anak Magang) ditambahkan ke aplikasi, arahkan ke halaman detail aplikasi agar mereka melihat informasi aplikasi dan memilih versi aktif/draft. |
 | 3 | `RESOURCE_UNASSIGNED` | `PROJECT` / `APPLICATION` | `project_id`, `application_id` | **Jangan masuk ke Detail Resource!** Cukup tandai dibaca (*Mark as Read*) atau arahkan ke **Halaman Katalog** | `/projects` atau `/applications` *(atau cukup buka modal info)* | Karena akses user terhadap proyek/aplikasi tersebut baru saja dicabut/dialihkan, mengarahkan user ke URL detail akan menghasilkan **`403 FORBIDDEN_RESOURCE`** dari `requireResourceAccess`. |
 | 4 | `APPLICATION_STATUS_CHANGED` | `APPLICATION` | `project_id`, `application_id` | **Halaman Detail Aplikasi** | `/projects/:project_id/applications/:application_id` | Menampilkan badge status pengembangan terbaru (`DEVELOPMENT`, `PRODUCTION`, atau `DEPRECATED`). |
 | 5 | `VERSION_DRAFT_CREATED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi (Tab About / Seksi 1)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=about` | Saat ruang kerja versi `DRAFT` baru dibuka (`addVersion`), anggota tim diarahkan langsung ke editor versi draft tersebut untuk mulai mengisi 10 seksi dokumentasi. |
 | 6 | `DOCUMENT_UPLOADED_BY_MEMBER` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Tab Seksi 10 (Documents)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=documents` | Saat anggota tim / anak magang mengunggah dokumen teknis (FSD/BRD/API Spec), PIC langsung diarahkan ke tab **Documents** untuk memeriksa file dan SHA-256 checksum-nya sebelum submit review. |
-| 7 | `APPROVAL_REQUIRED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | Approver (`TEAM_LEADER`, `MANAGER`, atau `VP`) langsung diarahkan ke tampilan review versi beserta tombol aksi **Setujui Dokumen** / **Tolak Revisi**. |
+| 7 | `APPROVAL_REQUIRED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | Approver (`PIC_PROJECT`, `MANAGER`, atau `VP`) langsung diarahkan ke tampilan review versi beserta tombol aksi **Setujui Dokumen** / **Tolak Revisi**. |
 | 8 | `VERSION_RESUBMITTED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | Memberitahu approver bahwa revisi telah selesai diperbaiki oleh PIC dan siap ditinjau ulang pada panel Approval. |
-| 9 | `VERSION_APPROVED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval (Timeline Tier)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | PIC melihat progres bahwa versinya telah lolos salah satu tier (misal lolos `TEAM_LEADER` dan sedang menunggu `MANAGER`). |
+| 9 | `VERSION_APPROVED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Panel / Tab Approval (Timeline Tier)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | PIC melihat progres bahwa versinya telah lolos salah satu tier (misal lolos `PIC_PROJECT` dan sedang menunggu `MANAGER`). |
 | 10 | `VERSION_REJECTED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Banner Catatan Revisi & Tab Approval** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=approval` | PIC dan anggota tim langsung melihat alasan penolakan (`comments`) dari approver dan bisa langsung mengedit seksi yang perlu direvisi. |
 | 11 | `VERSION_PUBLISHED` | `VERSION` | `project_id`, `application_id`, `version_id` | **Halaman Versi Aktif (Read-Only Snapshot)** | `/projects/:project_id/applications/:application_id/versions/:version_id` | Menampilkan dokumentasi versi yang telah resmi berstatus `PUBLISHED` (`is_active = true`) beserta kode pengesahan (`approval_code`). |
 | 12 | `SECURITY_TAMPER_ALERT` | `VERSION` | `project_id`, `application_id`, `version_id` | **Workspace Versi — Tab Verifikasi Kriptografi (`verify`)** | `/projects/:project_id/applications/:application_id/versions/:version_id?tab=verify` | Super Admin & jajaran manajemen langsung diarahkan ke panel inspeksi `GET /approvals/:versionId/verify` untuk melihat perbandingan `live_content_hash` vs `recorded_content_hash` dan daftar file fisik yang bermasalah. |
@@ -286,7 +286,7 @@ export function resolveNotificationRoute(notif: NotificationItemDto): RouteLocat
     };
   }
 
-  // 4. Kasus Level PROJECT (Penugasan anggota baru proyek / Team Leader / Manager / VP)
+  // 4. Kasus Level PROJECT (Penugasan anggota baru proyek / PIC Project / Manager / VP)
   if (notif.reference_type === 'PROJECT' && notif.project_id) {
     return {
       path: `/projects/${notif.project_id}`

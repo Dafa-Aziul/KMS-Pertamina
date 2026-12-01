@@ -3,12 +3,12 @@
 Protected endpoints must pass through the pipeline in strict order:
 1. `authGuard`: Validates HttpOnly cookie JWT + checks 0 ms `PermissionCache.isUserInactive(userId)` (blocking `INACTIVE` / `NON-ACTIVE` users immediately) $\rightarrow$ attaches `req.user`.
 2. `requirePermission(code)`: Validates role permissions with 0 ms DB latency via In-Memory `PermissionCache`. Super Admin (`ROLE_SUPER_ADMIN`) bypasses. Covers ALL PBAC-managed modules (User Management, Role Management, Function, Project, Application, Version, Documents, and Approval Audit Logs/Integrity) across 39 active Role Management permissions. *(Note: `POST .../versions/:versionId/submit` uses `requireResourceAccess('application')` + explicit caller validation in `VersionService.submitForReview`, and 4-tier approval actions `POST /approvals/:versionId/action` use hardcoded strict-assignment checks in `ApprovalHelper` rather than `APPROVAL_ACTION_*` PBAC.)*
-3. `requireResourceAccess('project' | 'application')`: Validates 4-tier hierarchical resource scoping (VP $\rightarrow$ Manager $\rightarrow$ Team Leader (`projects.team_leader_id`) $\rightarrow$ PIC (`applications.pic_id`)) + Assignment-Driven Scoping (`user_applications`). **Applies ONLY to hierarchical resources** (`project` and `application`). Non-hierarchical modules (`/users`, `/roles`, `/functions`, `/notifications`, `/dashboard`, `/approvals/pending`) do not use Guard 3 (`ProjectService.listProjects` & `ApplicationService.listApplications` combine `ResourceScopeHelper` filters using explicit `AND` so `?function_id=` cannot override Manager division boundaries, and roles below VP cannot create or move projects into another `function_id`).
+3. `requireResourceAccess('project' | 'application')`: Validates 4-tier hierarchical resource scoping (VP $\rightarrow$ Manager $\rightarrow$ PIC Project (`projects.pic_project_id`) $\rightarrow$ PIC (`applications.pic_id`)) + Assignment-Driven Scoping (`user_applications`). **Applies ONLY to hierarchical resources** (`project` and `application`). Non-hierarchical modules (`/users`, `/roles`, `/functions`, `/notifications`, `/dashboard`, `/approvals/pending`) do not use Guard 3 (`ProjectService.listProjects` & `ApplicationService.listApplications` combine `ResourceScopeHelper` filters using explicit `AND` so `?function_id=` cannot override Manager division boundaries, and roles below VP cannot create or move projects into another `function_id`).
 
 ### Critical Dynamic PBAC Directives:
-- **Default Lockdown:** By default, User Management (`/users`) and Role Management (`/roles`) are inaccessible to VP, Manager, Team Leader, and PIC.
+- **Default Lockdown:** By default, User Management (`/users`) and Role Management (`/roles`) are inaccessible to VP, Manager, PIC Project, and PIC.
 - **Dynamic Delegation & Unified Update:** Super Admin can flexibly grant or revoke any permission to any role at runtime via `PUT /api/v1/roles/:roleId/permissions`, or update role metadata and permissions simultaneously via `PUT /api/v1/roles/:roleId` (Unified All-in-One).
-- **Project View-Only:** Roles with `PROJECT_VIEW` (e.g. Team Leader or PIC) can view/browse the projects catalog, but cannot create or modify projects unless granted `PROJECT_CREATE` or `PROJECT_UPDATE`.
+- **Project View-Only:** Roles with `PROJECT_VIEW` (e.g. PIC Project or PIC) can view/browse the projects catalog, but cannot create or modify projects unless granted `PROJECT_CREATE` or `PROJECT_UPDATE`.
 - **Frontend Sync Contract:** The frontend queries `GET /api/v1/auth/me` on startup. Menus and action buttons render conditionally based on `permissions.includes(...)`, while the **Approval Inbox** menu (`/approvals`) is always shown to logged-in users and dynamically displays only items in their approval chain (`can_act_now` + strict assignment).
 
 ---
@@ -86,7 +86,7 @@ export function requirePermission(permissionCode: string) {
 ---
 
 ## 3. Resource Access Guard (`src/middlewares/resource.middleware.ts`)
-Implements 4-tier organizational scoping: VP $\rightarrow$ Manager $\rightarrow$ Team Leader $\rightarrow$ PIC.
+Implements 4-tier organizational scoping: VP $\rightarrow$ Manager $\rightarrow$ PIC Project $\rightarrow$ PIC.
 *Note: Guard 3 is only attached to routes operating on a specific Project (`/projects/:projectId/...`) or Application (`/applications/:appId/...`). Global administrative modules (`/users`, `/roles`) do NOT use Guard 3.*
 
 ```typescript
@@ -114,7 +114,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const app = await prisma.applications.findUnique({
         where: { id: appId },
-        select: { id: true, pic_id: true, project_id: true, project: { select: { function_id: true, team_leader_id: true } } }
+        select: { id: true, pic_id: true, project_id: true, project: { select: { function_id: true, pic_project_id: true } } }
       });
 
       if (!app) return ApiResponse.error(res, 'Application not found.', 'NOT_FOUND', 404);
@@ -125,8 +125,8 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Application does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Team Leader Rule: Unlocks all applications under their assigned project
-      if (app.project.team_leader_id === userId) return next();
+      // 3. PIC Project Rule: Unlocks all applications under their assigned project
+      if (app.project.pic_project_id === userId) return next();
 
       // 4. PIC / Developer Rule: Unlocks specifically assigned applications
       if (app.pic_id === userId) return next();
@@ -147,7 +147,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const project = await prisma.projects.findUnique({
         where: { id: projectId },
-        select: { id: true, function_id: true, team_leader_id: true }
+        select: { id: true, function_id: true, pic_project_id: true }
       });
 
       if (!project) return ApiResponse.error(res, 'Project not found.', 'NOT_FOUND', 404);
@@ -158,8 +158,8 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Project does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Team Leader Rule: Assigned to this specific project
-      if (project.team_leader_id === userId) return next();
+      // 3. PIC Project Rule: Assigned to this specific project
+      if (project.pic_project_id === userId) return next();
 
       // 4. Child Application Assignment Rule: PIC or member of any app in this project can view parent project
       const hasAssignedAppInProject = await prisma.applications.findFirst({
@@ -189,7 +189,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
    - `applications.pic_id` represents the **Single Responsible PIC** who holds the sole authority to submit draft documentation to the approval pipeline (Tier 1).
 
 2. **Dual-Directional Assignment Workflow**:
-   - **Operational Field Entry (Self-Service)**: Team Leader and PIC can manage their application developer team directly via:
+   - **Operational Field Entry (Self-Service)**: PIC Project and PIC can manage their application developer team directly via:
      - `POST /applications/:appId/users` (assign members)
      - `DELETE /applications/:appId/users/:userId` (remove members)
    - **Centralized Onboarding Entry**: Super Admin can assign applications directly when onboarding a new user via the User Management interface.

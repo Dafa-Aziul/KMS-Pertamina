@@ -9,12 +9,12 @@ target_route: "/roles"
 ## 1. Arsitektur 2-Tier Dynamic RBAC
 KMS mengimplementasikan sistem kontrol akses berbasis peran dinamis dua tingkat (*2-Tier Dynamic RBAC*):
 1. **Tier 1 — Master Roles (Peran Utama)**:
-   - Peran bawaan sistem yang terstandarisasi: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, dan `ROLE_DEVELOPER`.
+   - Peran bawaan sistem yang terstandarisasi: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_PIC_PROJECT`, dan `ROLE_DEVELOPER`.
    - Administrator juga dapat mendefinisikan peran kustom tambahan (misalnya: `ROLE_INTERN`, `ROLE_AUDITOR`).
 2. **Tier 2 — Granular Permissions (Izin Aksi Berbutir Halus / PBAC)**:
    - Izin aksi eksplisit yang dipetakan ke role (39 permission aktif di Role Management, misal: `PROJECT_CREATE`, `PROJECT_UPDATE`, `APPLICATION_DELETE`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `ROLE_*`, `USER_*`).
    - Setiap endpoint PBAC dilindungi oleh middleware `requirePermission()` yang memeriksa izin aksi spesifik.
-   - *Catatan:* Aksi persetujuan 4-tier (`Approve/Reject`) di **Approval Inbox** tidak diatur melalui Role Management, melainkan ditentukan secara hardcoded oleh penugasan pejabat struktural (`pic_id`, `team_leader_id`, `manager_id`, `vp_id`) dengan prinsip Strict Audit (tanpa bypass Super Admin).
+   - *Catatan:* Aksi persetujuan 4-tier (`Approve/Reject`) di **Approval Inbox** tidak diatur melalui Role Management, melainkan ditentukan secara hardcoded oleh penugasan pejabat struktural (`pic_id`, `pic_project_id`, `manager_id`, `vp_id`) dengan prinsip Strict Audit (tanpa bypass Super Admin).
 
 ## 2. In-Memory PermissionCache (0 ms Action Guard)
 Untuk mencegah overhead kueri database berulang pada setiap panggilan API:

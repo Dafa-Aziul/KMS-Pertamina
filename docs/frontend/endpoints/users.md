@@ -6,7 +6,7 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 
 | Method | Path | Guard / Permission | Fungsi |
 |---|---|---|---|
-| `GET` | `/users/options` | `authGuard` (tanpa permission khusus) | Dropdown daftar user aktif (maks 50 item) untuk pilih PIC / Team Leader / anggota |
+| `GET` | `/users/options` | `authGuard` (tanpa permission khusus) | Dropdown daftar user aktif (maks 50 item) untuk pilih PIC / PIC Project / anggota |
 | `GET` | `/users` | `authGuard` · `USER_VIEW` | Daftar pengguna dengan paginasi, filter role/divisi/status, dan ringkasan jumlah |
 | `GET` | `/users/:userId` | `authGuard` · `USER_VIEW` | Detail pengguna beserta daftar aplikasi yang ditugaskan (`assigned_applications`) |
 | `POST` | `/users` | `authGuard` · `USER_CREATE` | Buat pengguna baru (otomatis `ACTIVE`) + opsional langsung assign ke aplikasi |
@@ -18,9 +18,9 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 
 ### `GET /users/options` — Opsi Dropdown Pengguna Aktif
 
-- **Tujuan:** Mengambil daftar ringkas user berstatus `ACTIVE` (maksimal 50) untuk komponen Select/Autocomplete saat memilih Team Leader proyek, PIC aplikasi, atau anggota tim.
+- **Tujuan:** Mengambil daftar ringkas user berstatus `ACTIVE` (maksimal 50) untuk komponen Select/Autocomplete saat memilih PIC Project, PIC aplikasi, atau anggota tim.
 - **Auth/Guard:** `authGuard` (semua user yang login bisa mengakses endpoint ini tanpa butuh `USER_VIEW`).
-- **Role yang biasanya pakai:** Semua role yang bisa membuat/mengedit proyek atau aplikasi (`Super Admin`, `VP`, `Manager`, `Team Leader`, `Developer / PIC Kontekstual`).
+- **Role yang biasanya pakai:** Semua role yang bisa membuat/mengedit proyek atau aplikasi (`Super Admin`, `VP`, `Manager`, `PIC Project`, `Developer / PIC Kontekstual`).
 
 #### Query Parameters
 
@@ -28,7 +28,7 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 |---|---|---|---|
 | `search` atau `q` | `string` | Tidak | Cari berdasarkan `name`, `email`, atau `job_title` |
 | `function_id` | `string (UUID)` | Tidak | Filter berdasarkan divisi (`function_id`) |
-| `role_code` | `string` | Tidak | Filter berdasarkan kode role (contoh: `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER`) |
+| `role_code` | `string` | Tidak | Filter berdasarkan kode role (contoh: `ROLE_PIC_PROJECT`, `ROLE_DEVELOPER`) |
 
 #### Contoh Response Sukses (`200 OK`)
 
@@ -328,7 +328,7 @@ Mengembalikan objek `UserItemDto` (sama seperti item pada `GET /users`).
 |---|---|---|
 | `400` | `CANNOT_DELETE_SELF` | Mencoba menghapus akun sendiri yang sedang login |
 | `404` | `USER_NOT_FOUND` | `userId` tidak ditemukan |
-| `400` | `RESTRICTED_RELATION` | User masih terdaftar sebagai `pic_id` aplikasi aktif atau `team_leader_id` proyek |
+| `400` | `RESTRICTED_RELATION` | User masih terdaftar sebagai `pic_id` aplikasi aktif atau `pic_project_id` proyek |
 
 #### Catatan Frontend
 - Periksa `data.mode` dari response (`DELETED` vs `DEACTIVATED`) untuk menampilkan toast yang tepat ke Admin (mis. *"Akun dihapus"* vs *"Akun dinonaktifkan karena memiliki riwayat audit"*).

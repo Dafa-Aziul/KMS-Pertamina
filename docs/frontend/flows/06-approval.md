@@ -5,30 +5,30 @@ Menjelaskan cara kerja alur persetujuan berjenjang sekuensial (**Sequential 4-Ti
 
 - **Aktor & Urutan Tier (Hardcoded Strict Assignment & Strict Audit):**
   1. **Tier 1 (`PIC`)**: Disetujui secara eksplisit oleh user yang terpasang di `app.pic_id` (`POST /approvals/:versionId/action`). *Catatan: `POST .../submit` tidak lagi otomatis menyetujui Tier 1 PIC.*
-  2. **Tier 2 (`TEAM_LEADER`)**: Disetujui secara eksplisit oleh user yang terpasang di `project.team_leader_id`.
+  2. **Tier 2 (`PIC_PROJECT`)**: Disetujui secara eksplisit oleh user yang terpasang di `project.pic_project_id`.
   3. **Tier 3 (`MANAGER`)**: Disetujui secara eksplisit oleh user yang terpasang di `project.manager_id` (tanpa fallback manager divisi).
   4. **Tier 4 (`VP`)**: Disetujui secara eksplisit oleh user yang terpasang di `project.vp_id` (tanpa fallback VP divisi).
   *(Strict Audit: `ROLE_SUPER_ADMIN` tidak dapat mem-bypass aksi approve/reject kecuali ditugaskan langsung di slot terkait; Super Admin tetap dapat memantau seluruh dokumen `IN_REVIEW` secara read-only).*
 
 ## 2. Prasyarat & Penentuan Target Tier
-- Target akhir persetujuan ditentukan pada level aplikasi: `app.approval_tier_target` (`PIC`, `TEAM_LEADER`, `MANAGER`, atau `VP`).
+- Target akhir persetujuan ditentukan pada level aplikasi: `app.approval_tier_target` (`PIC`, `PIC_PROJECT`, `MANAGER`, atau `VP`).
 - Rantai approval berjalan **sekuensial**:
-  - `PIC` $\rightarrow$ `TEAM_LEADER` $\rightarrow$ `MANAGER` $\rightarrow$ `VP`.
-  - Jika `app.approval_tier_target === 'TEAM_LEADER'`, maka begitu Tier 2 menyetujui, versi **langsung otomatis PUBLISHED** tanpa perlu ke Manager/VP.
+  - `PIC` $\rightarrow$ `PIC_PROJECT` $\rightarrow$ `MANAGER` $\rightarrow$ `VP`.
+  - Jika `app.approval_tier_target === 'PIC_PROJECT'`, maka begitu Tier 2 menyetujui, versi **langsung otomatis PUBLISHED** tanpa perlu ke Manager/VP.
 
 ## 3. State Diagram & Sequence Diagram
 
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT
-    DRAFT --> IN_REVIEW: Submit (PIC / Member / TL / Admin)\n+ Validasi 10 Section & Rantai Pejabat
+    DRAFT --> IN_REVIEW: Submit (PIC / Member / PIC Project / Admin)\n+ Validasi 10 Section & Rantai Pejabat
     
     state IN_REVIEW {
         [*] --> Menunggu_Tier_1_PIC
-        Menunggu_Tier_1_PIC --> Menunggu_Tier_2_TL: PIC Approve (Target >= TL)
+        Menunggu_Tier_1_PIC --> Menunggu_Tier_2_TL: PIC Approve (Target >= PIC_PROJECT)
         Menunggu_Tier_1_PIC --> Auto_Publish: PIC Approve (Target == PIC)
-        Menunggu_Tier_2_TL --> Menunggu_Tier_3_MGR: TL Approve (Target >= MGR)
-        Menunggu_Tier_2_TL --> Auto_Publish: TL Approve (Target == TL)
+        Menunggu_Tier_2_TL --> Menunggu_Tier_3_MGR: PIC Project Approve (Target >= MGR)
+        Menunggu_Tier_2_TL --> Auto_Publish: PIC Project Approve (Target == PIC_PROJECT)
         Menunggu_Tier_3_MGR --> Menunggu_Tier_4_VP: MGR Approve (Target == VP)
         Menunggu_Tier_3_MGR --> Auto_Publish: MGR Approve (Target == MGR)
         Menunggu_Tier_4_VP --> Auto_Publish: VP Approve
@@ -43,7 +43,7 @@ stateDiagram-v2
 
 ```mermaid
 sequenceDiagram
-    actor Approver as Approver Saat Ini (PIC / TL / MGR / VP)
+    actor Approver as Approver Saat Ini (PIC / PIC Project / MGR / VP)
     participant FE as Frontend (Inbox / Review Modal)
     participant API as KMS Backend
     participant SSE as PIC & Stakeholders (SSE)
@@ -77,7 +77,7 @@ sequenceDiagram
    - Panggil `GET /approvals/pending?mode=my_turn` untuk tab **"Menunggu Persetujuan Saya"** (`can_act_now === true`), dan `GET /approvals/pending?mode=all_in_review` untuk tab **"Terkait Saya"** (atau monitor seluruh `IN_REVIEW` read-only bagi Super Admin).
    - Periksa field `approval_progress`:
      - `completed_tiers`: array tier yang sudah lolos (misal `["PIC"]`).
-     - `current_pending_tier`: tier yang sedang berjalan (misal `"TEAM_LEADER"`).
+     - `current_pending_tier`: tier yang sedang berjalan (misal `"PIC_PROJECT"`).
      - `can_act_now`: boolean penentu apakah tombol **Approve** dan **Reject** aktif.
 
 2. **Form Konfirmasi Aksi (Modal Approve / Reject)**
@@ -93,7 +93,7 @@ sequenceDiagram
 
 | Skenario | Error Code | Penanganan di UI |
 |---|---|---|
-| User menekan tombol Approve padahal bukan pejabat yang ditugaskan pada tier tersebut | `403 FORBIDDEN_RESOURCE` | Sembunyikan atau disable tombol aksi jika `approval_progress.can_act_now === false` atau user ID tidak cocok dengan `pic_id` / `team_leader_id` / `manager_id` / `vp_id` |
+| User menekan tombol Approve padahal bukan pejabat yang ditugaskan pada tier tersebut | `403 FORBIDDEN_RESOURCE` | Sembunyikan atau disable tombol aksi jika `approval_progress.can_act_now === false` atau user ID tidak cocok dengan `pic_id` / `pic_project_id` / `manager_id` / `vp_id` |
 | Menolak dokumen tanpa menyertakan alasan | `422 VALIDATION_ERROR` | Tampilkan validasi merah pada textarea komentar jika aksi `REJECTED` |
 | Versi sudah selesai diapprove oleh orang lain sebelum user menekan tombol | `400 ALL_TIERS_ALREADY_APPROVED` atau `422 INVALID_VERSION_STATE` | Refresh daftar inbox dan tampilkan notifikasi toast bahwa status versi telah diperbarui |
 

@@ -91,7 +91,7 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
 - **Penugasan & Scoping Akses (4-Tier Hierarchy):**
   - **VP (`ROLE_VP`):** Memiliki akses lintas divisi (*cross-function*), otomatis membuka seluruh Project dan Application di perusahaan.
   - **Manager (`ROLE_MANAGER`):** Otomatis membuka (*unlock*) seluruh Project dan Application yang berada di bawah Divisi/Function miliknya (`project.function_id == user.function_id`).
-  - **Team Leader (`ROLE_TEAM_LEADER` / `ROLE_ASST_MANAGER`):** Ditunjuk langsung pada `projects.team_leader_id`, otomatis membuka Project tersebut dan **seluruh Application** di dalamnya. Secara default berstatus **View-Only** pada level Proyek (`PROJECT_VIEW`), sehingga dapat menelusuri katalog proyek tetapi tombol tambah/edit proyek disembunyikan.
+  - **PIC Project (`ROLE_PIC_PROJECT` / `ROLE_ASST_MANAGER`):** Ditunjuk langsung pada `projects.pic_project_id`, otomatis membuka Project tersebut dan **seluruh Application** di dalamnya. Secara default berstatus **View-Only** pada level Proyek (`PROJECT_VIEW`), sehingga dapat menelusuri katalog proyek tetapi tombol tambah/edit proyek disembunyikan.
   - **Developer / Pegawai Teknis (`ROLE_DEVELOPER`):** Ditugaskan secara granular ke aplikasi tertentu via tabel pivot `user_applications` atau ditunjuk sebagai `applications.pic_id` (Contextual PIC dengan wewenang penuh di aplikasi tersebut via `user_access`). Secara default memiliki akses View-Only ke katalog proyek (`PROJECT_VIEW`).
 - **Delegasi Fleksibel:** Super Admin dapat memberikan izin pembuatan/pengubahan proyek (`PROJECT_CREATE`, `PROJECT_UPDATE`) kepada role apa pun secara dinamis.
 - **Relasi:** 1 Project membawahi banyak Application (1:N).
@@ -104,7 +104,7 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
   - `application_name` (Nama resmi aplikasi)
   - `application_type` (`WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM`)
   - `pic_id` (FK ke `users` — Single Responsible Lead Developer)
-  - `approval_tier_target` (`PIC`, `TEAM_LEADER`, `MANAGER`, `VP` — batas jenjang persetujuan sebelum otomatis terbit)
+  - `approval_tier_target` (`PIC`, `PIC_PROJECT`, `MANAGER`, `VP` — batas jenjang persetujuan sebelum otomatis terbit)
   - `description` (Deskripsi ringkas sistem)
   - `development_status` (`DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED`)
   - `image_url` (Ikon/gambar aplikasi di `storage/public/applications/{app_id}/icon/`)
@@ -114,7 +114,7 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
   - Sistem secara otomatis mendaftarkan `pic_id` ke tabel pivot `user_applications` (sehingga PIC langsung memiliki hak akses tanpa perlu di-assign ulang).
   - Sistem secara otomatis menginisialisasi **Versi Perdana `1.0.0` berstatus `DRAFT`** (`is_active = false`, `created_by = pic_id`), sehingga tim pengembang langsung dapat mengisi 10 seksi dokumentasi teknis tanpa langkah manual terpisah.
 - **Alur Penugasan Kolaborator Tim (Dual-Directional & Strict Isolation):**
-  - **Titik Masuk Utama (Aplikasi):** Team Leader dan PIC dapat menambahkan/melepas anggota tim developer secara mandiri melalui `POST /applications/:appId/users` dan `DELETE /applications/:appId/users/:userId`.
+  - **Titik Masuk Utama (Aplikasi):** PIC Project dan PIC dapat menambahkan/melepas anggota tim developer secara mandiri melalui `POST /applications/:appId/users` dan `DELETE /applications/:appId/users/:userId`.
   - **Titik Masuk Onboarding (Pengguna):** Super Admin dapat langsung menugaskan aplikasi saat pendaftaran akun di menu User Management.
   - **Fleksibilitas Lintas Divisi:** Pengguna aktif dari divisi mana pun (misal: developer IT) dapat ditugaskan sebagai kolaborator pada aplikasi divisi lain (misal: Finance atau HC).
   - **Isolasi Ketat (Strict App-Only):** Kolaborator yang ditugaskan HANYA dapat mengakses aplikasi tersebut. Mereka tidak memiliki akses ke aplikasi lain maupun proyek induk di divisi tersebut, menjamin kerahasiaan antar-aplikasi.
@@ -135,7 +135,7 @@ APPLICATION VERSION (Wadah Snapshot: DRAFT -> IN_REVIEW -> PUBLISHED / REJECTED)
   - Sebuah aplikasi hanya diperbolehkan memiliki **maksimal 1 siklus versi berjalan yang belum terbit (`DRAFT` atau `IN_REVIEW`)** pada satu waktu.
   - Pembuatan versi baru (`addVersion`) akan ditolak oleh sistem jika masih terdapat versi berstatus `DRAFT` atau `IN_REVIEW` yang belum terbit atau belum dibatalkan.
 - **Input Manual SemVer pada `addVersion`:**
-  - Saat memperbarui dokumentasi aplikasi yang telah terbit (`POST /applications/:appId/versions`), PIC/Team Leader memasukkan nomor versi SemVer secara eksplisit (misal: `1.1.0` atau `2.0.0`) disertai `change_note` deskriptif.
+  - Saat memperbarui dokumentasi aplikasi yang telah terbit (`POST /applications/:appId/versions`), PIC/PIC Project memasukkan nomor versi SemVer secara eksplisit (misal: `1.1.0` atau `2.0.0`) disertai `change_note` deskriptif.
 - **Integritas Penunjuk Aktif:** Hanya versi berstatus `PUBLISHED` yang diizinkan memiliki `is_active = true`.
 - **Aturan Immutability Permanen:** Versi dengan status `PUBLISHED` **DILOCK PERMANEN (READ-ONLY)**. Segala pembaruan dokumen harus melalui mekanisme kloning `addVersion` ke versi `DRAFT` baru.
 
@@ -192,7 +192,7 @@ Seluruh 10 seksi berikut terikat langsung ke `version_id`:
 ### 3.6. Modul Manajemen User & Role (Dynamic PBAC & Governance)
 - **Tujuan:** Mengelola akun pengguna organisasi, katalog peran (*roles*), dan delegasi izin modular (*granular permissions*) secara dinamis tanpa perlu perubahan kode program.
 - **Prinsip Default Lockdown:**
-  - Secara default, seluruh modul administratif pengguna (`/users`) dan peran (`/roles`) **DIKUNCI TOTAL** untuk peran di luar Super Admin / Administrator (misal: VP, Manager, Team Leader, dan PIC).
+  - Secara default, seluruh modul administratif pengguna (`/users`) dan peran (`/roles`) **DIKUNCI TOTAL** untuk peran di luar Super Admin / Administrator (misal: VP, Manager, PIC Project, dan PIC).
   - Pada sisi **Frontend**, menu navigasi "User Management" dan "Role Management" serta halaman dan rute terkait disembunyikan sepenuhnya.
   - Pada sisi **Backend**, setiap permintaan API langsung ditolak dengan `403 FORBIDDEN` oleh Guard 2 (`requirePermission('USER_VIEW')` / `requirePermission('ROLE_VIEW')`).
 - **Delegasi Fleksibel oleh Super Admin:**
@@ -217,7 +217,7 @@ Mengatur inisiasi struktur organisasi sebelum aplikasi didokumentasikan.
 flowchart TD
     SA[Super Admin] -->|1. Create Function| FN[functions Table: Divisi IT Digital]
     SA -->|2. Create Project| PR[projects Table: Core Banking Modernization]
-    PR -->|3. Set Structural Leaders| UP[projects: team_leader_id / manager_id / vp_id]
+    PR -->|3. Set Structural Leaders| UP[projects: pic_project_id / manager_id / vp_id]
     MGR[Project Manager / Super Admin] -->|4. Create Application| APP[applications Table: KMS Backend]
     APP -->|5. Set Approval Target| TGT[approval_tier_target: MANAGER]
     APP -->|6. Assign Technical PIC| UA[user_applications: Lead Developer PIC]
@@ -225,7 +225,7 @@ flowchart TD
 ```
 
 1. **Super Admin** mendefinisikan Function (`IT Digital`) dan Project (`KMS System`).
-2. **Super Admin / Dept Head** menetapkan pejabat struktural pada Project (`team_leader_id`, `manager_id`, `vp_id`).
+2. **Super Admin / Dept Head** menetapkan pejabat struktural pada Project (`pic_project_id`, `manager_id`, `vp_id`).
 3. **Manager / Super Admin** mendaftarkan Application baru di bawah Project dan menentukan `approval_tier_target` (misal: `MANAGER`).
 4. **Manager** menugaskan PIC Lead Developer ke Application melalui `user_applications`.
 5. Sistem secara otomatis membuat entri versi perdana `v1.0.0` berstatus `DRAFT`.
@@ -248,8 +248,8 @@ stateDiagram-v2
     state IN_REVIEW {
         [*] --> LockedForReview : Dokumen Terkunci dari Edit
         LockedForReview --> PIC_Review : Tier 1 (PIC)
-        PIC_Review --> TEAM_LEADER_Review : Tier 2 (Team Leader)
-        TEAM_LEADER_Review --> MANAGER_Review : Tier 3 (Manager)
+        PIC_Review --> PIC_PROJECT_Review : Tier 2 (PIC Project)
+        PIC_PROJECT_Review --> MANAGER_Review : Tier 3 (Manager)
         MANAGER_Review --> VP_Review : Tier 4 (VP)
     }
 
@@ -292,28 +292,28 @@ Persetujuan bertingkat menjamin tata kelola dokumentasi formal perusahaan.
 sequenceDiagram
     autonumber
     actor PIC as Tier 1: PIC Lead Dev
-    actor TL as Tier 2: Team Leader
+    actor TL as Tier 2: PIC Project
     actor MGR as Tier 3: Manager
     actor VP as Tier 4: Vice President
     participant SVR as KMS Backend Engine
     participant DB as MySQL Database
 
     Note over PIC,SVR: Versi Berada dalam Status DRAFT (10 Seksi & Pejabat Rantai Approval Lengkap)
-    PIC->>SVR: Submit for Review (POST /versions/:id/submit) — PIC/Member/TL/Admin
+    PIC->>SVR: Submit for Review (POST /versions/:id/submit) — PIC/Member/PIC Project/Admin
     SVR->>DB: Validasi 10 Seksi + Kelengkapan Pejabat -> Update status = 'IN_REVIEW' (Tidak Auto-Approve PIC)
     
     alt Approval Target = PIC
         PIC->>SVR: Approve (POST /approvals/:id/action)
         SVR->>DB: Hitung Hash & Sign HMAC -> Catat Log
         SVR->>DB: Auto-Publish -> is_active=true, status='PUBLISHED'
-    else Approval Target >= TEAM_LEADER
+    else Approval Target >= PIC_PROJECT
         PIC->>SVR: Approve Tier 1 (PIC)
         SVR->>DB: Catat approval_logs (Tier: PIC, Action: APPROVED)
         
-        TL->>SVR: Approve Tier 2 (TEAM_LEADER)
-        SVR->>DB: Catat approval_logs (Tier: TEAM_LEADER, Action: APPROVED)
+        TL->>SVR: Approve Tier 2 (PIC_PROJECT)
+        SVR->>DB: Catat approval_logs (Tier: PIC_PROJECT, Action: APPROVED)
         
-        alt Approval Target == TEAM_LEADER
+        alt Approval Target == PIC_PROJECT
             SVR->>DB: Auto-Publish Transisi
         else Approval Target >= MANAGER
             MGR->>SVR: Approve Tier 3 (MANAGER)
@@ -340,7 +340,7 @@ sequenceDiagram
 
 #### Aturan Urutan & Validasi Persetujuan (Strict Assignment & Strict Audit):
 1. **Urutan Wajib:** $\text{PIC (Tier 1)} \longrightarrow \text{TEAM\_LEADER (Tier 2)} \longrightarrow \text{MANAGER (Tier 3)} \longrightarrow \text{VP (Tier 4)}$ (berhenti dan auto-publish pada `applications.approval_tier_target`).
-2. **Strict Assignment (Tanpa Bypass Super Admin & Tanpa Role Management):** Wewenang approve/reject di-hardcode berdasarkan penugasan eksplisit (`app.pic_id`, `project.team_leader_id`, `project.manager_id`, `project.vp_id`). Tidak ada permission `APPROVAL_ACTION_*` di Role Management, tidak ada fallback role divisi, dan `ROLE_SUPER_ADMIN` hanya memantau *read-only* di tab kedua Approval Inbox kecuali terpasang langsung pada kolom tier terkait.
+2. **Strict Assignment (Tanpa Bypass Super Admin & Tanpa Role Management):** Wewenang approve/reject di-hardcode berdasarkan penugasan eksplisit (`app.pic_id`, `project.pic_project_id`, `project.manager_id`, `project.vp_id`). Tidak ada permission `APPROVAL_ACTION_*` di Role Management, tidak ada fallback role divisi, dan `ROLE_SUPER_ADMIN` hanya memantau *read-only* di tab kedua Approval Inbox kecuali terpasang langsung pada kolom tier terkait.
 3. **Pemeriksaan Prasyarat:** Pejabat di Tier $N$ hanya dapat melakukan tindakan jika Tier $N-1$ telah berstatus `APPROVED`. Sebelum submit berhasil, sistem juga memvalidasi kelengkapan pejabat hingga `approval_tier_target` (`422 INCOMPLETE_APPROVAL_CHAIN`). Tindakan di luar urutan atau oleh non-pejabat terkait akan ditolak (`400` / `403 FORBIDDEN_RESOURCE`).
 3. **Penyelesaian Otomatis (*Auto-Publish Transition*):**
    - Saat tier yang menyetujui cocok dengan nilai `applications.approval_tier_target`, sistem otomatis memicu prosedur publikasi dalam satu transaksi database:
@@ -482,7 +482,7 @@ flowchart TD
 
 ## 5. Matriks Matang: Status, Hak Akses, & Penguncian Data
 
-| Status Versi | Hak PIC / Kontributor | Hak Approver (TL, Mgr, VP) | Hak Viewer Publik | Modifikasi Konten (10 Seksi) | Aksi Sistem yang Diizinkan |
+| Status Versi | Hak PIC / Kontributor | Hak Approver (PIC Project, Mgr, VP) | Hak Viewer Publik | Modifikasi Konten (10 Seksi) | Aksi Sistem yang Diizinkan |
 |---|---|---|---|---|---|
 | `DRAFT` | Read & Write | Read Only | Dilarang Akses | **DIIZINKAN (Normal Edit)** | Submit for Review, Delete Draft |
 | `IN_REVIEW` | Read Only | Read & Action (Approve / Reject) | Dilarang Akses | **DILOCK (Terkunci)** | Approve, Reject |

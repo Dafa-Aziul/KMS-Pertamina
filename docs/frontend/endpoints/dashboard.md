@@ -42,7 +42,7 @@ Modul ringkasan metrik eksekutif, distribusi status aplikasi/versi, serta aktivi
       },
       "applications_by_approval_tier_target": {
         "PIC": 1,
-        "TEAM_LEADER": 4,
+        "PIC_PROJECT": 4,
         "MANAGER": 7,
         "VP": 2
       },

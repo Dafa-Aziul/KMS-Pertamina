@@ -91,7 +91,7 @@ export async function createNewVersion(appId: string, versionNumber: string, cha
   return res.data;
 }
 
-// 2. Submit versi DRAFT / REJECTED ke tahap Review (PIC, Member Aplikasi, Team Leader, atau Super Admin)
+// 2. Submit versi DRAFT / REJECTED ke tahap Review (PIC, Member Aplikasi, PIC Project, atau Super Admin)
 export async function submitVersionForReview(appId: string, versionId: string, comments?: string) {
   const res = await api(`/applications/${appId}/versions/${versionId}/submit`, {
     method: 'POST',
@@ -105,4 +105,4 @@ export async function submitVersionForReview(appId: string, versionId: string, c
 - [ ] Validasi input `version_number` di form modal dengan regex `/^\d+\.\d+\.\d+$/` (contoh: `1.1.0`) dan `change_note` minimal 5 karakter.
 - [ ] Cek apakah di `all_versions` ada versi berstatus `DRAFT` atau `IN_REVIEW`. Jika ada, disable tombol **"Add New Version"** dan beri link langsung menuju versi yang sedang berjalan tersebut.
 - [ ] Tampilkan tombol **"Submit for Review"** jika `(version.status === 'DRAFT' || version.status === 'REJECTED') && app.user_access.can_submit_version`.
-- [ ] Tampilkan pesan error `422 INCOMPLETE_APPROVAL_CHAIN` di dalam modal konfirmasi submit apabila masih ada pejabat (`PIC`, `Team Leader`, `Manager`, `VP`) pada proyek/aplikasi yang belum diisi.
+- [ ] Tampilkan pesan error `422 INCOMPLETE_APPROVAL_CHAIN` di dalam modal konfirmasi submit apabila masih ada pejabat (`PIC`, `PIC Project`, `Manager`, `VP`) pada proyek/aplikasi yang belum diisi.

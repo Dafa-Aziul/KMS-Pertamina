@@ -1,6 +1,6 @@
 ---
 title: "Panduan Fitur: Siklus Versi Aplikasi dan Deep-Cloning (Add Version)"
-allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "TEAM_LEADER", "DEVELOPER"]
+allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "PIC_PROJECT", "DEVELOPER"]
 target_route: "/applications"
 ---
 
@@ -10,7 +10,7 @@ target_route: "/applications"
 Setiap aplikasi di KMS dikelola melalui siklus versi formal:
 
 ```
-[ DRAFT ] ──(Submit: PIC/Member/TL)──► [ IN_REVIEW ] ──(Approve: PIC -> TL -> Mgr -> VP s/d Target)──► [ PUBLISHED ] (Permanen Aktif)
+[ DRAFT ] ──(Submit: PIC/Member/PIC Project)──► [ IN_REVIEW ] ──(Approve: PIC -> PIC Project -> Mgr -> VP s/d Target)──► [ PUBLISHED ] (Permanen Aktif)
     ▲                                         │
     │                                   (Reject)
     └─────────────────────────────────────────┘
@@ -20,7 +20,7 @@ Setiap aplikasi di KMS dikelola melalui siklus versi formal:
    - Status awal saat versi dibuat atau di-clone.
    - Konten 10 seksi dokumentasi dapat diedit sepenuhnya oleh PIC atau kontributor pengembang yang berwenang.
 2. **IN_REVIEW**:
-   - Status saat versi diajukan oleh PIC, anggota pengembang aplikasi (`user_applications`), Team Leader proyek, atau Super Admin untuk peninjauan berjenjang (`PIC` → `Team Leader` → `Manager` → `VP`, berhenti pada `approval_tier_target`).
+   - Status saat versi diajukan oleh PIC, anggota pengembang aplikasi (`user_applications`), PIC Project, atau Super Admin untuk peninjauan berjenjang (`PIC` → `PIC Project` → `Manager` → `VP`, berhenti pada `approval_tier_target`).
    - Pengajuan terlebih dahulu memvalidasi kelengkapan 10 seksi dan kelengkapan pejabat pada rantai persetujuan proyek/aplikasi.
    - Seluruh konten 10 seksi dikunci menjadi *read-only*.
 3. **PUBLISHED**:
@@ -28,7 +28,7 @@ Setiap aplikasi di KMS dikelola melalui siklus versi formal:
    - Menjadi versi resmi yang aktif bagi pengguna umum dan menjadi acuan utama untuk AI Knowledge Assistant serta Virtual Mindmap.
    - Bersifat permanen dan tidak dapat diubah (*immutable*).
 4. **REJECTED**:
-   - Terjadi jika salah satu approver (Team Leader, Manager, atau VP) menolak pengajuan dengan menyertakan alasan penolakan (*rejection remarks*).
+   - Terjadi jika salah satu approver (PIC Project, Manager, atau VP) menolak pengajuan dengan menyertakan alasan penolakan (*rejection remarks*).
    - Versi dikembalikan ke status revisi/draft agar PIC dapat memperbaiki catatan tersebut.
 
 ## 2. Aturan Invarian Tunggal (Single Non-Published Invariant)

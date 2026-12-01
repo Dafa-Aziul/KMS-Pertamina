@@ -117,7 +117,7 @@ Untuk endpoint siklus versi (`/applications/:appId/versions...`) lihat [endpoint
 | `application_name` | `string` | Ya | 3–150 karakter |
 | `application_type` | `enum` | Ya | `WEB_APPLICATION` \| `MOBILE_APPLICATION` \| `BACKEND_SERVICE` \| `INTEGRATION_SYSTEM` |
 | `pic_id` | `string (UUID)` | Ya | UUID user yang menjadi PIC Utama (Tier 1) |
-| `approval_tier_target` | `enum` | Tidak | `PIC` \| `TEAM_LEADER` \| `MANAGER` \| `VP` (Default: `TEAM_LEADER`) |
+| `approval_tier_target` | `enum` | Tidak | `PIC` \| `PIC_PROJECT` \| `MANAGER` \| `VP` (Default: `PIC_PROJECT`) |
 | `development_status` | `enum` | Tidak | `DEVELOPMENT` \| `PRODUCTION` \| `MAINTENANCE` \| `DEPRECATED` (Default: `DEVELOPMENT`) |
 | `description` | `string \| null` | Tidak | Deskripsi singkat aplikasi |
 | `icon` | `File` | Tidak | Hanya jika `multipart/form-data`: gambar `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg` (maks 25 MB) |
@@ -129,7 +129,7 @@ Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DR
 
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
-| `403` | `FORBIDDEN_RESOURCE` | Manager membuat aplikasi di divisi lain, atau Team Leader/PIC membuat aplikasi di proyek yang bukan tanggung jawabnya |
+| `403` | `FORBIDDEN_RESOURCE` | Manager membuat aplikasi di divisi lain, atau PIC Project/PIC membuat aplikasi di proyek yang bukan tanggung jawabnya |
 | `404` | `PROJECT_NOT_FOUND` | `project_id` tidak ditemukan |
 | `404` | `USER_NOT_FOUND` | `pic_id` tidak ditemukan |
 | `422` | `VALIDATION_ERROR` | Enum tidak valid atau field wajib kosong |
@@ -225,7 +225,7 @@ Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DR
 | `application_name` | `string` | 3–150 karakter |
 | `application_type` | `enum` | `WEB_APPLICATION` \| `MOBILE_APPLICATION` \| `BACKEND_SERVICE` \| `INTEGRATION_SYSTEM` |
 | `pic_id` | `string (UUID)` | UUID user PIC baru |
-| `approval_tier_target` | `enum` | `PIC` \| `TEAM_LEADER` \| `MANAGER` \| `VP` |
+| `approval_tier_target` | `enum` | `PIC` \| `PIC_PROJECT` \| `MANAGER` \| `VP` |
 | `development_status` | `enum` | `DEVELOPMENT` \| `PRODUCTION` \| `MAINTENANCE` \| `DEPRECATED` |
 | `description` | `string \| null` | Deskripsi aplikasi |
 

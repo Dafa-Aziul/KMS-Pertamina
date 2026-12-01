@@ -90,7 +90,7 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
    - Jobs are processed **one application at a time (concurrency = 1)** via an in-memory FIFO queue with job deduplication and a 500 ms cooldown between jobs to prevent memory spikes during PDF parsing and avoid `HTTP 429` API rate limits.
    - Embeddings for an application's chunks **MUST** be requested using **Batch Embedding** (`embedContents`), never one-by-one in a loop.
 4. **Strict Scoped RBAC Vector Filtering (Zero Data Leakage)**:
-   - Users can **ONLY** query knowledge belonging to applications they are authorized to access according to KMS `ResourceScopeHelper` (VP cross-function, Manager per function, Team Leader per project, PIC & assigned Collaborator Developers per `user_applications`).
+   - Users can **ONLY** query knowledge belonging to applications they are authorized to access according to KMS `ResourceScopeHelper` (VP cross-function, Manager per function, PIC Project per project, PIC & assigned Collaborator Developers per `user_applications`).
    - Every LanceDB vector search **MUST** include `.where("app_id IN ('id1', 'id2', ...)")`. If a user's allowed application list is empty, return an immediate polite message without querying LanceDB or calling the LLM.
 5. **Cosine Similarity Threshold Gate (`MIN_SCORE = 0.55`)**:
    - Retrieve `Top-K = 5` chunks from LanceDB and discard any chunk with similarity score `< 0.55`.
@@ -127,7 +127,7 @@ Stored in `./storage/vectors/kms.lance` via `@lancedb/lancedb`:
 | **`version_number`** | `string` | SemVer string (e.g., `"1.0.0"`). |
 | **`source_type`** | `'SECTION' \| 'DOCUMENT' \| 'PLATFORM_GUIDE'` | Distinguishes database section tables, extracted file attachments, and official KMS platform feature guides (`docs/platform-guide/*.md`). |
 | **`section_tab`** | `string` | Frontend tab key or target route: `'about' \| 'information' \| 'links' \| 'roles' \| 'features' \| 'architecture' \| 'tech_stacks' \| 'history' \| 'team' \| 'documents'` (or target route `/approvals`, `/projects`, etc. when `PLATFORM_GUIDE`). |
-| **`document_id`** | `string (UUID) \| ''` | Populated with `application_documents.id` when `source_type === 'DOCUMENT'`, or role permissions string (e.g. `'ALL'` or `'SUPER_ADMIN,VP,MANAGER,TEAM_LEADER'`) when `'PLATFORM_GUIDE'`. |
+| **`document_id`** | `string (UUID) \| ''` | Populated with `application_documents.id` when `source_type === 'DOCUMENT'`, or role permissions string (e.g. `'ALL'` or `'SUPER_ADMIN,VP,MANAGER,PIC_PROJECT'`) when `'PLATFORM_GUIDE'`. |
 | **`source_label`** | `string` | Display label for the citation card (e.g., `"Portal HC v1.0.0 — Technology Stack"`, `"SOP_Deployment.pdf"`, or `"Panduan Fitur: Alur Persetujuan (Approval)"`). |
 
 ---
@@ -166,7 +166,7 @@ When indexing a `PUBLISHED` version, `AiIngestionHelper` fetches the version wit
 
 | Section # | Prisma Relation / Table | `section_tab` Key | Serialized Content Summary |
 | :--- | :--- | :--- | :---
-| **Header & PIC** | `applications`, `projects`, `functions` | `'about'` | Division name, Project name, TL/Manager/VP names, App type, Dev status, PIC Lead Developer name & email. |
+| **Header & PIC** | `applications`, `projects`, `functions` | `'about'` | Division name, Project name, PIC Project/Manager/VP names, App type, Dev status, PIC Lead Developer name & email. |
 | **1. About** | `application_about` | `'about'` | Executive summary (`description`), `business_value`. |
 | **2. Information** | `application_information` | `'information'` | `tier_level`, `criticality`, `uptime_sla`, user count, operational hours. |
 | **3. Links** | `application_links` | `'links'` | Repository, production, staging, and documentation URLs (`link_type`, `label`, `url`). |

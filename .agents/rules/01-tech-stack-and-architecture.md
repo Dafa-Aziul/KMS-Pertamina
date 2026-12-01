@@ -8,7 +8,7 @@ ORGANIZATION CORE HIERARCHY:
     FUNCTION (Divisi: IT Digital, Finance, HC, dll.)
         │
         ▼ (1:N)
-     PROJECT (Container for related applications; assigned to Team Leader, Manager, VP)
+     PROJECT (Container for related applications; assigned to PIC Project, Manager, VP)
         │
         ▼ (1:N)
    APPLICATION (The technical entity; assigned to PIC Lead Developer)

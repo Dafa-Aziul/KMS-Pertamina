@@ -1,6 +1,6 @@
 # Endpoints · Projects (`/api/v1/projects`)
 
-Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`). Setiap proyek memiliki pemangku kepentingan struktural (`team_leader_id`, `manager_id`, `vp_id`) yang menentukan rantai persetujuan (approval tier) bagi aplikasi di dalamnya. Semua endpoint proyek menerapkan **Hierarchical + Assignment-Driven Resource Scoping** ([flows/07-assignment-scoping.md](../flows/07-assignment-scoping.md)).
+Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`). Setiap proyek memiliki pemangku kepentingan struktural (`pic_project_id`, `manager_id`, `vp_id`) yang menentukan rantai persetujuan (approval tier) bagi aplikasi di dalamnya. Semua endpoint proyek menerapkan **Hierarchical + Assignment-Driven Resource Scoping** ([flows/07-assignment-scoping.md](../flows/07-assignment-scoping.md)).
 
 ## Ringkasan Endpoint
 
@@ -9,13 +9,13 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 | `GET` | `/projects` | `authGuard` · `PROJECT_VIEW` (ter-scope otomatis) | Daftar proyek yang berhak dilihat user |
 | `GET` | `/projects/:projectId` | `authGuard` · `PROJECT_VIEW` · `requireResourceAccess('project')` | Detail proyek beserta daftar aplikasi (ter-scope) |
 | `POST` | `/projects` | `authGuard` · `PROJECT_CREATE` | Buat proyek baru (mendukung JSON atau `multipart/form-data` dengan field `image`) |
-| `PUT` | `/projects/:projectId` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Perbarui data proyek & struktural (`team_leader_id`, `manager_id`, `vp_id`) |
+| `PUT` | `/projects/:projectId` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Perbarui data proyek & struktural (`pic_project_id`, `manager_id`, `vp_id`) |
 | `DELETE` | `/projects/:projectId` | `authGuard` · `PROJECT_DELETE` · `requireResourceAccess('project')` | Hapus proyek (ditolak jika masih memiliki aplikasi) |
 | `POST` | `/projects/:projectId/upload-image` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Upload gambar sampul/banner proyek (`multipart/form-data`) |
 
 > [!NOTE]
 > **Pemisahan Struktural Proyek vs Anggota Aplikasi:**
-> Di level **Project**, sistem hanya menyimpan 3 pimpinan struktural (`team_leader_id`, `manager_id`, `vp_id`). Penugasan anggota tim teknis (developer / intern) dilakukan **murni di level Aplikasi** (`POST /applications/:appId/users` / `user_applications`). Tidak ada tabel atau endpoint `user_projects`.
+> Di level **Project**, sistem hanya menyimpan 3 pimpinan struktural (`pic_project_id`, `manager_id`, `vp_id`). Penugasan anggota tim teknis (developer / intern) dilakukan **murni di level Aplikasi** (`POST /applications/:appId/users` / `user_applications`). Tidak ada tabel atau endpoint `user_projects`.
 
 ---
 
@@ -49,7 +49,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
       "division": "IT Digital & Enterprise Architecture",
       "description": "Modernisasi modul keuangan dan logistik",
       "image_url": "/storage/public/projects/77777777-8888-9999-aaaa-bbbbbbbbbbbb/images/banner.png",
-      "team_leader": {
+      "pic_project": {
         "id": "u1111111-1111-1111-1111-111111111111",
         "name": "Dedi Kurniawan",
         "email": "tl.erp@pertamina.com"
@@ -91,7 +91,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 - **Auth/Guard:** `authGuard` · permission `PROJECT_VIEW` · `requireResourceAccess('project')`
 
 #### Catatan Penting Scoping Aplikasi di Dalam Proyek
-- Jika user memiliki akses penuh ke proyek (`Super Admin`, `VP`, `Manager` divisi, atau pimpinan struktural proyek `team_leader_id` / `manager_id` / `vp_id`), maka array `applications` berisi **seluruh aplikasi** di proyek tersebut.
+- Jika user memiliki akses penuh ke proyek (`Super Admin`, `VP`, `Manager` divisi, atau pimpinan struktural proyek `pic_project_id` / `manager_id` / `vp_id`), maka array `applications` berisi **seluruh aplikasi** di proyek tersebut.
 - Jika user (misal `ROLE_DEVELOPER` atau `ROLE_INTERN`) hanya ditugaskan ke **aplikasi tertentu** (`pic_id` atau `user_applications`), ia tetap diizinkan membuka `GET /projects/:projectId`, tetapi array `applications` yang dikembalikan **hanya aplikasi yang ditugaskan kepadanya**.
 
 #### Contoh Response Sukses (`200 OK`)
@@ -107,7 +107,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
     "division": "IT Digital & Enterprise Architecture",
     "description": "Modernisasi modul keuangan dan logistik",
     "image_url": null,
-    "team_leader": { "id": "...", "name": "Dedi Kurniawan", "email": "tl.erp@pertamina.com" },
+    "pic_project": { "id": "...", "name": "Dedi Kurniawan", "email": "tl.erp@pertamina.com" },
     "manager": { "id": "...", "name": "Siti Rahma", "email": "mgr.it@pertamina.com" },
     "vp": { "id": "...", "name": "Hendra Wijaya", "email": "vp.it@pertamina.com" },
     "applications_count": 3,
@@ -138,7 +138,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 
 ### `POST /projects` — Buat Proyek Baru
 
-- **Tujuan:** Membuat proyek baru (bisa `application/json` atau `multipart/form-data` jika sekaligus mengunggah banner `image`). Pejabat yang dipilih (`team_leader_id`, `manager_id`, `vp_id`) akan menerima notifikasi `PROJECT_ASSIGNED`.
+- **Tujuan:** Membuat proyek baru (bisa `application/json` atau `multipart/form-data` jika sekaligus mengunggah banner `image`). Pejabat yang dipilih (`pic_project_id`, `manager_id`, `vp_id`) akan menerima notifikasi `PROJECT_ASSIGNED`.
 - **Auth/Guard:** `authGuard` · permission `PROJECT_CREATE`
 - **Content-Type:** `application/json` atau `multipart/form-data`
 
@@ -148,7 +148,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 |---|---|---|---|
 | `project_name` | `string` | Ya | 3–150 karakter |
 | `function_id` | `string (UUID)` | Ya | UUID divisi induk. Untuk semua role di bawah `VP` (`ROLE_MANAGER`, dll.), **wajib** sama dengan `functionId` miliknya |
-| `team_leader_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 2 Approval (`TEAM_LEADER`) |
+| `pic_project_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 2 Approval (`PIC_PROJECT`) |
 | `manager_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 3 Approval (`MANAGER`) |
 | `vp_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 4 Approval (`VP`) |
 | `description` | `string \| null` | Tidak | Deskripsi proyek |
@@ -159,7 +159,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 {
   "project_name": "Core ERP Modernization",
   "function_id": "11111111-2222-3333-4444-555555555555",
-  "team_leader_id": "u1111111-1111-1111-1111-111111111111",
+  "pic_project_id": "u1111111-1111-1111-1111-111111111111",
   "manager_id": "u2222222-2222-2222-2222-222222222222",
   "vp_id": "u3333333-3333-3333-3333-333333333333",
   "description": "Modernisasi modul keuangan dan logistik"
@@ -181,7 +181,7 @@ Mengembalikan objek `ProjectItemDto`.
 
 ### `PUT /projects/:projectId` — Perbarui Proyek
 
-- **Tujuan:** Mengubah informasi proyek atau mengganti pejabat struktural (`team_leader_id`, `manager_id`, `vp_id`). Jika pejabat diganti, pejabat baru menerima notifikasi `PROJECT_ASSIGNED` dan pejabat lama menerima `PROJECT_UNASSIGNED`.
+- **Tujuan:** Mengubah informasi proyek atau mengganti pejabat struktural (`pic_project_id`, `manager_id`, `vp_id`). Jika pejabat diganti, pejabat baru menerima notifikasi `PROJECT_ASSIGNED` dan pejabat lama menerima `PROJECT_UNASSIGNED`.
 - **Auth/Guard:** `authGuard` · permission `PROJECT_UPDATE` · `requireResourceAccess('project')`
 - **Content-Type:** `application/json`
 

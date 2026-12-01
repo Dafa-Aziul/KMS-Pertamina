@@ -3,11 +3,11 @@
 ## 1. Tujuan & Aktor
 Menjelaskan bagaimana KMS membatasi proyek dan aplikasi yang bisa dilihat/diakses oleh setiap role (**4-Tier Hierarchy + Assignment-Driven Scoping**), bagaimana **Contextual PIC (`app.pic_id`)** bekerja secara dinamis per aplikasi via objek `user_access`, serta 2 jalur untuk menugaskan anggota tim ke aplikasi:
 1. **Dari halaman Manajemen User** oleh Admin (`POST /users/:userId/applications` atau `PUT /users/:userId`).
-2. **Dari halaman Detail Aplikasi** oleh PIC Aplikasi / Team Leader / Manager (`POST /applications/:appId/users` & `DELETE /applications/:appId/users/:userId`).
+2. **Dari halaman Detail Aplikasi** oleh PIC Aplikasi / PIC Project / Manager (`POST /applications/:appId/users` & `DELETE /applications/:appId/users/:userId`).
 
 > [!NOTE]
 > **Tidak Ada Penugasan Anggota di Level Proyek (`user_projects` Dihapus):**
-> Di level **Project**, sistem hanya menyimpan 3 pimpinan struktural (`team_leader_id`, `manager_id`, `vp_id`). Penugasan anggota tim teknis (developer / intern) dilakukan **murni per Aplikasi** (`user_applications`).
+> Di level **Project**, sistem hanya menyimpan 3 pimpinan struktural (`pic_project_id`, `manager_id`, `vp_id`). Penugasan anggota tim teknis (developer / intern) dilakukan **murni per Aplikasi** (`user_applications`).
 
 ## 2. Aturan Scoping 4-Tier + Assignment-Driven
 
@@ -17,7 +17,7 @@ Backend (`ResourceScopeHelper` & `requireResourceAccess`) menerapkan aturan visi
 |---|---|---|
 | `ROLE_SUPER_ADMIN` & `ROLE_VP` | **Semua proyek** lintas divisi | **Semua aplikasi** lintas divisi |
 | `ROLE_MANAGER` | Semua proyek di **divisinya sendiri** (`function_id === user.functionId`) | Semua aplikasi di bawah proyek **divisinya sendiri** |
-| `ROLE_TEAM_LEADER` | Proyek di mana ia menjadi `team_leader_id`, **atau** punya aplikasi yang menugaskan dirinya | Semua aplikasi di dalam proyek yang ia pimpin (`team_leader_id`), atau aplikasi yang menugaskan dirinya |
+| `ROLE_PIC_PROJECT` | Proyek di mana ia menjadi `pic_project_id`, **atau** punya aplikasi yang menugaskan dirinya | Semua aplikasi di dalam proyek yang ia pimpin (`pic_project_id`), atau aplikasi yang menugaskan dirinya |
 | `ROLE_DEVELOPER` & Role Custom (`ROLE_INTERN`, dll.) | Proyek induk dari aplikasi tempat ia menjadi `pic_id` atau anggota `user_applications` (**otomatis terlihat!**) | Hanya aplikasi tempat ia menjadi `pic_id` atau anggota `user_applications` |
 
 > [!IMPORTANT]
@@ -34,7 +34,7 @@ Backend (`ResourceScopeHelper` & `requireResourceAccess`) menerapkan aturan visi
 
 ```mermaid
 sequenceDiagram
-    actor TL as PIC Aplikasi / Team Leader / Admin
+    actor TL as PIC Aplikasi / PIC Project / Admin
     participant FE as Frontend
     participant API as KMS Backend
     participant SSE as Target User (SSE)

@@ -24,7 +24,7 @@ The KMS Auto Document Generator connects the **KMS Backend (Node.js/Express + Pr
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 1. KMS FRONTEND (Vue 3 / Nuxt 3 — pages/applications/[id].vue)               │
 │ • Pre-Generation Check Modal:                                                │
-│   - HARD-GATE: 4 Approval Assignees (PIC, Team Leader, Manager, VP)          │
+│   - HARD-GATE: 4 Approval Assignees (PIC, PIC Project, Manager, VP)          │
 │                + at least 1 Developer in Section 9 (Team)                    │
 │   - SOFT-WARNING: Section 2 PREMCO fields (Demographics, RFC, How to Access, │
 │                   Security) + Analyst & UI/UX roles (Quick-Fill or Skip)     │
@@ -104,7 +104,7 @@ The KMS Auto Document Generator connects the **KMS Backend (Node.js/Express + Pr
    - The target version status **MUST** be `DRAFT` or `REJECTED`.
    - The 4 structural approval chain leaders **MUST** be assigned:
      - Application PIC (`applications.pic_id`)
-     - Project Team Leader / Lead Coordinator (`projects.team_leader_id`)
+     - Project PIC Project / Lead Coordinator (`projects.pic_project_id`)
      - Project Manager / Business Process Owner (`projects.manager_id`)
      - Project VP / Application Requestor (`projects.vp_id`)
    - At least **1 `Developer`** entry must exist in Section 9 (`application_team_developers`) or be synced from `user_applications`.
@@ -129,7 +129,7 @@ The KMS Auto Document Generator connects the **KMS Backend (Node.js/Express + Pr
   1. `Application Requestor` (defaults to `project.vp.name` if not overridden in Section 9)
   2. `Business Process Owner` (defaults to `project.manager.name` if not overridden in Section 9)
   3. `PIC` (defaults to `app.pic.name`)
-  4. `Lead Coordinator` (defaults to `project.team_leader.name`)
+  4. `Lead Coordinator` (defaults to `project.pic_project.name`)
   5. `IT Solution Analyst`
   6. `Developer` (multiple members joined by comma in the cover table)
   7. `Design UI/UX`

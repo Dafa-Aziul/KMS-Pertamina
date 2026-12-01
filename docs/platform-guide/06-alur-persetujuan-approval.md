@@ -1,37 +1,37 @@
 ---
 title: "Panduan Fitur: Alur Persetujuan Berjenjang (Approval Workflow)"
-allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "TEAM_LEADER", "DEVELOPER"]
+allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "PIC_PROJECT", "DEVELOPER"]
 target_route: "/approvals"
 ---
 
 # Panduan Fitur: Alur Persetujuan Berjenjang (Approval Workflow)
 
 ## 1. Ikhtisar Alur Persetujuan KMS
-KMS menerapkan alur persetujuan bertingkat yang ketat (*Sequential Multi-Tier Approval Workflow*) hingga 4 tier (`PIC` → `Team Leader` → `Manager` → `VP`, berhenti di `approval_tier_target` aplikasi) sebelum dokumentasi versi aplikasi dapat dipublikasikan ke seluruh organisasi. Wewenang persetujuan di setiap tier bersifat **Strict Assignment** (terikat langsung pada pejabat yang ditunjuk pada aplikasi/proyek, tanpa bypass `SUPER_ADMIN` dan tanpa konfigurasi manual di Role Management).
+KMS menerapkan alur persetujuan bertingkat yang ketat (*Sequential Multi-Tier Approval Workflow*) hingga 4 tier (`PIC` → `PIC Project` → `Manager` → `VP`, berhenti di `approval_tier_target` aplikasi) sebelum dokumentasi versi aplikasi dapat dipublikasikan ke seluruh organisasi. Wewenang persetujuan di setiap tier bersifat **Strict Assignment** (terikat langsung pada pejabat yang ditunjuk pada aplikasi/proyek, tanpa bypass `SUPER_ADMIN` dan tanpa konfigurasi manual di Role Management).
 
 ## 2. Urutan Tingkatan Persetujuan (Sequential Approval Tiers)
 Alur peninjauan dilakukan secara berurutan:
 1. **Pengajuan Review (`Submit for Review`)**:
-   - Setelah melengkapi seluruh 10 seksi versi `DRAFT` (dan seluruh pejabat pada rantai persetujuan hingga `approval_tier_target` sudah ditugaskan di proyek/aplikasi), **PIC Utama**, **anggota pengembang aplikasi (`user_applications`)**, **Team Leader**, atau **Super Admin** dapat mengklik tombol **"Ajukan Review"** (*Submit for Review*).
+   - Setelah melengkapi seluruh 10 seksi versi `DRAFT` (dan seluruh pejabat pada rantai persetujuan hingga `approval_tier_target` sudah ditugaskan di proyek/aplikasi), **PIC Utama**, **anggota pengembang aplikasi (`user_applications`)**, **PIC Project**, atau **Super Admin** dapat mengklik tombol **"Ajukan Review"** (*Submit for Review*).
    - Status versi berubah dari `DRAFT` menjadi `IN_REVIEW` (submit **tidak** otomatis menyetujui Tier 1 PIC). Notifikasi langsung dikirimkan kepada **PIC Utama** (Tier 1).
 2. **Tier 1 — PIC Utama (`app.pic_id`)**:
    - PIC Utama aplikasi memeriksa kesiapan keseluruhan dokumentasi sebelum meneruskannya ke pimpinan proyek.
-3. **Tier 2 — Team Leader (`project.team_leader_id`)**:
-   - Team Leader proyek bertugas memeriksa kelengkapan teknis, konsistensi API, arsitektur, dan fitur aplikasi.
+3. **Tier 2 — PIC Project (`project.pic_project_id`)**:
+   - PIC Project bertugas memeriksa kelengkapan teknis, konsistensi API, arsitektur, dan fitur aplikasi.
 4. **Tier 3 — Manager (`project.manager_id`)**:
    - Manager yang ditunjuk pada proyek meninjau aspek keselarasan proses bisnis, alokasi tim, dan standar integrasi sistem.
 5. **Tier 4 — Vice President / VP (`project.vp_id`)**:
    - VP yang ditunjuk pada proyek memberikan peninjauan akhir dan otorisasi strategis level eksekutif.
 
 > [!NOTE]
-> Jika target approval aplikasi (`approval_tier_target`) diset lebih rendah dari VP (misal `TEAM_LEADER` atau `MANAGER`), maka begitu tier target tersebut menyetujui, versi **langsung otomatis berstatus `PUBLISHED`**.
+> Jika target approval aplikasi (`approval_tier_target`) diset lebih rendah dari VP (misal `PIC_PROJECT` atau `MANAGER`), maka begitu tier target tersebut menyetujui, versi **langsung otomatis berstatus `PUBLISHED`**.
 
 ## 3. Tata Cara Menyetujui Pengajuan (Approve)
 Menu **Approval Inbox** (`/approvals`) selalu tersedia di bilah navigasi samping bagi seluruh pengguna yang login, dan daftar antreannya otomatis menyesuaikan penugasan masing-masing:
 1. Masuk ke menu **"Approval Inbox"** (`/approvals`) pada bilah navigasi samping.
 2. Buka tab **"Menunggu Persetujuan Saya"** (giliran Anda saat ini) atau tab **"Terkait Saya"** untuk memantau pengajuan yang melibatkan Anda pada rantai approval *(khusus Super Admin, tab kedua menampilkan seluruh pengajuan `IN_REVIEW` secara read-only untuk pemantauan)*.
 3. Klik pada baris pengajuan atau buka tab **Approval** di halaman detail aplikasi untuk memeriksa seluruh isi 10 seksi, diagram arsitektur, dan dokumen pendukung.
-4. Klik tombol **"Setujui"** (Approve) — tombol ini hanya aktif bagi pejabat yang ditugaskan tepat pada tier yang sedang menunggu (`app.pic_id`, `project.team_leader_id`, `project.manager_id`, atau `project.vp_id`).
+4. Klik tombol **"Setujui"** (Approve) — tombol ini hanya aktif bagi pejabat yang ditugaskan tepat pada tier yang sedang menunggu (`app.pic_id`, `project.pic_project_id`, `project.manager_id`, atau `project.vp_id`).
 5. Pada jendela dialog konfirmasi:
    - Tuliskan catatan persetujuan (opsional).
    - Klik konfirmasi persetujuan.

@@ -5,7 +5,7 @@ Memberikan panduan arsitektur UI/UX bagi frontend untuk membangun **Halaman Edit
 
 - **Aktor:**
   - **PIC Lead Developer & Kolaborator Tim (termasuk `ROLE_INTERN`)**: Mengisi dan memperbarui 10 section selama versi berstatus `DRAFT` atau `REJECTED`.
-  - **Team Leader, Manager, VP, & Viewer**: Membaca seluruh 10 section dalam mode *Read-Only*.
+  - **PIC Project, Manager, VP, & Viewer**: Membaca seluruh 10 section dalam mode *Read-Only*.
 
 ## 2. Tabel Ringkas 10 Section × Endpoint × Permission
 
