@@ -1,0 +1,416 @@
+import { nextTick, watch } from 'vue'
+import { driver, type Driver, type DriveStep } from 'driver.js'
+import { resolveTourKeyFromPath, TOUR_REGISTRY } from '~/config/tours'
+import type {
+  PageTourContext,
+  TourContext,
+  TourInteractivePanel,
+  TourKey,
+  TourStepDefinition,
+} from '~/types/tour'
+
+const STORAGE_PREFIX = 'kms_tour_seen_v1'
+
+let activeDriver: Driver | null = null
+let autoTourTimer: ReturnType<typeof setTimeout> | null = null
+let panelSyncTimer: ReturnType<typeof setTimeout> | null = null
+let panelRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let stopPanelWatcher: (() => void) | null = null
+
+function getStorageKey(userId: string, tourKey: TourKey): string {
+  return `${STORAGE_PREFIX}:${userId}:${tourKey}`
+}
+
+function hasSeenTour(userId: string, tourKey: TourKey): boolean {
+  if (!import.meta.client) return true
+  try {
+    return window.localStorage.getItem(getStorageKey(userId, tourKey)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markTourSeen(userId: string, tourKey: TourKey): void {
+  if (!import.meta.client) return
+  try {
+    window.localStorage.setItem(getStorageKey(userId, tourKey), '1')
+  } catch {
+    // ignore storage quota or private mode errors
+  }
+}
+
+function isVisibleDomElement(el: HTMLElement | null): boolean {
+  if (!import.meta.client || !el) return false
+  const style = window.getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+    return false
+  }
+  const rect = el.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0
+}
+
+function isElementVisible(selector: string): boolean {
+  if (!import.meta.client) return false
+  return isVisibleDomElement(document.querySelector(selector) as HTMLElement | null)
+}
+
+function resolveText(
+  value: string | ((ctx: TourContext) => string),
+  ctx: TourContext
+): string {
+  return typeof value === 'function' ? value(ctx) : value
+}
+
+function getPanelSyncDelay(panel: TourInteractivePanel, isOpening: boolean): number {
+  if (panel === 'ai-chat') {
+    return isOpening ? 220 : 140
+  }
+  return 80
+}
+
+export function useProductTour() {
+  const route = useRoute()
+  const { user, isSuperAdmin, hasPermission } = useAuth()
+  const pageContext = useState<PageTourContext>('kms_page_tour_context', () => ({}))
+
+  const isSearchOpen = useState<boolean>('kms_header_search_open', () => false)
+  const isNotifOpen = useState<boolean>('kms_header_notif_open', () => false)
+  const isProfileOpen = useState<boolean>('kms_header_profile_open', () => false)
+  const isAiChatOpen = useState<boolean>('kms_ai_chat_open', () => false)
+
+  const isPanelCurrentlyOpen = (panel?: TourInteractivePanel | null): boolean => {
+    if (panel === 'header-search') return isSearchOpen.value
+    if (panel === 'notifications') return isNotifOpen.value
+    if (panel === 'profile') return isProfileOpen.value
+    if (panel === 'ai-chat') return isAiChatOpen.value
+    return false
+  }
+
+  const closeAllInteractivePanels = () => {
+    isSearchOpen.value = false
+    isNotifOpen.value = false
+    isProfileOpen.value = false
+    isAiChatOpen.value = false
+  }
+
+  const isBlockingOverlayOpen = (): boolean => {
+    if (!import.meta.client) return false
+    if (document.querySelector('[role="dialog"], .kms-modal-panel')) {
+      return true
+    }
+    return Boolean(
+      isAiChatOpen.value ||
+      isNotifOpen.value ||
+      isProfileOpen.value ||
+      isSearchOpen.value
+    )
+  }
+
+  const setPageTourContext = (ctx: PageTourContext) => {
+    pageContext.value = { ...ctx }
+  }
+
+  const clearPageTourContext = () => {
+    pageContext.value = {}
+  }
+
+  const buildContext = (override?: PageTourContext): TourContext => {
+    const merged: PageTourContext = {
+      ...pageContext.value,
+      ...override,
+    }
+    return {
+      user: user.value,
+      role: user.value?.role || '',
+      isSuperAdmin: isSuperAdmin.value,
+      hasPermission,
+      appUserAccess: merged.appUserAccess ?? null,
+      versionStatus: merged.versionStatus ?? null,
+      isVersionEditable: Boolean(merged.isVersionEditable),
+      canSubmit: Boolean(merged.canSubmit),
+      canCreateNewVersion: Boolean(merged.canCreateNewVersion),
+    }
+  }
+
+  const clearTourTimers = () => {
+    if (autoTourTimer) {
+      clearTimeout(autoTourTimer)
+      autoTourTimer = null
+    }
+    if (panelSyncTimer) {
+      clearTimeout(panelSyncTimer)
+      panelSyncTimer = null
+    }
+    if (panelRefreshTimer) {
+      clearTimeout(panelRefreshTimer)
+      panelRefreshTimer = null
+    }
+  }
+
+  const cleanupPanelWatcher = () => {
+    if (stopPanelWatcher) {
+      stopPanelWatcher()
+      stopPanelWatcher = null
+    }
+  }
+
+  const destroyActiveTour = () => {
+    clearTourTimers()
+    cleanupPanelWatcher()
+    if (!activeDriver) return
+    closeAllInteractivePanels()
+    const instance = activeDriver
+    activeDriver = null
+    try {
+      instance.destroy()
+    } catch {
+      // ignore if already destroyed
+    }
+  }
+
+  const resolveStepEntries = (
+    tourKey: TourKey,
+    ctx: TourContext
+  ): { defs: TourStepDefinition[]; steps: DriveStep[] } => {
+    const definitions: TourStepDefinition[] = TOUR_REGISTRY[tourKey] || []
+    const defs = definitions.filter(
+      (step) => (!step.when || step.when(ctx)) && isElementVisible(step.element)
+    )
+    const steps: DriveStep[] = defs.map((step) => {
+      if (step.panelElement && step.interactivePanel) {
+        const panelSelector = step.panelElement
+        const panelType = step.interactivePanel
+        return {
+          element: () => {
+            if (isPanelCurrentlyOpen(panelType)) {
+              const panelEl = document.querySelector(panelSelector) as HTMLElement | null
+              if (isVisibleDomElement(panelEl)) {
+                return panelEl!
+              }
+            }
+            return document.querySelector(step.element) as HTMLElement
+          },
+          allowedElements: [step.element, panelSelector],
+          focus: 'none',
+          popover: {
+            title: resolveText(step.title, ctx),
+            description: resolveText(step.description, ctx),
+            side: step.side,
+            align: step.align,
+          },
+        }
+      }
+
+      return {
+        element: step.element,
+        popover: {
+          title: resolveText(step.title, ctx),
+          description: resolveText(step.description, ctx),
+          side: step.side,
+          align: step.align,
+        },
+      }
+    })
+    return { defs, steps }
+  }
+
+  const schedulePanelRefresh = (driverInstance: Driver) => {
+    if (panelRefreshTimer) {
+      clearTimeout(panelRefreshTimer)
+    }
+    panelRefreshTimer = setTimeout(() => {
+      panelRefreshTimer = null
+      if (activeDriver === driverInstance && driverInstance.isActive()) {
+        driverInstance.refresh()
+      }
+    }, 180)
+  }
+
+  const startTour = (
+    tourKey: TourKey,
+    options: { force?: boolean; context?: PageTourContext } = {}
+  ): boolean => {
+    if (!import.meta.client) return false
+    const userId = user.value?.id
+    if (!userId) return false
+
+    if (!options.force && hasSeenTour(userId, tourKey)) {
+      return false
+    }
+
+    const ctx = buildContext(options.context)
+    const { defs: resolvedDefs, steps } = resolveStepEntries(tourKey, ctx)
+    if (!steps.length) return false
+
+    destroyActiveTour()
+    closeAllInteractivePanels()
+
+    const driverInstance = driver({
+      showProgress: true,
+      animate: true,
+      smoothScroll: true,
+      allowClose: true,
+      overlayColor: '#072B5E',
+      overlayOpacity: 0.55,
+      stagePadding: 6,
+      stageRadius: 12,
+      popoverClass: 'kms-driver-popover',
+      nextBtnText: 'Lanjut',
+      prevBtnText: 'Kembali',
+      doneBtnText: 'Selesai',
+      closeBtnLabel: 'Tutup panduan',
+      progressText: '{{current}} dari {{total}}',
+      steps,
+      onNextClick: (_el, _step, opts) => {
+        closeAllInteractivePanels()
+        const idx = opts.state.activeIndex ?? 0
+        if (idx >= resolvedDefs.length - 1) {
+          markTourSeen(userId, tourKey)
+          driverInstance.destroy()
+          return
+        }
+        driverInstance.moveNext()
+      },
+      onPrevClick: (_el, _step, opts) => {
+        closeAllInteractivePanels()
+        const idx = opts.state.activeIndex ?? 0
+        if (idx <= 0) return
+        driverInstance.movePrevious()
+      },
+      onDestroyed: (_el, _step, opts) => {
+        if (panelSyncTimer) {
+          clearTimeout(panelSyncTimer)
+          panelSyncTimer = null
+        }
+        if (panelRefreshTimer) {
+          clearTimeout(panelRefreshTimer)
+          panelRefreshTimer = null
+        }
+        cleanupPanelWatcher()
+        closeAllInteractivePanels()
+        if (opts?.reason !== 'api' && opts?.reason !== 'replaced') {
+          markTourSeen(userId, tourKey)
+        }
+        if (activeDriver === driverInstance) {
+          activeDriver = null
+        }
+      },
+    })
+
+    stopPanelWatcher = watch(
+      [isSearchOpen, isNotifOpen, isProfileOpen, isAiChatOpen],
+      async () => {
+        if (activeDriver !== driverInstance || !driverInstance.isActive()) return
+        const activeIdx = driverInstance.getActiveIndex()
+        if (activeIdx === undefined) return
+        const activeDef = resolvedDefs[activeIdx]
+        if (!activeDef?.interactivePanel || !activeDef.panelElement) return
+
+        const panel = activeDef.interactivePanel
+        const nowOpen = isPanelCurrentlyOpen(panel)
+
+        if (panelSyncTimer) {
+          clearTimeout(panelSyncTimer)
+          panelSyncTimer = null
+        }
+        if (panelRefreshTimer) {
+          clearTimeout(panelRefreshTimer)
+          panelRefreshTimer = null
+        }
+
+        await nextTick()
+        if (activeDriver !== driverInstance || !driverInstance.isActive()) return
+
+        panelSyncTimer = setTimeout(() => {
+          panelSyncTimer = null
+          if (
+            activeDriver !== driverInstance ||
+            !driverInstance.isActive() ||
+            driverInstance.getActiveIndex() !== activeIdx
+          ) {
+            return
+          }
+          driverInstance.moveTo(activeIdx)
+          if (nowOpen) {
+            schedulePanelRefresh(driverInstance)
+          }
+        }, getPanelSyncDelay(panel, nowOpen))
+      }
+    )
+
+    activeDriver = driverInstance
+    driverInstance.drive(0)
+    return true
+  }
+
+  const triggerAutoTour = async (
+    tourKey: TourKey,
+    context?: PageTourContext
+  ): Promise<void> => {
+    if (!import.meta.client) return
+    const userId = user.value?.id
+    if (!userId || hasSeenTour(userId, tourKey)) return
+
+    if (autoTourTimer) {
+      clearTimeout(autoTourTimer)
+      autoTourTimer = null
+    }
+
+    await nextTick()
+
+    autoTourTimer = setTimeout(() => {
+      autoTourTimer = null
+      if (!user.value?.id) return
+      if (activeDriver?.isActive()) return
+      if (isBlockingOverlayOpen()) return
+      if (resolveTourKeyFromPath(route.path) !== tourKey) return
+
+      startTour(tourKey, { force: false, context })
+    }, 450)
+  }
+
+  const startCurrentPageTour = (): boolean => {
+    if (!import.meta.client) return false
+    const tourKey = resolveTourKeyFromPath(route.path)
+    const started = startTour(tourKey, { force: true })
+    if (!started && tourKey !== 'global') {
+      return startTour('global', { force: true })
+    }
+    return started
+  }
+
+  const resetAllTours = (): number => {
+    if (!import.meta.client) return 0
+    const userId = user.value?.id
+    if (!userId) return 0
+
+    const prefix = `${STORAGE_PREFIX}:${userId}:`
+    let removed = 0
+    try {
+      const keysToRemove: string[] = []
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i)
+        if (k && k.startsWith(prefix)) {
+          keysToRemove.push(k)
+        }
+      }
+      for (const k of keysToRemove) {
+        window.localStorage.removeItem(k)
+        removed++
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return removed
+  }
+
+  return {
+    setPageTourContext,
+    clearPageTourContext,
+    destroyActiveTour,
+    startTour,
+    triggerAutoTour,
+    startCurrentPageTour,
+    resetAllTours,
+  }
+}

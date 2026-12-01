@@ -1,7 +1,7 @@
 import type { ChatMessage, AiCitationDto, ChatStreamFrame } from '~/types/chat'
 import { getApiBaseUrl } from '~/composables/useApi'
 
-const STORAGE_KEY = 'kms_ai_chat_history_v1'
+const STORAGE_KEY_PREFIX = 'kms_ai_chat_history_v1'
 const MAX_MESSAGES = 50
 const SLIDING_WINDOW = 4
 
@@ -11,6 +11,10 @@ let globalAbortedByTimeout = false
 
 export function useAiChat() {
   const router = useRouter()
+  const { user } = useAuth()
+
+  const getStorageKey = () =>
+    user.value?.id ? `${STORAGE_KEY_PREFIX}_${user.value.id}` : null
 
   const isOpen = useState<boolean>('kms_ai_chat_open', () => false)
   const messages = useState<ChatMessage[]>('kms_ai_chat_messages', () => [])
@@ -20,8 +24,13 @@ export function useAiChat() {
 
   const loadHistory = () => {
     if (typeof window === 'undefined') return
+    const key = getStorageKey()
+    if (!key) {
+      messages.value = []
+      return
+    }
     try {
-      const saved = localStorage.getItem(STORAGE_KEY)
+      const saved = localStorage.getItem(key)
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed)) {
@@ -30,6 +39,8 @@ export function useAiChat() {
             isStreaming: false, // Ensure restored messages are never stuck in streaming state
           }))
         }
+      } else {
+        messages.value = []
       }
     } catch {
       // Ignore localStorage read errors
@@ -38,11 +49,13 @@ export function useAiChat() {
 
   const persistMessages = () => {
     if (typeof window === 'undefined') return
+    const key = getStorageKey()
+    if (!key) return
     try {
       if (messages.value.length > MAX_MESSAGES) {
         messages.value = messages.value.slice(-MAX_MESSAGES)
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.value))
+      localStorage.setItem(key, JSON.stringify(messages.value))
     } catch {
       // Ignore localStorage write quota errors
     }
@@ -55,8 +68,10 @@ export function useAiChat() {
     messages.value = []
     errorMessage.value = ''
     if (typeof window !== 'undefined') {
+      const key = getStorageKey()
       try {
-        localStorage.removeItem(STORAGE_KEY)
+        if (key) localStorage.removeItem(key)
+        localStorage.removeItem(STORAGE_KEY_PREFIX)
       } catch {}
     }
   }

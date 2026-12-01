@@ -38,7 +38,7 @@ export const APPLICATION_TYPE_LABELS: Record<string, string> = {
 
 export const APPROVAL_TIER_LABELS: Record<string, string> = {
   PIC: 'PIC',
-  TEAM_LEADER: 'Team Leader',
+  PIC_PROJECT: 'PIC Project',
   MANAGER: 'Manager',
   VP: 'VP',
 }

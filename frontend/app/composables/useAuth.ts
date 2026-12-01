@@ -69,10 +69,18 @@ export function useAuth() {
   }
 
   const logout = async () => {
-    // Immediately terminate SSE socket connection to release browser TCP slot
+    // Immediately terminate SSE socket connection and clear user-scoped AI chat state
     try {
       const { resetNotificationsState } = useNotifications()
       resetNotificationsState()
+    } catch {}
+    try {
+      const { clearChat } = useAiChat()
+      clearChat()
+    } catch {}
+    try {
+      const { destroyActiveTour } = useProductTour()
+      destroyActiveTour()
     } catch {}
 
     try {

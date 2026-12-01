@@ -170,6 +170,7 @@ const handleQuickPrompt = (prompt: string) => {
     <!-- FLOATING COMPACT PANEL: 380px wide, bottom/right 20px, height 72vh (max 760px, min 480px) -->
     <div
       v-if="isOpen"
+      data-tour="ai-chatbot-panel"
       class="fixed z-50 inset-x-4 bottom-4 h-[75vh] max-h-[760px] min-h-[440px] sm:inset-auto sm:right-5 sm:bottom-5 sm:w-[380px] sm:max-w-[calc(100vw-32px)] sm:h-[72vh] sm:max-h-[760px] sm:min-h-[480px] bg-white rounded-2xl shadow-[0_10px_36px_rgba(0,0,0,0.12)] border border-[#E5EAF0] flex flex-col overflow-hidden font-sans"
     >
       <!-- 1. COMPACT HEADER (Height ~54px) -->

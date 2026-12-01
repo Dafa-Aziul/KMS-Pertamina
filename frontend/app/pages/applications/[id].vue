@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  ChevronLeft,
   ChevronRight,
   ChevronDown,
   ChevronUp,
@@ -324,7 +323,7 @@ const editAppForm = reactive({
   application_name: '',
   application_type: 'WEB_APPLICATION',
   pic_id: '',
-  approval_tier_target: 'TEAM_LEADER',
+  approval_tier_target: 'PIC_PROJECT',
   development_status: 'DEVELOPMENT',
   description: '',
 })
@@ -576,11 +575,12 @@ const loadApp = async () => {
     app.value = res.data
 
     if (app.value.all_versions?.length) {
+      const prevVersionId = selectedVersionId.value
       // Prioritaskan version_id atau version dari URL query jika ada
       const queryVersionId = (route.query.version_id || route.query.version) as string
       if (queryVersionId && app.value.all_versions.some((v: any) => v.id === queryVersionId)) {
         selectedVersionId.value = queryVersionId
-      } else if (!selectedVersionId.value) {
+      } else if (!selectedVersionId.value || !app.value.all_versions.some((v: any) => v.id === selectedVersionId.value)) {
         const active = app.value.all_versions.find((v: any) => v.is_active)
         selectedVersionId.value = active ? active.id : app.value.all_versions[0].id
       }
@@ -597,7 +597,10 @@ const loadApp = async () => {
         }
       }
 
-      await loadSections()
+      // Only fetch sections directly if selectedVersionId didn't change (otherwise watcher handles it)
+      if (selectedVersionId.value === prevVersionId) {
+        await loadSections()
+      }
     }
   } catch (err: any) {
     if (err?.status === 403 || err?.status === 404) {
@@ -614,19 +617,13 @@ const loadApp = async () => {
   }
 }
 
-// Watch query tab for deep-linked citation routing (e.g. from AI Assistant or Notifications)
+// Watch route.params.id so navigating /applications/A -> /applications/B reloads cleanly
 watch(
-  () => route.query.tab,
-  (newTab) => {
-    if (newTab && typeof newTab === 'string') {
-      if (newTab === 'members') {
-        isManageMembersOpen.value = true
-      } else {
-        const validTab = tabs.value.find((t) => t.id === newTab)
-        if (validTab) {
-          activeTab.value = validTab.id
-        }
-      }
+  () => route.params.id,
+  (newId, oldId) => {
+    if (newId && newId !== oldId) {
+      selectedVersionId.value = ''
+      loadApp()
     }
   }
 )
@@ -736,8 +733,8 @@ const canUserActOnAppItem = (item: any): boolean => {
   if (currentTier === 'PIC') {
     return (item.application?.pic_id || app.value?.pic?.id) === user.value?.id
   }
-  if (currentTier === 'TEAM_LEADER') {
-    return item.application?.team_leader_id === user.value?.id
+  if (currentTier === 'PIC_PROJECT') {
+    return item.application?.pic_project_id === user.value?.id
   }
   if (currentTier === 'MANAGER') {
     return item.application?.manager_id === user.value?.id
@@ -753,7 +750,7 @@ const latestRejectionLog = computed(() => {
   return versionApprovalLogs.value.find((l: any) => l.action === 'REJECTED')
 })
 
-const ALL_TIERS = ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP']
+const ALL_TIERS = ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP']
 const getApplicableTiers = (targetTier?: string) => {
   if (!targetTier) return ALL_TIERS
   const targetIdx = ALL_TIERS.indexOf(targetTier)
@@ -811,7 +808,7 @@ const openEditAppModal = async () => {
   editAppForm.application_name = app.value?.application_name || ''
   editAppForm.application_type = app.value?.application_type || 'WEB_APPLICATION'
   editAppForm.pic_id = app.value?.pic?.id || ''
-  editAppForm.approval_tier_target = app.value?.approval_tier_target || 'TEAM_LEADER'
+  editAppForm.approval_tier_target = app.value?.approval_tier_target || 'PIC_PROJECT'
   editAppForm.development_status = app.value?.development_status || 'DEVELOPMENT'
   editAppForm.description = app.value?.description || ''
   editAppError.value = ''
@@ -906,68 +903,67 @@ const closeSectionEditorModal = () => {
   sectionEditError.value = ''
 }
 
-const openEditItemModal = (tab: string, item: any) => {
-  activeTab.value = tab
-  editingItemId.value = item.id
-  sectionEditError.value = ''
-
-  if (tab === 'links') {
+const EDIT_ITEM_HANDLERS: Record<string, (item: any) => void> = {
+  links: (item) => {
     linkForm.title = item.label || ''
     linkForm.url = item.url || ''
     linkForm.type = item.link_type || 'REPOSITORY'
-  } else if (tab === 'roles') {
+  },
+  roles: (item) => {
     roleForm.role_name = item.role_name || ''
     roleForm.access_level = item.access_level || ''
     roleForm.description = item.description || ''
-  } else if (tab === 'features') {
+  },
+  features: (item) => {
     featureForm.feature_name = item.feature_name || ''
     featureForm.description = item.description || ''
     featureForm.build_date = item.build_date ? item.build_date.split('T')[0] : ''
     featureForm.role_ids = item.roles?.map((r: any) => r.id) || []
-  } else if (tab === 'architecture') {
+  },
+  architecture: (item) => {
     archLayerForm.layer_order = item.layer_order || 1
     archLayerForm.layer_name = item.layer_name || ''
     archLayerForm.layer_type = item.layer_type || 'Software Component'
     archLayerForm.description = item.description || ''
     archLayerForm.technologies = ''
-  } else if (tab === 'tech_stacks') {
+  },
+  tech_stacks: (item) => {
     techStackForm.category = item.category || 'FRONTEND'
     techStackForm.stack_name = item.technology_name || ''
     techStackForm.version = item.value || ''
     techStackForm.description = ''
-  } else if (tab === 'history') {
+  },
+  history: (item) => {
     historyForm.title = item.title || ''
     historyForm.description = item.description || ''
     historyForm.history_date = item.history_date ? item.history_date.split('T')[0] : ''
-  } else if (tab === 'team') {
+  },
+  team: (item) => {
     teamForm.name = item.name || ''
     const matchedRole = PREMCO_TEAM_ROLES.find(
       (r) => r !== 'Lainnya' && r.toLowerCase() === (item.role || '').trim().toLowerCase()
     )
-    if (matchedRole) {
-      teamForm.role = matchedRole
-      teamForm.custom_role = ''
-    } else {
-      teamForm.role = 'Lainnya'
-      teamForm.custom_role = item.role || ''
-    }
+    teamForm.role = matchedRole || 'Lainnya'
+    teamForm.custom_role = matchedRole ? '' : (item.role || '')
     teamForm.contact = item.contact || ''
-  }
+  },
+}
 
+const openEditItemModal = (tab: string, item: any) => {
+  activeTab.value = tab
+  editingItemId.value = item.id
+  sectionEditError.value = ''
+  EDIT_ITEM_HANDLERS[tab]?.(item)
   isEditSectionOpen.value = true
 }
 
-const openSectionEditor = () => {
-  sectionEditError.value = ''
-  sectionValidation.clearErrors()
-  editingItemId.value = null
-  const cur = sectionsData.value || {}
-
-  if (activeTab.value === 'about') {
+const OPEN_SECTION_HANDLERS: Record<string, (cur: any) => void> = {
+  about: (cur) => {
     aboutForm.overview = cur.about?.overview || ''
     aboutForm.objective = cur.about?.objective || ''
     aboutForm.target_user = cur.about?.target_user || ''
-  } else if (activeTab.value === 'information') {
+  },
+  information: (cur) => {
     const inf = cur.information || {}
     infoForm.status = inf.status || 'ACTIVE'
     infoForm.first_developed = inf.first_developed ? inf.first_developed.split('T')[0] : ''
@@ -993,444 +989,348 @@ const openSectionEditor = () => {
     infoForm.security_penetration_test = inf.security_penetration_test || ''
     infoForm.security_secure_coding = inf.security_secure_coding || ''
     infoForm.security_reverse_proxy = inf.security_reverse_proxy || ''
-  } else if (activeTab.value === 'links') {
+  },
+  links: () => {
     linkForm.title = ''
     linkForm.url = ''
     linkForm.type = 'REPOSITORY'
-  } else if (activeTab.value === 'tech_stacks') {
+  },
+  tech_stacks: () => {
     techStackForm.category = 'FRONTEND'
     techStackForm.stack_name = ''
     techStackForm.version = ''
     techStackForm.description = ''
-  } else if (activeTab.value === 'architecture') {
+  },
+  architecture: (cur) => {
     archLayerForm.layer_order = (cur.architecture?.length || 0) + 1
     archLayerForm.layer_name = ''
     archLayerForm.layer_type = 'Software Component'
     archLayerForm.description = ''
     archLayerForm.technologies = ''
-  } else if (activeTab.value === 'roles') {
+  },
+  roles: () => {
     roleForm.role_name = ''
     roleForm.access_level = ''
     roleForm.description = ''
-  } else if (activeTab.value === 'features') {
+  },
+  features: () => {
     featureForm.feature_name = ''
     featureForm.description = ''
     featureForm.build_date = ''
     featureForm.role_ids = []
-  } else if (activeTab.value === 'history') {
+  },
+  history: () => {
     historyForm.title = ''
     historyForm.description = ''
     historyForm.history_date = new Date().toISOString().split('T')[0]
-  } else if (activeTab.value === 'team') {
+  },
+  team: () => {
     teamForm.name = ''
     teamForm.role = 'Developer'
     teamForm.custom_role = ''
     teamForm.contact = ''
-  } else if (activeTab.value === 'documents') {
+  },
+  documents: () => {
     documentForm.document_name = ''
     documentForm.category = 'FSD'
     documentForm.version_number = '1.0.0'
     documentForm.summary = ''
     documentForm.file = null
-  }
+  },
+}
 
+const openSectionEditor = () => {
+  sectionEditError.value = ''
+  sectionValidation.clearErrors()
+  editingItemId.value = null
+  OPEN_SECTION_HANDLERS[activeTab.value]?.(sectionsData.value || {})
   isEditSectionOpen.value = true
 }
 
-const validateSectionForm = (): boolean => {
-  sectionValidation.clearErrors()
+const checkField = (field: string, err: string | null) => {
+  if (err) sectionValidation.setFieldError(field, err)
+}
 
-  if (activeTab.value === 'about') {
-    const ovErr = validateMinMax(aboutForm.overview, 'Ringkasan sistem (Overview)', 5, undefined, true)
-    if (ovErr) sectionValidation.setFieldError('overview', ovErr)
-    const objErr = validateMinMax(aboutForm.objective, 'Tujuan aplikasi (Objective)', 5, undefined, true)
-    if (objErr) sectionValidation.setFieldError('objective', objErr)
-    const tuErr = validateMinMax(aboutForm.target_user, 'Target pengguna', 3, undefined, true)
-    if (tuErr) sectionValidation.setFieldError('target_user', tuErr)
-  } else if (activeTab.value === 'information') {
-    const statusErr = validateMinMax(infoForm.status, 'Status operasional', 1, 50, false)
-    if (statusErr) sectionValidation.setFieldError('status', statusErr)
+const SECTION_VALIDATORS: Record<string, () => void> = {
+  about: () => {
+    checkField('overview', validateMinMax(aboutForm.overview, 'Ringkasan sistem (Overview)', 5, undefined, true))
+    checkField('objective', validateMinMax(aboutForm.objective, 'Tujuan aplikasi (Objective)', 5, undefined, true))
+    checkField('target_user', validateMinMax(aboutForm.target_user, 'Target pengguna', 3, undefined, true))
+  },
+  information: () => {
+    checkField('status', validateMinMax(infoForm.status, 'Status operasional', 1, 50, false))
     const fdTrimmed = infoForm.first_developed.trim()
     if (fdTrimmed && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(fdTrimmed)) {
       sectionValidation.setFieldError('first_developed', 'Format harus YYYY atau YYYY-MM-DD.')
     }
-    const tuErr = validateMinMax(infoForm.total_users, 'Estimasi total pengguna', 1, 50, false)
-    if (tuErr) sectionValidation.setFieldError('total_users', tuErr)
-    const devErr = validateMinMax(infoForm.developer, 'Pengembang / Vendor utama', 1, 150, false)
-    if (devErr) sectionValidation.setFieldError('developer', devErr)
-  } else if (activeTab.value === 'links') {
-    const labelErr = validateMinMax(linkForm.title, 'Judul link', 2, 100, true)
-    if (labelErr) sectionValidation.setFieldError('label', labelErr)
-    const urlErr = validateUrl(linkForm.url, true) || (linkForm.url.trim().length > 255 ? 'URL maksimal 255 karakter.' : null)
-    if (urlErr) sectionValidation.setFieldError('url', urlErr)
-    const typeErr = validateMinMax(linkForm.type, 'Kategori link', 2, 50, true)
-    if (typeErr) sectionValidation.setFieldError('link_type', typeErr)
-  } else if (activeTab.value === 'architecture') {
+    checkField('total_users', validateMinMax(infoForm.total_users, 'Estimasi total pengguna', 1, 50, false))
+    checkField('developer', validateMinMax(infoForm.developer, 'Pengembang / Vendor utama', 1, 150, false))
+  },
+  links: () => {
+    checkField('label', validateMinMax(linkForm.title, 'Judul link', 2, 100, true))
+    checkField('url', validateUrl(linkForm.url, true) || (linkForm.url.trim().length > 255 ? 'URL maksimal 255 karakter.' : null))
+    checkField('link_type', validateMinMax(linkForm.type, 'Kategori link', 2, 50, true))
+  },
+  architecture: () => {
     const orderNum = Number(archLayerForm.layer_order)
     if (!Number.isInteger(orderNum) || orderNum < 1) {
       sectionValidation.setFieldError('layer_order', 'Urutan layer minimal 1.')
     }
-    const nameErr = validateMinMax(archLayerForm.layer_name, 'Nama layer arsitektur', 2, 100, true)
-    if (nameErr) sectionValidation.setFieldError('layer_name', nameErr)
-  } else if (activeTab.value === 'tech_stacks') {
-    const catErr = validateMinMax(techStackForm.category, 'Kategori stack', 2, 100, true)
-    if (catErr) sectionValidation.setFieldError('category', catErr)
-    const techErr = validateMinMax(techStackForm.stack_name, 'Nama teknologi', 1, 100, true)
-    if (techErr) sectionValidation.setFieldError('technology_name', techErr)
-  } else if (activeTab.value === 'roles') {
-    const roleErr = validateMinMax(roleForm.role_name, 'Nama peran', 2, 100, true)
-    if (roleErr) sectionValidation.setFieldError('role_name', roleErr)
-    const accErr = validateMinMax(roleForm.access_level, 'Level akses', 0, 100, false)
-    if (accErr) sectionValidation.setFieldError('access_level', accErr)
-  } else if (activeTab.value === 'features') {
-    const featErr = validateMinMax(featureForm.feature_name, 'Nama fitur', 2, 150, true)
-    if (featErr) sectionValidation.setFieldError('feature_name', featErr)
-    const descErr = validateMinMax(featureForm.description, 'Deskripsi fitur', 3, undefined, true)
-    if (descErr) sectionValidation.setFieldError('description', descErr)
-  } else if (activeTab.value === 'history') {
-    const titleErr = validateMinMax(historyForm.title, 'Judul riwayat', 2, 150, true)
-    if (titleErr) sectionValidation.setFieldError('title', titleErr)
-    const dateErr = validateRequired(historyForm.history_date, 'Tanggal riwayat')
-    if (dateErr) sectionValidation.setFieldError('history_date', dateErr)
-    const descErr = validateMinMax(historyForm.description, 'Deskripsi perubahan', 3, undefined, true)
-    if (descErr) sectionValidation.setFieldError('description', descErr)
-  } else if (activeTab.value === 'team') {
-    const nameErr = validateMinMax(teamForm.name, 'Nama pengembang', 2, 150, true)
-    if (nameErr) sectionValidation.setFieldError('name', nameErr)
+    checkField('layer_name', validateMinMax(archLayerForm.layer_name, 'Nama layer arsitektur', 2, 100, true))
+  },
+  tech_stacks: () => {
+    checkField('category', validateMinMax(techStackForm.category, 'Kategori stack', 2, 100, true))
+    checkField('technology_name', validateMinMax(techStackForm.stack_name, 'Nama teknologi', 1, 100, true))
+  },
+  roles: () => {
+    checkField('role_name', validateMinMax(roleForm.role_name, 'Nama peran', 2, 100, true))
+    checkField('access_level', validateMinMax(roleForm.access_level, 'Level akses', 0, 100, false))
+  },
+  features: () => {
+    checkField('feature_name', validateMinMax(featureForm.feature_name, 'Nama fitur', 2, 150, true))
+    checkField('description', validateMinMax(featureForm.description, 'Deskripsi fitur', 3, undefined, true))
+  },
+  history: () => {
+    checkField('title', validateMinMax(historyForm.title, 'Judul riwayat', 2, 150, true))
+    checkField('history_date', validateRequired(historyForm.history_date, 'Tanggal riwayat'))
+    checkField('description', validateMinMax(historyForm.description, 'Deskripsi perubahan', 3, undefined, true))
+  },
+  team: () => {
+    checkField('name', validateMinMax(teamForm.name, 'Nama pengembang', 2, 150, true))
     const effectiveRole = teamForm.role === 'Lainnya' ? teamForm.custom_role : teamForm.role
-    const roleErr = validateMinMax(effectiveRole, 'Peran / Jabatan tim', 2, 100, true)
-    if (roleErr) sectionValidation.setFieldError('role', roleErr)
-    const contactErr = validateMinMax(teamForm.contact, 'Kontak / Email', 0, 150, false)
-    if (contactErr) sectionValidation.setFieldError('contact', contactErr)
-  } else if (activeTab.value === 'documents') {
-    const fileErr = validateFile(documentForm.file, {
-      required: true,
-      allowedTypes: ALLOWED_DOCUMENT_MIMES,
-      allowedExtensions: ALLOWED_DOCUMENT_EXTENSIONS,
-      maxSizeMb: MAX_DOCUMENT_SIZE_MB,
-      label: 'Berkas dokumen',
-    })
-    if (fileErr) sectionValidation.setFieldError('file', fileErr)
-    const docNameErr = validateMinMax(documentForm.document_name, 'Nama dokumen', 2, 150, true)
-    if (docNameErr) sectionValidation.setFieldError('document_name', docNameErr)
-    const catErr = validateMinMax(documentForm.category, 'Kategori dokumen', 2, 100, true)
-    if (catErr) sectionValidation.setFieldError('category', catErr)
-    const verErr = validateMinMax(documentForm.version_number, 'Versi dokumen', 0, 30, false)
-    if (verErr) sectionValidation.setFieldError('version_number', verErr)
-  }
+    checkField('role', validateMinMax(effectiveRole, 'Peran / Jabatan tim', 2, 100, true))
+    checkField('contact', validateMinMax(teamForm.contact, 'Kontak / Email', 0, 150, false))
+  },
+  documents: () => {
+    checkField(
+      'file',
+      validateFile(documentForm.file, {
+        required: true,
+        allowedTypes: ALLOWED_DOCUMENT_MIMES,
+        allowedExtensions: ALLOWED_DOCUMENT_EXTENSIONS,
+        maxSizeMb: MAX_DOCUMENT_SIZE_MB,
+        label: 'Berkas dokumen',
+      })
+    )
+    checkField('document_name', validateMinMax(documentForm.document_name, 'Nama dokumen', 2, 150, true))
+    checkField('category', validateMinMax(documentForm.category, 'Kategori dokumen', 2, 100, true))
+    checkField('version_number', validateMinMax(documentForm.version_number, 'Versi dokumen', 0, 30, false))
+  },
+}
 
+const validateSectionForm = (): boolean => {
+  sectionValidation.clearErrors()
+  SECTION_VALIDATORS[activeTab.value]?.()
   return !sectionValidation.hasErrors.value
+}
+
+const saveListSection = async (
+  basePath: string,
+  endpoint: string,
+  existingList: any[],
+  payload: Record<string, any>,
+  mapExisting: (item: any) => Record<string, any>,
+  updateMsg: string,
+  createMsg: string,
+  includeIdOnUpdate = false
+) => {
+  if (editingItemId.value) {
+    const items = existingList.map((item: any) =>
+      item.id === editingItemId.value
+        ? (includeIdOnUpdate ? { id: item.id, ...payload } : payload)
+        : mapExisting(item)
+    )
+    await fetchApi<any>(`${basePath}/${endpoint}`, { method: 'PUT', body: { items } })
+    return updateMsg
+  }
+  await fetchApi<any>(`${basePath}/${endpoint}`, { method: 'POST', body: payload })
+  return createMsg
+}
+
+const normalizeFirstDeveloped = (raw: string): string | null => {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (/^\d{4}$/.test(trimmed)) return `${trimmed}-01-01`
+  if (/^\d{4}-\d{2}$/.test(trimmed)) return `${trimmed}-01`
+  return trimmed
+}
+
+const SECTION_SAVERS: Record<string, (basePath: string) => Promise<string>> = {
+  about: async (basePath) => {
+    await fetchApi<any>(`${basePath}/about`, {
+      method: 'PUT',
+      body: {
+        overview: aboutForm.overview.trim(),
+        objective: aboutForm.objective.trim(),
+        target_user: aboutForm.target_user.trim(),
+      },
+    })
+    return 'Dokumentasi About berhasil diperbarui.'
+  },
+  information: async (basePath) => {
+    await fetchApi<any>(`${basePath}/information`, {
+      method: 'PUT',
+      body: {
+        status: infoForm.status || null,
+        first_developed: normalizeFirstDeveloped(infoForm.first_developed),
+        total_users: infoForm.total_users.trim() || null,
+        developer: infoForm.developer.trim() || null,
+        solution_design_no: infoForm.solution_design_no.trim() || null,
+        rfc_number: infoForm.rfc_number.trim() || null,
+        work_order_number: infoForm.work_order_number.trim() || null,
+        document_classification: infoForm.document_classification.trim() || null,
+        dev_system_type: infoForm.dev_system_type || null,
+        business_relationship_no: infoForm.business_relationship_no.trim() || null,
+        business_it_solution_no: infoForm.business_it_solution_no.trim() || null,
+        value_chain: infoForm.value_chain.trim() || null,
+        application_landscape: infoForm.application_landscape.trim() || null,
+        business_requestor: infoForm.business_requestor.trim() || null,
+        business_user: infoForm.business_user.trim() || null,
+        value_rp: infoForm.value_rp.trim() || null,
+        coverage_area: infoForm.coverage_area.trim() || null,
+        access_internal: infoForm.access_internal || null,
+        access_internal_remark: infoForm.access_internal_remark.trim() || null,
+        access_published_internet: infoForm.access_published_internet || null,
+        access_published_internet_remark: infoForm.access_published_internet_remark.trim() || null,
+        security_penetration_test: infoForm.security_penetration_test.trim() || null,
+        security_secure_coding: infoForm.security_secure_coding.trim() || null,
+        security_reverse_proxy: infoForm.security_reverse_proxy.trim() || null,
+      },
+    })
+    return 'Informasi umum & metadata standar PREMCO berhasil disimpan.'
+  },
+  links: (basePath) =>
+    saveListSection(
+      basePath,
+      'links',
+      sectionsData.value?.links || [],
+      { link_type: linkForm.type, label: linkForm.title.trim(), url: linkForm.url.trim() },
+      (i) => ({ link_type: i.link_type, label: i.label, url: i.url }),
+      'Tautan rujukan berhasil diperbarui.',
+      'Link rujukan baru berhasil ditambahkan.'
+    ),
+  tech_stacks: (basePath) =>
+    saveListSection(
+      basePath,
+      'tech-stacks',
+      sectionsData.value?.tech_stacks || [],
+      {
+        category: techStackForm.category,
+        technology_name: techStackForm.stack_name.trim(),
+        value: techStackForm.version.trim() || undefined,
+      },
+      (i) => ({ category: i.category, technology_name: i.technology_name, value: i.value || undefined }),
+      'Komponen stack teknologi berhasil diperbarui.',
+      'Komponen stack teknologi berhasil ditambahkan.'
+    ),
+  architecture: (basePath) =>
+    saveListSection(
+      basePath,
+      'architecture',
+      sectionsData.value?.architecture || [],
+      {
+        layer_order: Number(archLayerForm.layer_order) || 1,
+        layer_name: archLayerForm.layer_name.trim(),
+        layer_type: archLayerForm.layer_type?.trim() || 'Software Component',
+        description: archLayerForm.description?.trim() || undefined,
+      },
+      (i) => ({
+        layer_order: Number(i.layer_order) || 1,
+        layer_name: i.layer_name,
+        layer_type: i.layer_type || 'Software Component',
+        description: i.description || undefined,
+      }),
+      'Lapisan arsitektur berhasil diperbarui.',
+      'Lapisan arsitektur sistem berhasil ditambahkan.'
+    ),
+  roles: (basePath) =>
+    saveListSection(
+      basePath,
+      'roles',
+      sectionsData.value?.roles || [],
+      {
+        role_name: roleForm.role_name.trim(),
+        access_level: roleForm.access_level.trim() || undefined,
+        description: roleForm.description.trim() || undefined,
+      },
+      (i) => ({
+        id: i.id,
+        role_name: i.role_name,
+        access_level: i.access_level || undefined,
+        description: i.description || undefined,
+      }),
+      'Peran aplikasi berhasil diperbarui.',
+      'Peran aplikasi baru berhasil ditambahkan.',
+      true
+    ),
+  features: async (basePath) => {
+    const isEdit = Boolean(editingItemId.value)
+    await fetchApi<any>(isEdit ? `${basePath}/features/${editingItemId.value}` : `${basePath}/features`, {
+      method: isEdit ? 'PUT' : 'POST',
+      body: {
+        feature_name: featureForm.feature_name.trim(),
+        description: featureForm.description.trim(),
+        build_date: featureForm.build_date || undefined,
+        role_ids: isEdit ? featureForm.role_ids : (featureForm.role_ids.length ? featureForm.role_ids : undefined),
+      },
+    })
+    return isEdit ? 'Fitur aplikasi berhasil diperbarui.' : 'Fitur aplikasi baru berhasil ditambahkan.'
+  },
+  history: (basePath) =>
+    saveListSection(
+      basePath,
+      'history',
+      sectionsData.value?.history || [],
+      {
+        history_date: historyForm.history_date,
+        title: historyForm.title.trim(),
+        description: historyForm.description.trim(),
+      },
+      (i) => ({
+        history_date: i.history_date ? i.history_date.split('T')[0] : i.history_date,
+        title: i.title,
+        description: i.description,
+      }),
+      'Riwayat pengembangan berhasil diperbarui.',
+      'Riwayat rilis aplikasi berhasil ditambahkan.'
+    ),
+  team: (basePath) => {
+    const effectiveRole = (teamForm.role === 'Lainnya' ? teamForm.custom_role : teamForm.role).trim()
+    return saveListSection(
+      basePath,
+      'team',
+      sectionsData.value?.team || [],
+      { role: effectiveRole, name: teamForm.name.trim(), contact: teamForm.contact.trim() || undefined },
+      (i) => ({ role: i.role, name: i.name, contact: i.contact || undefined }),
+      'Anggota tim pengembang berhasil diperbarui.',
+      'Anggota tim pengembang berhasil ditambahkan.'
+    )
+  },
+  documents: async (basePath) => {
+    if (!documentForm.file) throw new Error('Berkas dokumen wajib dipilih.')
+    const formData = new FormData()
+    formData.append('file', documentForm.file)
+    formData.append('document_name', documentForm.document_name.trim())
+    formData.append('category', documentForm.category)
+    formData.append('version_number', documentForm.version_number.trim() || '1.0.0')
+    if (documentForm.summary.trim()) formData.append('summary', documentForm.summary.trim())
+    await fetchApi<any>(`${basePath}/documents`, { method: 'POST', body: formData })
+    return 'Dokumen teknis berhasil diunggah dengan verifikasi SHA-256.'
+  },
 }
 
 const handleSaveSection = async () => {
   sectionEditError.value = ''
-  if (!validateSectionForm()) {
-    return
-  }
+  if (!validateSectionForm()) return
 
   isSubmittingSection.value = true
-
-  const vId = selectedVersionId.value
-  const basePath = `/applications/${appId.value}/versions/${vId}`
+  const basePath = `/applications/${appId.value}/versions/${selectedVersionId.value}`
 
   try {
-    if (activeTab.value === 'about') {
-      await fetchApi<any>(`${basePath}/about`, {
-        method: 'PUT',
-        body: {
-          overview: aboutForm.overview.trim(),
-          objective: aboutForm.objective.trim(),
-          target_user: aboutForm.target_user.trim(),
-        },
-      })
-      successMessage.value = 'Dokumentasi About berhasil diperbarui.'
-    } else if (activeTab.value === 'information') {
-      let firstDevFormatted = infoForm.first_developed.trim()
-      if (firstDevFormatted) {
-        if (/^\d{4}$/.test(firstDevFormatted)) {
-          firstDevFormatted = `${firstDevFormatted}-01-01`
-        } else if (/^\d{4}-\d{2}$/.test(firstDevFormatted)) {
-          firstDevFormatted = `${firstDevFormatted}-01`
-        }
-      }
-      await fetchApi<any>(`${basePath}/information`, {
-        method: 'PUT',
-        body: {
-          status: infoForm.status || null,
-          first_developed: firstDevFormatted || null,
-          total_users: infoForm.total_users.trim() || null,
-          developer: infoForm.developer.trim() || null,
-          solution_design_no: infoForm.solution_design_no.trim() || null,
-          rfc_number: infoForm.rfc_number.trim() || null,
-          work_order_number: infoForm.work_order_number.trim() || null,
-          document_classification: infoForm.document_classification.trim() || null,
-          dev_system_type: infoForm.dev_system_type || null,
-          business_relationship_no: infoForm.business_relationship_no.trim() || null,
-          business_it_solution_no: infoForm.business_it_solution_no.trim() || null,
-          value_chain: infoForm.value_chain.trim() || null,
-          application_landscape: infoForm.application_landscape.trim() || null,
-          business_requestor: infoForm.business_requestor.trim() || null,
-          business_user: infoForm.business_user.trim() || null,
-          value_rp: infoForm.value_rp.trim() || null,
-          coverage_area: infoForm.coverage_area.trim() || null,
-          access_internal: infoForm.access_internal || null,
-          access_internal_remark: infoForm.access_internal_remark.trim() || null,
-          access_published_internet: infoForm.access_published_internet || null,
-          access_published_internet_remark: infoForm.access_published_internet_remark.trim() || null,
-          security_penetration_test: infoForm.security_penetration_test.trim() || null,
-          security_secure_coding: infoForm.security_secure_coding.trim() || null,
-          security_reverse_proxy: infoForm.security_reverse_proxy.trim() || null,
-        },
-      })
-      successMessage.value = 'Informasi umum & metadata standar PREMCO berhasil disimpan.'
-    } else if (activeTab.value === 'links') {
-      if (editingItemId.value) {
-        const existingList = sectionsData.value?.links || []
-        const updatedList = existingList.map((item: any) => {
-          if (item.id === editingItemId.value) {
-            return {
-              link_type: linkForm.type,
-              label: linkForm.title.trim(),
-              url: linkForm.url.trim(),
-            }
-          }
-          return {
-            link_type: item.link_type,
-            label: item.label,
-            url: item.url,
-          }
-        })
-        await fetchApi<any>(`${basePath}/links`, {
-          method: 'PUT',
-          body: { items: updatedList },
-        })
-        successMessage.value = 'Tautan rujukan berhasil diperbarui.'
-      } else {
-        await fetchApi<any>(`${basePath}/links`, {
-          method: 'POST',
-          body: {
-            link_type: linkForm.type,
-            label: linkForm.title.trim(),
-            url: linkForm.url.trim(),
-          },
-        })
-        successMessage.value = 'Link rujukan baru berhasil ditambahkan.'
-      }
-    } else if (activeTab.value === 'tech_stacks') {
-      if (editingItemId.value) {
-        const existingList = sectionsData.value?.tech_stacks || []
-        const updatedList = existingList.map((item: any) => {
-          if (item.id === editingItemId.value) {
-            return {
-              category: techStackForm.category,
-              technology_name: techStackForm.stack_name.trim(),
-              value: techStackForm.version.trim() || undefined,
-            }
-          }
-          return {
-            category: item.category,
-            technology_name: item.technology_name,
-            value: item.value || undefined,
-          }
-        })
-        await fetchApi<any>(`${basePath}/tech-stacks`, {
-          method: 'PUT',
-          body: { items: updatedList },
-        })
-        successMessage.value = 'Komponen stack teknologi berhasil diperbarui.'
-      } else {
-        await fetchApi<any>(`${basePath}/tech-stacks`, {
-          method: 'POST',
-          body: {
-            category: techStackForm.category,
-            technology_name: techStackForm.stack_name.trim(),
-            value: techStackForm.version.trim() || undefined,
-          },
-        })
-        successMessage.value = 'Komponen stack teknologi berhasil ditambahkan.'
-      }
-    } else if (activeTab.value === 'architecture') {
-      if (editingItemId.value) {
-        const existingList = sectionsData.value?.architecture || []
-        const updatedList = existingList.map((item: any) => {
-          if (item.id === editingItemId.value) {
-            return {
-              layer_order: Number(archLayerForm.layer_order) || 1,
-              layer_name: archLayerForm.layer_name.trim(),
-              layer_type: archLayerForm.layer_type?.trim() || 'Software Component',
-              description: archLayerForm.description?.trim() || undefined,
-            }
-          }
-          return {
-            layer_order: Number(item.layer_order) || 1,
-            layer_name: item.layer_name,
-            layer_type: item.layer_type || 'Software Component',
-            description: item.description || undefined,
-          }
-        })
-        await fetchApi<any>(`${basePath}/architecture`, {
-          method: 'PUT',
-          body: { items: updatedList },
-        })
-        successMessage.value = 'Lapisan arsitektur berhasil diperbarui.'
-      } else {
-        await fetchApi<any>(`${basePath}/architecture`, {
-          method: 'POST',
-          body: {
-            layer_order: Number(archLayerForm.layer_order) || 1,
-            layer_name: archLayerForm.layer_name.trim(),
-            layer_type: archLayerForm.layer_type?.trim() || 'Software Component',
-            description: archLayerForm.description?.trim() || undefined,
-          },
-        })
-        successMessage.value = 'Lapisan arsitektur sistem berhasil ditambahkan.'
-      }
-    } else if (activeTab.value === 'roles') {
-      if (editingItemId.value) {
-        const existingList = sectionsData.value?.roles || []
-        const updatedList = existingList.map((item: any) => {
-          if (item.id === editingItemId.value) {
-            return {
-              id: item.id,
-              role_name: roleForm.role_name.trim(),
-              access_level: roleForm.access_level.trim() || undefined,
-              description: roleForm.description.trim() || undefined,
-            }
-          }
-          return {
-            id: item.id,
-            role_name: item.role_name,
-            access_level: item.access_level || undefined,
-            description: item.description || undefined,
-          }
-        })
-        await fetchApi<any>(`${basePath}/roles`, {
-          method: 'PUT',
-          body: { items: updatedList },
-        })
-        successMessage.value = 'Peran aplikasi berhasil diperbarui.'
-      } else {
-        await fetchApi<any>(`${basePath}/roles`, {
-          method: 'POST',
-          body: {
-            role_name: roleForm.role_name.trim(),
-            access_level: roleForm.access_level.trim() || undefined,
-            description: roleForm.description.trim() || undefined,
-          },
-        })
-        successMessage.value = 'Peran aplikasi baru berhasil ditambahkan.'
-      }
-    } else if (activeTab.value === 'features') {
-      if (editingItemId.value) {
-        await fetchApi<any>(`${basePath}/features/${editingItemId.value}`, {
-          method: 'PUT',
-          body: {
-            feature_name: featureForm.feature_name.trim(),
-            description: featureForm.description.trim(),
-            build_date: featureForm.build_date || undefined,
-            role_ids: featureForm.role_ids,
-          },
-        })
-        successMessage.value = 'Fitur aplikasi berhasil diperbarui.'
-      } else {
-        await fetchApi<any>(`${basePath}/features`, {
-          method: 'POST',
-          body: {
-            feature_name: featureForm.feature_name.trim(),
-            description: featureForm.description.trim(),
-            build_date: featureForm.build_date || undefined,
-            role_ids: featureForm.role_ids.length ? featureForm.role_ids : undefined,
-          },
-        })
-        successMessage.value = 'Fitur aplikasi baru berhasil ditambahkan.'
-      }
-    } else if (activeTab.value === 'history') {
-      if (editingItemId.value) {
-        const existingList = sectionsData.value?.history || []
-        const updatedList = existingList.map((item: any) => {
-          if (item.id === editingItemId.value) {
-            return {
-              history_date: historyForm.history_date,
-              title: historyForm.title.trim(),
-              description: historyForm.description.trim(),
-            }
-          }
-          return {
-            history_date: item.history_date ? item.history_date.split('T')[0] : item.history_date,
-            title: item.title,
-            description: item.description,
-          }
-        })
-        await fetchApi<any>(`${basePath}/history`, {
-          method: 'PUT',
-          body: { items: updatedList },
-        })
-        successMessage.value = 'Riwayat pengembangan berhasil diperbarui.'
-      } else {
-        await fetchApi<any>(`${basePath}/history`, {
-          method: 'POST',
-          body: {
-            title: historyForm.title.trim(),
-            description: historyForm.description.trim(),
-            history_date: historyForm.history_date,
-          },
-        })
-        successMessage.value = 'Riwayat rilis aplikasi berhasil ditambahkan.'
-      }
-    } else if (activeTab.value === 'team') {
-      const effectiveRole = (teamForm.role === 'Lainnya' ? teamForm.custom_role : teamForm.role).trim()
-      if (editingItemId.value) {
-        const existingList = sectionsData.value?.team || []
-        const updatedList = existingList.map((item: any) => {
-          if (item.id === editingItemId.value) {
-            return {
-              role: effectiveRole,
-              name: teamForm.name.trim(),
-              contact: teamForm.contact.trim() || undefined,
-            }
-          }
-          return {
-            role: item.role,
-            name: item.name,
-            contact: item.contact || undefined,
-          }
-        })
-        await fetchApi<any>(`${basePath}/team`, {
-          method: 'PUT',
-          body: { items: updatedList },
-        })
-        successMessage.value = 'Anggota tim pengembang berhasil diperbarui.'
-      } else {
-        await fetchApi<any>(`${basePath}/team`, {
-          method: 'POST',
-          body: {
-            name: teamForm.name.trim(),
-            role: effectiveRole,
-            contact: teamForm.contact.trim() || undefined,
-          },
-        })
-        successMessage.value = 'Anggota tim pengembang berhasil ditambahkan.'
-      }
-    } else if (activeTab.value === 'documents') {
-      if (!documentForm.file) {
-        throw new Error('Berkas dokumen wajib dipilih.')
-      }
-      const formData = new FormData()
-      formData.append('file', documentForm.file)
-      formData.append('document_name', documentForm.document_name.trim())
-      formData.append('category', documentForm.category)
-      formData.append('version_number', documentForm.version_number.trim() || '1.0.0')
-      if (documentForm.summary.trim()) {
-        formData.append('summary', documentForm.summary.trim())
-      }
-
-      await fetchApi<any>(`${basePath}/documents`, {
-        method: 'POST',
-        body: formData,
-      })
-      successMessage.value = 'Dokumen teknis berhasil diunggah dengan verifikasi SHA-256.'
+    const saver = SECTION_SAVERS[activeTab.value]
+    if (saver) {
+      successMessage.value = await saver(basePath)
     }
-
     editingItemId.value = null
     isEditSectionOpen.value = false
     await loadSections()
@@ -1575,8 +1475,8 @@ const handleSyncTeamFromProjectAndMembers = async () => {
     if (app.value.pic?.name && !hasEntry('PIC', app.value.pic.name)) {
       existingList.push({ role: 'PIC', name: app.value.pic.name, contact: app.value.pic.email || undefined })
     }
-    if (proj.team_leader?.name && !hasEntry('Lead Coordinator', proj.team_leader.name)) {
-      existingList.push({ role: 'Lead Coordinator', name: proj.team_leader.name, contact: proj.team_leader.email || undefined })
+    if (proj.pic_project?.name && !hasEntry('Lead Coordinator', proj.pic_project.name)) {
+      existingList.push({ role: 'Lead Coordinator', name: proj.pic_project.name, contact: proj.pic_project.email || undefined })
     }
 
     for (const m of app.value.members || []) {
@@ -1686,12 +1586,12 @@ const autoDocPreCheck = computed(() => {
   }
 
   const picName = app.value?.pic?.name || findTeamRoleName(['pic'])
-  const tlName = proj.team_leader?.name || findTeamRoleName(['lead coordinator', 'team leader', 'coordinator'])
+  const picProjectName = proj.pic_project?.name || findTeamRoleName(['lead coordinator', 'pic project', 'team leader', 'coordinator'])
   const mgrName = proj.manager?.name || findTeamRoleName(['business process owner', 'manager', 'bpo'])
   const vpName = proj.vp?.name || findTeamRoleName(['application requestor', 'requestor', 'vp'])
 
   const hasPic = Boolean(picName)
-  const hasTeamLeader = Boolean(tlName || proj.team_leader_id)
+  const hasPicProject = Boolean(picProjectName || proj.pic_project_id)
   const hasManager = Boolean(mgrName || proj.manager_id)
   const hasVp = Boolean(vpName || proj.vp_id)
   const hasDeveloper =
@@ -1700,7 +1600,7 @@ const autoDocPreCheck = computed(() => {
 
   const hardGates = [
     { key: 'pic', label: 'PIC Utama Aplikasi', ok: hasPic, value: picName || 'Belum ditugaskan' },
-    { key: 'tl', label: 'Team Leader / Lead Coordinator', ok: hasTeamLeader, value: tlName || 'Belum ditugaskan di Proyek' },
+    { key: 'tl', label: 'PIC Project / Lead Coordinator', ok: hasPicProject, value: picProjectName || 'Belum ditugaskan di Proyek' },
     { key: 'mgr', label: 'Manager / Business Process Owner', ok: hasManager, value: mgrName || 'Belum ditugaskan di Proyek' },
     { key: 'vp', label: 'VP / Application Requestor', ok: hasVp, value: vpName || 'Belum ditugaskan di Proyek' },
     { key: 'dev', label: 'Minimal 1 Developer (Section 9 Team)', ok: hasDeveloper, value: hasDeveloper ? 'Tersedia' : 'Belum diisi' },
@@ -1933,6 +1833,11 @@ const removeAutoDocZipRow = (index: number) => {
   autoDocForm.zip_files.splice(index, 1)
 }
 
+const autoDocPoller = useJobPoller()
+watch(autoDocPoller.elapsedSeconds, (sec) => {
+  autoDocElapsedSec.value = sec
+})
+
 const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
   if (!appId.value || !selectedVersionId.value) return
   autoDocError.value = ''
@@ -2002,11 +1907,6 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
   autoDocProgressText.value = autoDocStages.value[0]!
   autoDocElapsedSec.value = 0
 
-  const startedAt = Date.now()
-  const timer = setInterval(() => {
-    autoDocElapsedSec.value = Math.round((Date.now() - startedAt) / 1000)
-  }, 1000)
-
   const basePath = `/applications/${appId.value}/versions/${selectedVersionId.value}`
   try {
     const startRes = await fetchApi<any>(`${basePath}/documents/auto-generate`, {
@@ -2030,22 +1930,24 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
     }
     autoDocJobId.value = jobId
 
-    // Poll job status every 2.5 seconds
-    while (isAutoDocRunning.value) {
-      await new Promise((r) => setTimeout(r, 2500))
-      const pollRes = await fetchApi<any>(`${basePath}/documents/auto-generate/${jobId}`)
-      const job = pollRes.data || {}
-
-      if (job.progress && autoDocStages.value[autoDocStages.value.length - 1] !== job.progress) {
-        autoDocStages.value.push(job.progress)
-        autoDocProgressText.value = job.progress
-      }
-
-      if (job.status === 'failed') {
-        throw new Error(job.error || 'Proses pembuatan dokumen gagal di layanan Auto-Doc.')
-      }
-
-      if (job.status === 'done') {
+    await autoDocPoller.start({
+      intervalMs: 2500,
+      poll: async () => {
+        const pollRes = await fetchApi<any>(`${basePath}/documents/auto-generate/${jobId}`)
+        const job = pollRes.data || {}
+        if (job.status === 'failed') {
+          throw new Error(job.error || 'Proses pembuatan dokumen gagal di layanan Auto-Doc.')
+        }
+        return job
+      },
+      isFinished: (job) => job.status === 'done',
+      onProgress: (job) => {
+        if (job.progress && autoDocStages.value[autoDocStages.value.length - 1] !== job.progress) {
+          autoDocStages.value.push(job.progress)
+          autoDocProgressText.value = job.progress
+        }
+      },
+      onComplete: async (job) => {
         autoDocResult.value = job
         await loadSections()
         await mindmapSectionRef.value?.loadMindmap?.()
@@ -2053,13 +1955,15 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
           'Auto-Generate Selesai',
           'Dokumen .docx (SHA-256) telah tersimpan di Section 10 dan seksi dokumentasi KMS telah disinkronkan!'
         )
-        break
-      }
-    }
+      },
+      onError: (err) => {
+        autoDocError.value = err?.data?.message || err?.message || 'Gagal menjalankan Auto-Generate dokumen.'
+      },
+    })
   } catch (err: any) {
     autoDocError.value = err?.data?.message || err?.message || 'Gagal menjalankan Auto-Generate dokumen.'
   } finally {
-    clearInterval(timer)
+    autoDocPoller.stop()
     isAutoDocRunning.value = false
   }
 }
@@ -2200,57 +2104,24 @@ const handleConfirmDeleteSectionItem = async () => {
   const vId = selectedVersionId.value
   const basePath = `/applications/${appId.value}/versions/${vId}`
 
+  const DELETE_TARGET: Record<string, { path: (i: any) => string; label: string }> = {
+    link: { path: (i) => `links/${i.id}`, label: 'Tautan' },
+    architecture: { path: (i) => `architecture/${i.id}`, label: 'Layer arsitektur' },
+    role: { path: (i) => `roles/${i.id}`, label: 'Peran' },
+    feature: { path: (i) => `features/${i.id}`, label: 'Fitur' },
+    tech_stack: { path: (i) => `tech-stacks/${i.id}`, label: 'Stack teknologi' },
+    history: { path: (i) => `history/${i.id}`, label: 'Riwayat' },
+    team: { path: (i) => `team/${i.id}`, label: 'Anggota tim' },
+    document: { path: (i) => `documents/${i.id}`, label: 'Berkas dokumen' },
+    feature_flow: { path: (i) => `features/${i.featureId}/flows/${i.id}`, label: 'Diagram alur' },
+    feature_screen: { path: (i) => `features/${i.featureId}/screens/${i.id}`, label: 'Mockup layar' },
+  }
+
   try {
-    if (itemToDelete.value.type === 'link') {
-      await fetchApi<any>(`${basePath}/links/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Tautan "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'architecture') {
-      await fetchApi<any>(`${basePath}/architecture/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Layer arsitektur "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'role') {
-      await fetchApi<any>(`${basePath}/roles/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Peran "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'feature') {
-      await fetchApi<any>(`${basePath}/features/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Fitur "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'tech_stack') {
-      await fetchApi<any>(`${basePath}/tech-stacks/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Stack teknologi "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'history') {
-      await fetchApi<any>(`${basePath}/history/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Riwayat "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'team') {
-      await fetchApi<any>(`${basePath}/team/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Anggota tim "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'document') {
-      await fetchApi<any>(`${basePath}/documents/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Berkas dokumen "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'feature_flow') {
-      await fetchApi<any>(`${basePath}/features/${itemToDelete.value.featureId}/flows/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Diagram alur "${itemToDelete.value.name}" berhasil dihapus.`
-    } else if (itemToDelete.value.type === 'feature_screen') {
-      await fetchApi<any>(`${basePath}/features/${itemToDelete.value.featureId}/screens/${itemToDelete.value.id}`, {
-        method: 'DELETE',
-      })
-      successMessage.value = `Mockup layar "${itemToDelete.value.name}" berhasil dihapus.`
+    const target = DELETE_TARGET[itemToDelete.value.type]
+    if (target) {
+      await fetchApi<any>(`${basePath}/${target.path(itemToDelete.value)}`, { method: 'DELETE' })
+      successMessage.value = `${target.label} "${itemToDelete.value.name}" berhasil dihapus.`
     }
 
     showDeleteSectionItemModal.value = false
@@ -2682,22 +2553,46 @@ const handleMakePic = async (member: any) => {
   }
 }
 
+const { setPageTourContext, clearPageTourContext, triggerAutoTour } = useProductTour()
+const appTourContext = computed(() => ({
+  appUserAccess: app.value?.user_access ?? null,
+  versionStatus: currentVersion.value?.status ?? null,
+  isVersionEditable: isVersionEditable.value,
+  canSubmit: canSubmit.value,
+  canCreateNewVersion: canCreateNewVersion.value,
+}))
+
+watch(
+  appTourContext,
+  (ctx) => {
+    setPageTourContext(ctx)
+  },
+  { immediate: true, deep: true }
+)
+
+let hasTriggeredAutoTour = false
+watch(
+  [isLoadingApp, app],
+  ([loading, appData]) => {
+    if (!hasTriggeredAutoTour && !loading && appData) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('application-detail', appTourContext.value)
+    }
+  },
+  { immediate: true }
+)
+
 onMounted(loadApp)
+onUnmounted(clearPageTourContext)
 </script>
 
 <template>
   <div class="page pb-12">
-    <!-- Breadcrumb back -->
-    <div class="mb-4 flex items-center justify-between">
-      <NuxtLink
-        :to="app?.project_id ? `/projects/${app.project_id}` : '/projects'"
-        class="inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] hover:underline"
-      >
-        <ChevronLeft class="h-3.5 w-3.5" /> Kembali ke Proyek
-      </NuxtLink>
-
+    <!-- Quick Mindmap Shortcut -->
+    <div class="mb-4 flex items-center justify-end">
       <button
         type="button"
+        data-tour="app-mindmap-btn"
         @click="activeTab = 'mindmap'"
         class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 transition cursor-pointer"
       >
@@ -2779,6 +2674,7 @@ onMounted(loadApp)
             <span><strong>Tipe:</strong> {{ APPLICATION_TYPE_LABELS[app.application_type] || app.application_type }}</span>
             <button
               type="button"
+              data-tour="app-members-btn"
               @click="openManageMembersModal"
               class="inline-flex items-center gap-1.5 px-3 py-1 rounded-[30px] bg-blue-50/80 hover:bg-blue-100 text-[#0066b3] font-semibold text-xs border border-blue-200/60 transition cursor-pointer shadow-2xs"
               title="Buka Pengelolaan Anggota Aplikasi"
@@ -2801,7 +2697,7 @@ onMounted(loadApp)
         </div>
 
         <!-- Version Controller Box (PREMCO 2-Tier Style) -->
-        <div class="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 shrink-0 sm:min-w-[280px] shadow-2xs">
+        <div data-tour="app-version-panel" class="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 shrink-0 sm:min-w-[280px] shadow-2xs">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Pilih Versi</span>
             <StatusBadge v-if="currentVersion" :status="currentVersion.status" />
@@ -2823,6 +2719,7 @@ onMounted(loadApp)
           <!-- Submit Review Button -->
           <button
             v-if="canSubmit"
+            data-tour="app-submit-btn"
             :disabled="isSubmitting"
             @click="submitModalError = ''; isSubmitModalOpen = true"
             class="button button-primary w-full h-10 text-xs font-semibold shadow-2xs cursor-pointer"
@@ -2834,6 +2731,7 @@ onMounted(loadApp)
           <!-- Add New Version (Deep Clone) Button -->
           <button
             v-if="canCreateNewVersion"
+            data-tour="app-clone-btn"
             @click="cloneModalError = ''; showCloneModal = true"
             class="button button-secondary w-full h-10 text-xs font-semibold shadow-2xs"
           >
@@ -3185,6 +3083,7 @@ onMounted(loadApp)
             <button
               v-if="isVersionEditable"
               type="button"
+              data-tour="app-soldes-btn"
               @click="isSoldesImportModalOpen = true"
               class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-xl text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066b3]"
               title="Unggah berkas SolDes (.docx atau .pdf) untuk mengisi 10 Section KMS secara otomatis"
@@ -3196,6 +3095,7 @@ onMounted(loadApp)
             <!-- Generate / Export SDD & UAT (All Statuses) -->
             <button
               type="button"
+              data-tour="app-autodoc-btn"
               @click="openAutoDocModal('sections')"
               class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-xl text-xs font-semibold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               :title="
@@ -3214,6 +3114,7 @@ onMounted(loadApp)
         <!-- Horizontal Tabs Nav (Elevated Folder-Tab UX) -->
         <div
           role="tablist"
+          data-tour="app-sections-tabs"
           aria-label="Seksi Dokumentasi Aplikasi"
           class="flex items-end gap-1.5 border-b border-slate-200/90 bg-slate-100/85 overflow-x-auto scrollbar-none px-3 pt-3"
         >
@@ -3261,7 +3162,7 @@ onMounted(loadApp)
               :disabled="isSyncingTeamFromProject"
               @click="handleSyncTeamFromProjectAndMembers"
               class="button button-secondary text-xs h-9 px-3.5 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
-              title="Tarik otomatis VP, Manager, Team Leader, PIC, dan Anggota Aplikasi ke daftar Tim Section 9"
+              title="Tarik otomatis VP, Manager, PIC Project, PIC, dan Anggota Aplikasi ke daftar Tim Section 9"
             >
               <RefreshCw class="w-3.5 h-3.5 text-[#0066b3]" :class="{ 'animate-spin': isSyncingTeamFromProject }" />
               <span>{{ isSyncingTeamFromProject ? 'Menyinkronkan...' : 'Sinkronkan Pejabat & Tim' }}</span>
@@ -3476,7 +3377,7 @@ onMounted(loadApp)
                   :class="editAppValidation.errors.approval_tier_target ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="PIC">PIC</option>
-                  <option value="TEAM_LEADER">Team Leader</option>
+                  <option value="PIC_PROJECT">PIC Project</option>
                   <option value="MANAGER">Manager</option>
                   <option value="VP">Vice President (VP)</option>
                 </select>

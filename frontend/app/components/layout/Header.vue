@@ -9,6 +9,8 @@ import {
   Trash2,
   KeyRound,
   CheckCircle2,
+  HelpCircle,
+  RotateCcw,
 } from 'lucide-vue-next'
 import HeaderSearch from '~/components/search/HeaderSearch.vue'
 import ChangePasswordModal from '~/components/auth/ChangePasswordModal.vue'
@@ -21,6 +23,8 @@ const emit = defineEmits<{
 }>()
 
 const { user, logout } = useAuth()
+const { startCurrentPageTour, resetAllTours } = useProductTour()
+const toast = useToast()
 const {
   notifications,
   unreadCount,
@@ -32,8 +36,8 @@ const {
   closeSse,
 } = useNotifications()
 
-const isNotifOpen = ref(false)
-const isProfileOpen = ref(false)
+const isNotifOpen = useState<boolean>('kms_header_notif_open', () => false)
+const isProfileOpen = useState<boolean>('kms_header_profile_open', () => false)
 const isChangePasswordOpen = ref(false)
 const passwordSuccessMessage = ref('')
 let successToastTimer: ReturnType<typeof setTimeout> | null = null
@@ -49,6 +53,12 @@ const handleBeforeUnload = () => {
 
 const handleClickOutside = (e: MouseEvent) => {
   const target = e.target as Node
+  if (
+    target instanceof Element &&
+    (target.closest('.driver-popover') || document.body.classList.contains('driver-active'))
+  ) {
+    return
+  }
   if (
     isNotifOpen.value &&
     notifDropdownRef.value &&
@@ -96,12 +106,15 @@ const handlePasswordChanged = (message: string) => {
   }, 4000)
 }
 
-const toggleNotifications = async () => {
-  isNotifOpen.value = !isNotifOpen.value
-  isProfileOpen.value = false
-  if (isNotifOpen.value) {
+watch(isNotifOpen, async (open) => {
+  if (open) {
     await fetchNotifications()
   }
+})
+
+const toggleNotifications = () => {
+  isNotifOpen.value = !isNotifOpen.value
+  isProfileOpen.value = false
 }
 
 const toggleProfile = () => {
@@ -133,6 +146,20 @@ const goToAllNotifications = async () => {
   isNotifOpen.value = false
   await navigateTo('/notifications')
 }
+
+const handleStartPageTour = () => {
+  isNotifOpen.value = false
+  isProfileOpen.value = false
+  startCurrentPageTour()
+}
+
+const handleResetAllTours = async () => {
+  isProfileOpen.value = false
+  resetAllTours()
+  toast.success('Panduan Direset', 'Status panduan diatur ulang. Memulai panduan halaman ini.')
+  await nextTick()
+  startCurrentPageTour()
+}
 </script>
 
 <template>
@@ -142,10 +169,23 @@ const goToAllNotifications = async () => {
 
     <!-- Header Actions Right -->
     <div class="header-actions relative">
+      <!-- Interactive Page Guide Trigger -->
+      <button
+        type="button"
+        data-tour="header-tour-trigger"
+        @click="handleStartPageTour"
+        class="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-[#0066b3] transition cursor-pointer"
+        title="Panduan Halaman Ini"
+        aria-label="Buka panduan halaman ini"
+      >
+        <HelpCircle class="w-5 h-5" />
+      </button>
+
       <!-- Notification Bell -->
       <div class="relative">
         <button
           ref="notifBtnRef"
+          data-tour="header-notifications"
           @click="toggleNotifications"
           class="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-slate-900 transition cursor-pointer"
           title="Notifikasi Sistem"
@@ -162,6 +202,7 @@ const goToAllNotifications = async () => {
         <div
           v-if="isNotifOpen"
           ref="notifDropdownRef"
+          data-tour="header-notifications-panel"
           class="absolute right-0 top-12 w-[360px] sm:w-[380px] max-w-[calc(100vw-32px)] bg-white rounded-2xl shadow-[0_12px_40px_rgba(7,43,94,0.12)] border border-slate-200 z-50 overflow-hidden flex flex-col animate-in fade-in zoom-in-95"
         >
           <!-- Header -->
@@ -262,6 +303,7 @@ const goToAllNotifications = async () => {
         <button
           v-if="user"
           ref="profileBtnRef"
+          data-tour="header-profile-trigger"
           @click="toggleProfile"
           class="flex items-center gap-2.5 rounded-full border border-slate-200/80 bg-white p-1 pr-3 shadow-2xs hover:bg-slate-50 transition cursor-pointer"
           aria-label="Menu Profil"
@@ -281,6 +323,7 @@ const goToAllNotifications = async () => {
         <div
           v-if="isProfileOpen"
           ref="profileDropdownRef"
+          data-tour="header-profile-panel"
           class="absolute right-0 top-14 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 animate-in fade-in zoom-in-95"
         >
           <div class="p-3 border-b border-slate-100 mb-1">
@@ -290,6 +333,15 @@ const goToAllNotifications = async () => {
               Divisi: {{ user?.division || 'IT Digital' }}
             </span>
           </div>
+
+          <button
+            type="button"
+            @click="handleResetAllTours"
+            class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-xl transition cursor-pointer mb-1"
+          >
+            <RotateCcw class="w-4 h-4 text-[#0066b3]" />
+            <span>Reset Semua Panduan</span>
+          </button>
 
           <button
             type="button"

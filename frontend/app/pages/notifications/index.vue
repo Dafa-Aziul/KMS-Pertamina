@@ -57,7 +57,7 @@ const handleDeleteNotification = async (id: string) => {
 const notifications = computed<NotificationItem[]>(() => notifData.value?.items || [])
 const unreadCount = computed<number>(() => notifData.value?.unread_count ?? 0)
 const meta = computed(() => notifData.value?.meta || null)
-const totalNotifications = computed(() => meta.value?.total ?? notifications.value.length)
+const totalNotifications = computed(() => meta.value?.total_items ?? notifications.value.length)
 
 // Group notifications by date (PREMCO Reference Pattern)
 interface NotificationGroup {
@@ -321,7 +321,7 @@ watch(filterMode, () => {
         class="mt-8 pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500"
       >
         <span>
-          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total }} notifikasi)
+          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total_items }} notifikasi)
         </span>
 
         <div class="flex items-center gap-2">

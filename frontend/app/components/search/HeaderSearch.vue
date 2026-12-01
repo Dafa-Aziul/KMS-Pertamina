@@ -18,7 +18,7 @@ import { highlightMatch } from '~/utils/sanitize'
 const route = useRoute()
 const { isSuperAdmin, hasPermission } = useAuth()
 const query = ref('')
-const isOpen = ref(false)
+const isOpen = useState<boolean>('kms_header_search_open', () => false)
 const isLoading = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const selectedIndex = ref(-1)
@@ -408,7 +408,14 @@ const handleGlobalKey = (e: KeyboardEvent) => {
 // Click outside detection
 const containerRef = ref<HTMLElement | null>(null)
 const handleClickOutside = (e: MouseEvent) => {
-  if (containerRef.value && !containerRef.value.contains(e.target as Node)) {
+  const target = e.target as Node
+  if (
+    target instanceof Element &&
+    (target.closest('.driver-popover') || document.body.classList.contains('driver-active'))
+  ) {
+    return
+  }
+  if (containerRef.value && !containerRef.value.contains(target)) {
     isOpen.value = false
   }
 }
@@ -429,7 +436,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="containerRef" class="relative w-72 sm:w-96 lg:w-[460px]">
+  <div ref="containerRef" data-tour="header-search" class="relative w-72 sm:w-96 lg:w-[460px]">
     <!-- Search Bar Input (Anchor - PREMCO Uniform h-10 Style) -->
     <div
       class="flex items-center gap-2.5 h-10 px-3.5 rounded-xl bg-white border transition duration-150 shadow-2xs"
@@ -474,6 +481,7 @@ onUnmounted(() => {
     <!-- Dropdown Menu Directly Underneath (Matching Browser Address Bar Dropdown) -->
     <div
       v-if="isOpen"
+      data-tour="header-search-dropdown"
       class="absolute top-full left-0 right-0 mt-1.5 z-50 bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden animate-in fade-in zoom-in-95 duration-100"
     >
       <!-- Dropdown Items List -->

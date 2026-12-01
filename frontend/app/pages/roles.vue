@@ -76,6 +76,19 @@ const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadRol
 const viewMode = ref<'LIST' | 'CREATE' | 'EDIT'>('LIST')
 const activeEditRole = ref<any>(null)
 
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  [isLoading, viewMode],
+  ([loading, mode]) => {
+    if (!hasTriggeredAutoTour && !loading && mode === 'LIST') {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('roles')
+    }
+  },
+  { immediate: true }
+)
+
 // Search, Filter & Pagination State (for Table View)
 const searchQuery = ref('')
 const typeFilter = ref<'ALL' | 'SYSTEM' | 'CUSTOM'>('ALL')
@@ -371,6 +384,7 @@ onUnmounted(() => {
           </button>
 
           <button
+            data-tour="roles-create-btn"
             @click="openCreate"
             class="button button-primary shadow-2xs text-xs"
           >
@@ -444,7 +458,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Main Table Container (PREMCO Reference Layout) -->
-      <div class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
+      <div data-tour="roles-table" class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
         <!-- Slim top loading indicator during filter / search / refresh -->
         <div v-if="isLoading || isRefreshing" class="h-1 w-full bg-blue-100/70 overflow-hidden relative">
           <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>

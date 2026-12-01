@@ -2,13 +2,24 @@
 import { Menu, X } from 'lucide-vue-next'
 import Sidebar from '~/components/layout/Sidebar.vue'
 import Header from '~/components/layout/Header.vue'
-import OmniboxModal from '~/components/search/OmniboxModal.vue'
 import ChatWidget from '~/components/chat/ChatWidget.vue'
 import AppBreadcrumb from '~/components/ui/AppBreadcrumb.vue'
 
+const route = useRoute()
 const { user, isChecking } = useAuth()
 const { isCollapsed, isMobileOpen, toggleMobile, closeMobile } = useSidebar()
-const isSearchOpen = ref(false)
+const { destroyActiveTour } = useProductTour()
+
+watch(
+  () => route.fullPath,
+  () => {
+    destroyActiveTour()
+  }
+)
+
+onUnmounted(() => {
+  destroyActiveTour()
+})
 
 // Protect all authenticated routes
 onMounted(() => {

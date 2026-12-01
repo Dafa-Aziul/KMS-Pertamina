@@ -82,6 +82,19 @@ const {
 const functions = computed(() => functionsQueryData.value?.items || [])
 const meta = computed(() => functionsQueryData.value?.meta || null)
 
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  isLoading,
+  (loading) => {
+    if (!hasTriggeredAutoTour && !loading) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('functions')
+    }
+  },
+  { immediate: true }
+)
+
 // Modal State: Create Function
 const showCreateModal = ref(false)
 const createForm = reactive({
@@ -285,6 +298,7 @@ watch(search, () => {
       <div class="flex items-center gap-2">
         <button
           v-if="isSuperAdmin || hasPermission('FUNCTION_CREATE')"
+          data-tour="functions-create-btn"
           @click="openCreateModal"
           class="button button-primary shadow-xs text-xs font-semibold"
         >
@@ -318,12 +332,12 @@ watch(search, () => {
       </div>
 
       <div class="text-xs font-semibold text-slate-500 self-end sm:self-center">
-        Total: <strong class="text-slate-800">{{ meta?.total ?? functions.length }}</strong> Divisi
+        Total: <strong class="text-slate-800">{{ meta?.total_items ?? functions.length }}</strong> Divisi
       </div>
     </div>
 
     <!-- Functions Table Card -->
-    <div class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] overflow-hidden">
+    <div data-tour="functions-table" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] overflow-hidden">
       <!-- Loading Skeleton -->
       <div v-if="isLoading && !functions.length" class="p-6 space-y-4">
         <div v-for="i in 4" :key="i" class="h-12 bg-slate-100 animate-pulse rounded-xl"></div>
@@ -482,7 +496,7 @@ watch(search, () => {
         class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500"
       >
         <span>
-          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total }} divisi)
+          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total_items }} divisi)
         </span>
 
         <div class="flex items-center gap-2">

@@ -94,7 +94,7 @@ const isActive = (path: string) => {
     </div>
 
     <!-- Navigation Menu -->
-    <nav class="flex-1 overflow-y-auto overflow-x-hidden space-y-4">
+    <nav data-tour="sidebar-nav" class="flex-1 overflow-y-auto overflow-x-hidden space-y-4">
       <!-- Group 1: Workspace Utama -->
       <div class="nav-group">
         <p v-show="!isCollapsed" class="nav-group-label">Menu Utama</p>
@@ -132,6 +132,7 @@ const isActive = (path: string) => {
           <NuxtLink
             v-if="canAccessApprovalInbox"
             to="/approvals"
+            data-tour="nav-approvals"
             class="nav-item"
             :class="{ active: isActive('/approvals') }"
             :title="isCollapsed ? (`Approval Inbox${pendingApprovalsCount > 0 ? ' (' + pendingApprovalsCount + ')' : ''}`) : undefined"
@@ -148,6 +149,7 @@ const isActive = (path: string) => {
           <NuxtLink
             v-if="canAccessAudit"
             to="/approvals/audit"
+            data-tour="nav-audit"
             class="nav-item"
             :class="{ active: isActive('/approvals/audit') }"
             :title="isCollapsed ? 'Audit & Verifikasi' : undefined"
@@ -161,7 +163,7 @@ const isActive = (path: string) => {
       </div>
 
       <!-- Group 3: Administrasi Sistem (PBAC Protected) -->
-      <div v-if="isSuperAdmin || hasPermission('manage_roles') || hasPermission('manage_users') || hasPermission('FUNCTION_VIEW')" class="nav-group">
+      <div v-if="isSuperAdmin || hasPermission('manage_roles') || hasPermission('manage_users') || hasPermission('FUNCTION_VIEW')" data-tour="nav-admin" class="nav-group">
         <p v-show="!isCollapsed" class="nav-group-label">Administrasi</p>
         <div class="space-y-1">
           <NuxtLink

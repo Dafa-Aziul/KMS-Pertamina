@@ -65,6 +65,19 @@ const meta = computed(() => projectsQueryData.value?.meta || null)
 
 // Creation modal state
 const canCreateProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_CREATE'))
+
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  isLoading,
+  (loading) => {
+    if (!hasTriggeredAutoTour && !loading) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('projects')
+    }
+  },
+  { immediate: true }
+)
 const isCreateOpen = ref(false)
 const isSubmitting = ref(false)
 const formError = ref('')
@@ -82,7 +95,7 @@ const editProjectForm = reactive({
   project_name: '',
   function_id: '',
   description: '',
-  team_leader_id: '',
+  pic_project_id: '',
   manager_id: '',
   vp_id: '',
 })
@@ -91,12 +104,12 @@ const projectForm = reactive({
   project_name: '',
   function_id: '',
   description: '',
-  team_leader_id: '',
+  pic_project_id: '',
   manager_id: '',
   vp_id: '',
 })
 
-// GET /functions needs FUNCTION_VIEW, which PIC / Team Leader don't have by default.
+// GET /functions needs FUNCTION_VIEW, which PIC / PIC Project don't have by default.
 const canFilterByFunction = computed(() => isSuperAdmin.value || hasPermission('FUNCTION_VIEW'))
 
 // Data loading handled by TanStack Query useProjectsList
@@ -123,23 +136,23 @@ const createValidation = useFormValidation()
 const editValidation = useFormValidation()
 
 const clearCreateLeadershipErrors = () => {
-  createValidation.clearFieldError('team_leader_id')
+  createValidation.clearFieldError('pic_project_id')
   createValidation.clearFieldError('manager_id')
   createValidation.clearFieldError('vp_id')
 }
 
 const clearEditLeadershipErrors = () => {
-  editValidation.clearFieldError('team_leader_id')
+  editValidation.clearFieldError('pic_project_id')
   editValidation.clearFieldError('manager_id')
   editValidation.clearFieldError('vp_id')
 }
 
-const getTeamLeaderOptions = (functionId: string, currentId?: string) => {
+const getPicProjectOptions = (functionId: string, currentId?: string) => {
   return userOptions.value.filter(
     (u) =>
       (currentId && u.id === currentId) ||
       ((!functionId || u.function_id === functionId) &&
-        (u.role_code === 'ROLE_TEAM_LEADER' || u.role_code === 'ROLE_SUPER_ADMIN'))
+        (u.role_code === 'ROLE_PIC_PROJECT' || u.role_code === 'ROLE_SUPER_ADMIN'))
   )
 }
 
@@ -163,9 +176,9 @@ const getVpOptions = (currentId?: string) => {
 
 const onCreateFunctionChange = () => {
   createValidation.clearFieldError('function_id')
-  const validTl = getTeamLeaderOptions(projectForm.function_id)
-  if (projectForm.team_leader_id && !validTl.some((u) => u.id === projectForm.team_leader_id)) {
-    projectForm.team_leader_id = ''
+  const validPicProject = getPicProjectOptions(projectForm.function_id)
+  if (projectForm.pic_project_id && !validPicProject.some((u) => u.id === projectForm.pic_project_id)) {
+    projectForm.pic_project_id = ''
   }
   const validMgr = getManagerOptions(projectForm.function_id)
   if (projectForm.manager_id && !validMgr.some((u) => u.id === projectForm.manager_id)) {
@@ -175,9 +188,9 @@ const onCreateFunctionChange = () => {
 
 const onEditFunctionChange = () => {
   editValidation.clearFieldError('function_id')
-  const validTl = getTeamLeaderOptions(editProjectForm.function_id)
-  if (editProjectForm.team_leader_id && !validTl.some((u) => u.id === editProjectForm.team_leader_id)) {
-    editProjectForm.team_leader_id = ''
+  const validPicProject = getPicProjectOptions(editProjectForm.function_id)
+  if (editProjectForm.pic_project_id && !validPicProject.some((u) => u.id === editProjectForm.pic_project_id)) {
+    editProjectForm.pic_project_id = ''
   }
   const validMgr = getManagerOptions(editProjectForm.function_id)
   if (editProjectForm.manager_id && !validMgr.some((u) => u.id === editProjectForm.manager_id)) {
@@ -189,7 +202,7 @@ const resetForm = () => {
   projectForm.project_name = ''
   projectForm.function_id = functions.value[0]?.id || ''
   projectForm.description = ''
-  projectForm.team_leader_id = ''
+  projectForm.pic_project_id = ''
   projectForm.manager_id = ''
   projectForm.vp_id = ''
   projectBannerFile.value = null
@@ -219,7 +232,7 @@ const handleCreateProject = async () => {
   if (fnErr) createValidation.setFieldError('function_id', fnErr)
 
   const distinctErrs = validateDistinctValues([
-    { field: 'team_leader_id', label: 'Team Leader', value: projectForm.team_leader_id },
+    { field: 'pic_project_id', label: 'PIC Project', value: projectForm.pic_project_id },
     { field: 'manager_id', label: 'Manager', value: projectForm.manager_id },
     { field: 'vp_id', label: 'Vice President (VP)', value: projectForm.vp_id },
   ])
@@ -245,8 +258,8 @@ const handleCreateProject = async () => {
     if (projectForm.description?.trim()) {
       formData.append('description', projectForm.description.trim())
     }
-    if (projectForm.team_leader_id) {
-      formData.append('team_leader_id', projectForm.team_leader_id)
+    if (projectForm.pic_project_id) {
+      formData.append('pic_project_id', projectForm.pic_project_id)
     }
     if (projectForm.manager_id) {
       formData.append('manager_id', projectForm.manager_id)
@@ -288,7 +301,7 @@ const openEditModal = async (project: any) => {
   editProjectForm.project_name = project.project_name || ''
   editProjectForm.function_id = project.function_id || project.function?.id || ''
   editProjectForm.description = project.description || ''
-  editProjectForm.team_leader_id = project.team_leader?.id || project.team_leader_id || ''
+  editProjectForm.pic_project_id = project.pic_project?.id || project.pic_project_id || ''
   editProjectForm.manager_id = project.manager?.id || project.manager_id || ''
   editProjectForm.vp_id = project.vp?.id || project.vp_id || ''
   editFormError.value = ''
@@ -307,7 +320,7 @@ const handleUpdateProject = async () => {
   if (fnErr) editValidation.setFieldError('function_id', fnErr)
 
   const distinctErrs = validateDistinctValues([
-    { field: 'team_leader_id', label: 'Team Leader', value: editProjectForm.team_leader_id },
+    { field: 'pic_project_id', label: 'PIC Project', value: editProjectForm.pic_project_id },
     { field: 'manager_id', label: 'Manager', value: editProjectForm.manager_id },
     { field: 'vp_id', label: 'Vice President (VP)', value: editProjectForm.vp_id },
   ])
@@ -335,8 +348,8 @@ const handleUpdateProject = async () => {
     if (editProjectForm.description !== undefined) {
       formData.append('description', editProjectForm.description.trim())
     }
-    if (editProjectForm.team_leader_id) {
-      formData.append('team_leader_id', editProjectForm.team_leader_id)
+    if (editProjectForm.pic_project_id) {
+      formData.append('pic_project_id', editProjectForm.pic_project_id)
     }
     if (editProjectForm.manager_id) {
       formData.append('manager_id', editProjectForm.manager_id)
@@ -386,8 +399,9 @@ const ACCENTS = ['bg-blue-50 text-[#0066b3]', 'bg-emerald-50 text-emerald-700', 
 const accentFor = (index: number) => ACCENTS[index % ACCENTS.length]
 
 onMounted(() => {
-  loadProjects()
-  loadFunctions()
+  if (canFilterByFunction.value) {
+    loadFunctions()
+  }
 })
 </script>
 
@@ -402,6 +416,7 @@ onMounted(() => {
 
       <button
         v-if="canCreateProject"
+        data-tour="projects-create-btn"
         @click="openCreateModal"
         class="button button-primary shrink-0 flex items-center gap-2"
       >
@@ -411,7 +426,7 @@ onMounted(() => {
     </div>
 
     <!-- Toolbar (Compact & Inline ala PREMCO) -->
-    <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+    <div data-tour="projects-filter" class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
       <div class="relative flex-1">
         <div class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
           <Search class="h-4 w-4 text-[#0066b3]" />
@@ -453,7 +468,7 @@ onMounted(() => {
     <CardGridSkeleton v-if="isLoading && !projects.length" :count="6" />
 
     <!-- Empty -->
-    <div v-else-if="!projects.length && !errorMessage && !isLoading" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
+    <div v-else-if="!projects.length && !errorMessage && !isLoading" data-tour="projects-grid" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
       <EmptyState
         :icon="FolderKanban"
         :title="search || functionId ? 'Tidak ada proyek yang cocok' : 'Belum ada proyek'"
@@ -466,6 +481,7 @@ onMounted(() => {
     <!-- Project grid (Preserves DOM smoothly during background search/pagination/filter) -->
     <div
       v-else-if="projects.length"
+      data-tour="projects-grid"
       class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 transition-opacity duration-150"
       :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
@@ -530,8 +546,8 @@ onMounted(() => {
               <Layers class="h-3.5 w-3.5 text-[#0066b3]" />
               {{ project.applications_count ?? 0 }} aplikasi
             </span>
-            <span v-if="project.team_leader" class="ml-auto truncate text-[11px]" :title="`Team Leader: ${project.team_leader.name}`">
-              TL: {{ project.team_leader.name }}
+            <span v-if="project.pic_project" class="ml-auto truncate text-[11px]" :title="`PIC Project: ${project.pic_project.name}`">
+              PIC Project: {{ project.pic_project.name }}
             </span>
             <button
               v-if="canEditProject"
@@ -657,21 +673,21 @@ onMounted(() => {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">
-                    Team Leader
+                    PIC Project
                   </label>
                   <select
-                    v-model="projectForm.team_leader_id"
+                    v-model="projectForm.pic_project_id"
                     @change="clearCreateLeadershipErrors"
                     class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                    :class="createValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                    :class="createValidation.errors.pic_project_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                   >
-                    <option value="">Pilih Team Leader (Opsional)</option>
-                    <option v-for="u in getTeamLeaderOptions(projectForm.function_id, projectForm.team_leader_id)" :key="u.id" :value="u.id">
+                    <option value="">Pilih PIC Project (Opsional)</option>
+                    <option v-for="u in getPicProjectOptions(projectForm.function_id, projectForm.pic_project_id)" :key="u.id" :value="u.id">
                       {{ u.name }} ({{ u.role_name || u.role_code }})
                     </option>
                   </select>
-                  <p v-if="createValidation.errors.team_leader_id" class="mt-1 text-[11px] font-medium text-red-600">
-                    {{ createValidation.errors.team_leader_id }}
+                  <p v-if="createValidation.errors.pic_project_id" class="mt-1 text-[11px] font-medium text-red-600">
+                    {{ createValidation.errors.pic_project_id }}
                   </p>
                 </div>
 
@@ -755,7 +771,7 @@ onMounted(() => {
           <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0 bg-white">
             <div>
               <h3 class="text-base font-bold text-slate-900">Ubah Proyek & Penugasan</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Perbarui informasi dan pejabat berwenang (Team Leader, Manager, VP).</p>
+              <p class="text-xs text-slate-500 mt-0.5">Perbarui informasi dan pejabat berwenang (PIC Project, Manager, VP).</p>
             </div>
             <button
               type="button"
@@ -842,21 +858,21 @@ onMounted(() => {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Team Leader (Tier 2 Approval)
+                  PIC Project (Tier 2 Approval)
                 </label>
                 <select
-                  v-model="editProjectForm.team_leader_id"
+                  v-model="editProjectForm.pic_project_id"
                   @change="clearEditLeadershipErrors"
                   class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                  :class="editValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                  :class="editValidation.errors.pic_project_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Tidak Ditugaskan</option>
-                  <option v-for="u in getTeamLeaderOptions(editProjectForm.function_id, editProjectForm.team_leader_id)" :key="u.id" :value="u.id">
+                  <option v-for="u in getPicProjectOptions(editProjectForm.function_id, editProjectForm.pic_project_id)" :key="u.id" :value="u.id">
                     {{ u.name }} ({{ u.role_name || u.role_code }})
                   </option>
                 </select>
-                <p v-if="editValidation.errors.team_leader_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ editValidation.errors.team_leader_id }}
+                <p v-if="editValidation.errors.pic_project_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editValidation.errors.pic_project_id }}
                 </p>
               </div>
 

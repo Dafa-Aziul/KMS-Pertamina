@@ -15,8 +15,9 @@ definePageMeta({
   layout: false,
 })
 
-const email = ref('admin@kms.local')
-const password = ref('AdminPassword123!')
+const isDev = import.meta.dev
+const email = ref('')
+const password = ref('')
 const rememberMe = ref(true)
 const showPassword = ref(false)
 const errorMessage = ref('')
@@ -266,8 +267,8 @@ const selectPersona = (userEmail: string, userPass: string) => {
               </button>
             </form>
 
-            <!-- Quick Test Credentials Helper -->
-            <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between">
+            <!-- Quick Test Credentials Helper (dev only) -->
+            <div v-if="isDev" class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between">
               <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 Akun Pengujian
               </span>

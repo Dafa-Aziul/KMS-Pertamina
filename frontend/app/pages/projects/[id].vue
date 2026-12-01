@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  ChevronLeft,
   Layers,
   Users,
   ArrowUpRight,
@@ -54,6 +53,19 @@ const canDeleteApp = computed(() => isSuperAdmin.value || hasPermission('APPLICA
 const canEditProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_UPDATE'))
 const canDeleteProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_DELETE'))
 
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  [isLoading, project],
+  ([loading, proj]) => {
+    if (!hasTriggeredAutoTour && !loading && proj) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('project-detail')
+    }
+  },
+  { immediate: true }
+)
+
 const userOptions = ref<any[]>([])
 
 // Create App Modal State
@@ -65,7 +77,7 @@ const appForm = reactive({
   application_name: '',
   application_type: 'WEB_APPLICATION',
   pic_id: '',
-  approval_tier_target: 'TEAM_LEADER',
+  approval_tier_target: 'PIC_PROJECT',
   development_status: 'DEVELOPMENT',
   description: '',
 })
@@ -78,7 +90,7 @@ const editProjectBannerFile = ref<File | null>(null)
 const editProjectForm = reactive({
   project_name: '',
   description: '',
-  team_leader_id: '',
+  pic_project_id: '',
   manager_id: '',
   vp_id: '',
 })
@@ -92,7 +104,7 @@ const deleteProjectError = ref('')
 const stakeholders = computed(() => {
   if (!project.value) return []
   return [
-    { label: 'Team Leader', person: project.value.team_leader },
+    { label: 'PIC Project', person: project.value.pic_project },
     { label: 'Manager', person: project.value.manager },
     { label: 'Vice President', person: project.value.vp },
   ]
@@ -136,7 +148,7 @@ const editProjectValidation = useFormValidation()
 const createAppValidation = useFormValidation()
 
 const clearEditProjectLeadershipErrors = () => {
-  editProjectValidation.clearFieldError('team_leader_id')
+  editProjectValidation.clearFieldError('pic_project_id')
   editProjectValidation.clearFieldError('manager_id')
   editProjectValidation.clearFieldError('vp_id')
 }
@@ -146,7 +158,7 @@ const openEditProjectModal = async () => {
   editProjectBannerFile.value = null
   editProjectForm.project_name = project.value?.project_name || ''
   editProjectForm.description = project.value?.description || ''
-  editProjectForm.team_leader_id = project.value?.team_leader?.id || ''
+  editProjectForm.pic_project_id = project.value?.pic_project?.id || ''
   editProjectForm.manager_id = project.value?.manager?.id || ''
   editProjectForm.vp_id = project.value?.vp?.id || ''
   editProjectError.value = ''
@@ -162,7 +174,7 @@ const handleUpdateProject = async () => {
   if (nameErr) editProjectValidation.setFieldError('project_name', nameErr)
 
   const distinctErrs = validateDistinctValues([
-    { field: 'team_leader_id', label: 'Team Leader', value: editProjectForm.team_leader_id },
+    { field: 'pic_project_id', label: 'PIC Project', value: editProjectForm.pic_project_id },
     { field: 'manager_id', label: 'Manager', value: editProjectForm.manager_id },
     { field: 'vp_id', label: 'Vice President (VP)', value: editProjectForm.vp_id },
   ])
@@ -187,8 +199,8 @@ const handleUpdateProject = async () => {
     if (editProjectForm.description !== undefined) {
       formData.append('description', editProjectForm.description.trim())
     }
-    if (editProjectForm.team_leader_id) {
-      formData.append('team_leader_id', editProjectForm.team_leader_id)
+    if (editProjectForm.pic_project_id) {
+      formData.append('pic_project_id', editProjectForm.pic_project_id)
     }
     if (editProjectForm.manager_id) {
       formData.append('manager_id', editProjectForm.manager_id)
@@ -252,7 +264,7 @@ const openCreateAppModal = async () => {
   appForm.application_name = ''
   appForm.application_type = 'WEB_APPLICATION'
   appForm.pic_id = user.value?.id || userOptions.value[0]?.id || ''
-  appForm.approval_tier_target = 'TEAM_LEADER'
+  appForm.approval_tier_target = 'PIC_PROJECT'
   appForm.development_status = 'DEVELOPMENT'
   appForm.description = ''
   appFormError.value = ''
@@ -346,15 +358,20 @@ const handleDeleteApp = async (appId: string, appName: string) => {
 // -------------------------------------------------------------------
 
 
+watch(
+  () => route.params.id,
+  (newId, oldId) => {
+    if (newId && newId !== oldId) {
+      loadProject()
+    }
+  }
+)
+
 onMounted(loadProject)
 </script>
 
 <template>
   <div class="page pb-12">
-    <NuxtLink to="/projects" class="mb-4 inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] hover:underline">
-      <ChevronLeft class="h-3.5 w-3.5" /> Semua proyek
-    </NuxtLink>
-
     <!-- Slim top loading indicator during background refresh -->
     <div v-if="isLoading" class="h-1 w-full bg-blue-100/70 overflow-hidden relative rounded-full mb-4">
       <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
@@ -459,7 +476,7 @@ onMounted(loadProject)
       <!-- Main Layout: Applications & Sidebar -->
       <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <!-- Applications Section -->
-        <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
+        <section data-tour="project-apps-grid" class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
           <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <div>
               <h2 class="text-base font-bold text-slate-900">Daftar Aplikasi</h2>
@@ -467,6 +484,7 @@ onMounted(loadProject)
             </div>
             <button
               v-if="canCreateApp"
+              data-tour="project-create-app-btn"
               @click="openCreateAppModal"
               class="button button-primary text-xs flex items-center gap-1.5 shadow-2xs"
             >
@@ -533,7 +551,7 @@ onMounted(loadProject)
         <!-- Sidebar: Stakeholders & Member Management -->
         <aside class="space-y-5">
           <!-- Stakeholders -->
-          <section class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
+          <section data-tour="project-stakeholders" class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]">
             <div class="border-b border-[#eaf1f6] px-5 py-4">
               <h2 class="text-sm font-bold text-slate-800">Rantai Persetujuan</h2>
               <p class="mt-0.5 text-xs text-slate-500">Approver struktural untuk aplikasi di proyek ini.</p>
@@ -627,18 +645,18 @@ onMounted(loadProject)
               <p class="text-xs font-bold text-slate-800">Penetapan Pemangku Kepentingan</p>
 
               <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Team Leader</label>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">PIC Project</label>
                 <select
-                  v-model="editProjectForm.team_leader_id"
+                  v-model="editProjectForm.pic_project_id"
                   @change="clearEditProjectLeadershipErrors"
                   class="w-full h-10 px-3 rounded-xl border text-xs text-slate-800 bg-white outline-none focus:ring-2"
-                  :class="editProjectValidation.errors.team_leader_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
+                  :class="editProjectValidation.errors.pic_project_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="">Belum ditentukan</option>
                   <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
                 </select>
-                <p v-if="editProjectValidation.errors.team_leader_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ editProjectValidation.errors.team_leader_id }}
+                <p v-if="editProjectValidation.errors.pic_project_id" class="mt-1 text-[11px] font-medium text-red-600">
+                  {{ editProjectValidation.errors.pic_project_id }}
                 </p>
               </div>
 
@@ -848,7 +866,7 @@ onMounted(loadProject)
                   :class="createAppValidation.errors.approval_tier_target ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
                 >
                   <option value="PIC">PIC</option>
-                  <option value="TEAM_LEADER">Team Leader</option>
+                  <option value="PIC_PROJECT">PIC Project</option>
                   <option value="MANAGER">Manager</option>
                   <option value="VP">Vice President (VP)</option>
                 </select>

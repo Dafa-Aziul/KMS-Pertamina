@@ -84,7 +84,7 @@ const SCOPE_OPTIONS = [
     label: 'Proyek (Project Scope)',
     badge: 'Project Level',
     desc: 'Akses mencakup seluruh aplikasi dan versi di dalam kontainer proyek yang ditugaskan kepada pengguna.',
-    example: 'Sesuai untuk peran: Team Leader atau Koordinator Proyek.',
+    example: 'Sesuai untuk peran: PIC Project atau Koordinator Proyek.',
   },
   {
     value: 'FUNCTION',
@@ -161,7 +161,7 @@ const initForm = () => {
       scopeLevel.value = 'ENTERPRISE'
     } else if (code === 'ROLE_MANAGER') {
       scopeLevel.value = 'FUNCTION'
-    } else if (code === 'ROLE_TEAM_LEADER') {
+    } else if (code === 'ROLE_PIC_PROJECT') {
       scopeLevel.value = 'PROJECT'
     } else {
       scopeLevel.value = 'APPLICATION'

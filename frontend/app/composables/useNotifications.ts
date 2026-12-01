@@ -5,6 +5,8 @@ import {
   type NotificationsData,
 } from './useNotificationQueries'
 
+export type { NotificationItem, NotificationsData }
+
 // Module-level singleton EventSource: ensures maximum ONE SSE connection across the whole frontend
 let globalEventSource: EventSource | null = null
 

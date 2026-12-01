@@ -14,6 +14,7 @@ const emit = defineEmits<{
 <template>
   <button
     type="button"
+    data-tour="ai-chatbot-fab"
     @click="emit('toggle')"
     class="fixed bottom-5 right-5 z-50 w-[52px] h-[52px] rounded-full bg-[#0066B3] hover:bg-[#004B87] active:scale-95 text-white shadow-md hover:shadow-lg shadow-black/15 flex items-center justify-center transition-all duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0066B3] focus:ring-offset-2"
     :title="isOpen ? 'Tutup Tanya KMS' : 'Tanya KMS'"

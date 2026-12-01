@@ -62,6 +62,19 @@ const publishedRate = computed(() => {
   if (!totalAppsCount.value) return 0
   return Math.round((publishedAppsCount.value / totalAppsCount.value) * 100)
 })
+
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  [isLoading, summary],
+  ([loading, data]) => {
+    if (!hasTriggeredAutoTour && !loading && data) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('dashboard')
+    }
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -98,6 +111,7 @@ const publishedRate = computed(() => {
 
     <!-- WELCOME BANNER (Unified Corporate Porcelain & Pertamina Blue) -->
     <section
+      data-tour="dashboard-welcome"
       aria-labelledby="welcome-heading"
       class="relative overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(15,23,42,0.04)] mb-6"
     >
@@ -226,7 +240,7 @@ const publishedRate = computed(() => {
     </section>
 
     <!-- 4 METRIC KPI CARDS (Frames & Titles Stay Permanently In Place; Only Dynamic Numbers Shimmer) -->
-    <div class="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div data-tour="dashboard-metrics" class="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <!-- 1. Total Functions / Divisi -->
       <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:shadow-md hover:border-blue-300">
         <div class="flex items-start justify-between gap-2.5">
@@ -489,7 +503,7 @@ const publishedRate = computed(() => {
     </div>
 
     <!-- RECENT APPLICATIONS SECTION (Zebra-Striped & PREMCO Sizing) -->
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+    <div data-tour="dashboard-activity" class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
       <div class="p-5 border-b border-slate-100 flex items-center justify-between">
         <div class="flex items-center gap-3">
           <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#0066b3] shrink-0">

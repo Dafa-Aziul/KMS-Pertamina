@@ -47,6 +47,19 @@ const {
   refetch: loadPending,
 } = usePendingApprovals(mode, { enabled: canAccessApprovalInbox })
 
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  [isLoading, canAccessApprovalInbox],
+  ([loading, allowed]) => {
+    if (!hasTriggeredAutoTour && allowed && !loading) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('approvals')
+    }
+  },
+  { immediate: true }
+)
+
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
 const toast = useToast()
@@ -165,7 +178,7 @@ const submitAction = async () => {
   }
 }
 
-const ALL_TIERS = ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP']
+const ALL_TIERS = ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP']
 
 // Only display tiers up to the application's configured target tier
 const getApplicableTiers = (targetTier?: string) => {
@@ -185,7 +198,7 @@ const getTierStatus = (item: any, tier: string): 'COMPLETED' | 'CURRENT' | 'REJE
 
 const getTierAssignedName = (item: any, tier: string): string | null => {
   if (tier === 'PIC') return item.application?.pic_name || null
-  if (tier === 'TEAM_LEADER') return item.application?.team_leader_name || null
+  if (tier === 'PIC_PROJECT') return item.application?.pic_project_name || null
   if (tier === 'MANAGER') return item.application?.manager_name || null
   if (tier === 'VP') return item.application?.vp_name || null
   return null
@@ -215,7 +228,7 @@ const canUserActOnItem = (item: any): boolean => {
 
   // Strict explicit assignment verification (no role/Super Admin bypass)
   if (currentTier === 'PIC') return item.application?.pic_id === user.value?.id
-  if (currentTier === 'TEAM_LEADER') return item.application?.team_leader_id === user.value?.id
+  if (currentTier === 'PIC_PROJECT') return item.application?.pic_project_id === user.value?.id
   if (currentTier === 'MANAGER') return item.application?.manager_id === user.value?.id
   if (currentTier === 'VP') return item.application?.vp_id === user.value?.id
 
@@ -272,7 +285,7 @@ const canUserActOnItem = (item: any): boolean => {
 
     <template v-else>
       <!-- Mode Filter Tabs (Compact & Responsive) -->
-      <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
+      <div data-tour="approvals-mode-tabs" class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
       <button
         @click="mode = 'my_turn'"
         class="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition cursor-pointer"
@@ -308,6 +321,7 @@ const canUserActOnItem = (item: any): boolean => {
     <!-- Empty Inbox -->
     <div
       v-else-if="!isLoading && !pendingItems.length"
+      data-tour="approvals-list"
       class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
     >
       <EmptyState
@@ -317,12 +331,12 @@ const canUserActOnItem = (item: any): boolean => {
           ? 'Bagus sekali! Semua dokumen yang memerlukan tanda tangan persetujuan Anda telah selesai ditinjau.'
           : (isSuperAdmin
             ? 'Seluruh versi aplikasi dalam sistem telah terpublikasi atau masih dalam tahap draf.'
-            : 'Tidak ada dokumen dalam proses review di mana Anda tercatat sebagai PIC, Team Leader, Manager, atau VP.')"
+            : 'Tidak ada dokumen dalam proses review di mana Anda tercatat sebagai PIC, PIC Project, Manager, atau VP.')"
       />
     </div>
 
     <!-- Approval List Cards (Accordion + TanStack Query Smooth Transition) -->
-    <div v-else class="space-y-4 transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
+    <div v-else data-tour="approvals-list" class="space-y-4 transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
       <div
         v-for="item in pendingItems"
         :key="item.version_id"

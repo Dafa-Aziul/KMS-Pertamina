@@ -242,17 +242,17 @@ const toggleExpand = (num: number) => {
   else expandedSections.value.push(num)
 }
 
+const soldesPoller = useJobPoller()
+watch(soldesPoller.elapsedSeconds, (sec) => {
+  elapsedSec.value = sec
+})
+
 const handleStartParse = async () => {
   if (!selectedFile.value || isParsing.value) return
   errorMessage.value = ''
   isParsing.value = true
   progressText.value = 'Mengunggah berkas SolDes ke mesin ekstraksi...'
   elapsedSec.value = 0
-
-  const startedAt = Date.now()
-  const timer = setInterval(() => {
-    elapsedSec.value = Math.round((Date.now() - startedAt) / 1000)
-  }, 1000)
 
   const basePath = `/applications/${props.appId}/versions/${props.versionId}`
   try {
@@ -268,17 +268,21 @@ const handleStartParse = async () => {
     if (!jobId) throw new Error('Server tidak mengembalikan ID job ekstraksi.')
     parseJobId.value = jobId
 
-    while (isParsing.value) {
-      await new Promise((r) => setTimeout(r, 2000))
-      const pollRes = await fetchApi<any>(`${basePath}/soldes/parse/${jobId}`)
-      const data = pollRes.data || {}
-      if (data.progress) progressText.value = data.progress
-
-      if (data.status === 'failed') {
-        throw new Error(data.error || 'Gagal mengekstrak berkas SolDes.')
-      }
-
-      if (data.status === 'done') {
+    await soldesPoller.start({
+      intervalMs: 2000,
+      poll: async () => {
+        const pollRes = await fetchApi<any>(`${basePath}/soldes/parse/${jobId}`)
+        const data = pollRes.data || {}
+        if (data.status === 'failed') {
+          throw new Error(data.error || 'Gagal mengekstrak berkas SolDes.')
+        }
+        return data
+      },
+      isFinished: (data) => data.status === 'done',
+      onProgress: (data) => {
+        if (data.progress) progressText.value = data.progress
+      },
+      onComplete: (data) => {
         isScannedPdf.value = Boolean(data.is_scanned_pdf)
         parsedData.value = data.parsed_data || {}
         imageMappings.value = (data.extracted_images || []).map((im: any) => ({
@@ -302,13 +306,15 @@ const handleStartParse = async () => {
           .map((s) => s.num)
 
         step.value = 'preview'
-        break
-      }
-    }
+      },
+      onError: (err) => {
+        errorMessage.value = err?.data?.message || err?.message || 'Gagal mem-parse berkas SolDes.'
+      },
+    })
   } catch (err: any) {
     errorMessage.value = err?.data?.message || err?.message || 'Gagal mem-parse berkas SolDes.'
   } finally {
-    clearInterval(timer)
+    soldesPoller.stop()
     isParsing.value = false
   }
 }

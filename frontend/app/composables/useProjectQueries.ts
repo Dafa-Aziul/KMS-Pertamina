@@ -36,27 +36,12 @@ export function useProjectQueries() {
     })
   }
 
-  const useProjectDetail = (projectId: Ref<string> | string) => {
-    const idRef = isRef(projectId) ? projectId : ref(projectId)
-    return useQuery({
-      queryKey: computed(() => queryKeys.projects.detail(idRef.value)),
-      queryFn: async () => {
-        if (!idRef.value) return null
-        const res = await fetchApi<any>(`/projects/${idRef.value}`)
-        return res.data || null
-      },
-      enabled: computed(() => Boolean(idRef.value)),
-      placeholderData: keepPreviousData,
-    })
-  }
-
   const invalidateProjects = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.projects.all })
   }
 
   return {
     useProjectsList,
-    useProjectDetail,
     invalidateProjects,
   }
 }

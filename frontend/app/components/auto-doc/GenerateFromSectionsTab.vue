@@ -75,6 +75,11 @@ const nineSectionsReadiness = computed(() => {
 const allNineSectionsOk = computed(() => nineSectionsReadiness.value.every((sec) => sec.ok))
 const canStartGenerate = computed(() => allNineSectionsOk.value && props.allHardGatesOk && !isRunning.value)
 
+const exportPoller = useJobPoller()
+watch(exportPoller.elapsedSeconds, (sec) => {
+  elapsedSec.value = sec
+})
+
 const handleStartExport = async () => {
   if (!canStartGenerate.value) return
   errorMessage.value = ''
@@ -82,11 +87,6 @@ const handleStartExport = async () => {
   isRunning.value = true
   progressText.value = 'Mengumpulkan 10 Section & aset diagram asli dari database KMS...'
   elapsedSec.value = 0
-
-  const startedAt = Date.now()
-  const timer = setInterval(() => {
-    elapsedSec.value = Math.round((Date.now() - startedAt) / 1000)
-  }, 1000)
 
   const basePath = `/applications/${props.appId}/versions/${props.versionId}`
   try {
@@ -104,18 +104,21 @@ const handleStartExport = async () => {
     const jobId = startRes.data?.job_id
     if (!jobId) throw new Error('Tidak menerima ID job dari server.')
 
-    while (isRunning.value) {
-      await new Promise((r) => setTimeout(r, 2500))
-      const pollRes = await fetchApi<any>(`${basePath}/documents/generate-from-sections/${jobId}`)
-      const job = pollRes.data || {}
-
-      if (job.progress) progressText.value = job.progress
-
-      if (job.status === 'failed') {
-        throw new Error(job.error || 'Gagal men-generate dokumen dari 10 Section KMS.')
-      }
-
-      if (job.status === 'done') {
+    await exportPoller.start({
+      intervalMs: 2500,
+      poll: async () => {
+        const pollRes = await fetchApi<any>(`${basePath}/documents/generate-from-sections/${jobId}`)
+        const job = pollRes.data || {}
+        if (job.status === 'failed') {
+          throw new Error(job.error || 'Gagal men-generate dokumen dari 10 Section KMS.')
+        }
+        return job
+      },
+      isFinished: (job) => job.status === 'done',
+      onProgress: (job) => {
+        if (job.progress) progressText.value = job.progress
+      },
+      onComplete: (job) => {
         exportResult.value = job
         if (!job.read_only_export) {
           emit('generated')
@@ -126,13 +129,15 @@ const handleStartExport = async () => {
         } else {
           toast.success('Dokumen Siap Diunduh', 'Export Read-Only selesai tanpa mengubah versi.')
         }
-        break
-      }
-    }
+      },
+      onError: (err) => {
+        errorMessage.value = err?.data?.message || err?.message || 'Gagal menjalankan generate dokumen.'
+      },
+    })
   } catch (err: any) {
     errorMessage.value = err?.data?.message || err?.message || 'Gagal menjalankan generate dokumen.'
   } finally {
-    clearInterval(timer)
+    exportPoller.stop()
     isRunning.value = false
   }
 }

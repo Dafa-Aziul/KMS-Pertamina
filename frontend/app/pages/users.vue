@@ -87,6 +87,19 @@ const {
 const usersList = computed(() => usersQueryData.value?.items || [])
 const meta = computed(() => usersQueryData.value?.meta || null)
 
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  isLoading,
+  (loading) => {
+    if (!hasTriggeredAutoTour && !loading) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('users')
+    }
+  },
+  { immediate: true }
+)
+
 // Create User Modal
 const showCreateModal = ref(false)
 const isCreating = ref(false)
@@ -440,7 +453,6 @@ const handleCreateUser = async () => {
 }
 
 onMounted(() => {
-  loadUsers()
   loadOptions()
 })
 </script>
@@ -467,6 +479,7 @@ onMounted(() => {
           <span>{{ isReindexingAllAi ? 'Menyinkronkan AI...' : 'Sinkronkan Semua AI' }}</span>
         </button>
         <button
+          data-tour="users-create-btn"
           @click="openCreateModal"
           class="button button-primary text-xs shadow-sm"
         >
@@ -477,7 +490,7 @@ onMounted(() => {
     </div>
 
     <!-- Search & Filter Toolbar -->
-    <div class="mb-5 flex flex-col sm:flex-row gap-3">
+    <div data-tour="users-filters" class="mb-5 flex flex-col sm:flex-row gap-3">
       <label class="flex h-11 flex-1 items-center gap-3 rounded-xl border border-[#eaf1f6] bg-white px-4 shadow-[0_6px_22px_rgba(23,70,111,0.07)] focus-within:border-[#8bbbe8]">
         <Search class="h-4 w-4 shrink-0 text-[#0066b3]" />
         <input
@@ -519,6 +532,7 @@ onMounted(() => {
     <!-- Empty State -->
     <div
       v-else-if="!usersList.length"
+      data-tour="users-table"
       class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
     >
       <EmptyState
@@ -531,6 +545,7 @@ onMounted(() => {
     <!-- Users Table (Retains DOM smoothly during background filter / search) -->
     <div
       v-else
+      data-tour="users-table"
       class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition-opacity duration-150"
       :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
