@@ -7,7 +7,6 @@ import {
   FileText,
   ExternalLink,
   Maximize2,
-  X,
   Loader2,
   Image as ImageIcon,
   Plus,
@@ -15,6 +14,7 @@ import {
   Layers,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import ImageLightbox from '~/components/ui/ImageLightbox.vue'
 import { assetUrl } from '~/composables/useApi'
 import { formatFileSize } from '~/utils/format'
 
@@ -434,49 +434,10 @@ const closeLightbox = () => {
     </div>
 
     <!-- In-App Image Lightbox Modal -->
-    <Teleport to="body">
-      <div
-        v-if="lightboxImage"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
-        @click.self="closeLightbox"
-      >
-        <div class="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-          <div class="flex items-center justify-between border-b border-slate-100 bg-white px-5 py-3.5">
-            <div class="min-w-0 pr-4">
-              <h3 class="truncate text-sm font-bold text-slate-900">{{ lightboxImage.title }}</h3>
-              <p v-if="lightboxImage.subtitle" class="truncate text-xs text-slate-500">{{ lightboxImage.subtitle }}</p>
-            </div>
-            <button
-              type="button"
-              @click="closeLightbox"
-              class="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-              title="Tutup pratinjau"
-            >
-              <X class="h-5 w-5" />
-            </button>
-          </div>
-
-          <div class="flex max-h-[75vh] items-center justify-center overflow-auto bg-slate-900 p-4">
-            <img
-              :src="lightboxImage.url"
-              :alt="lightboxImage.title"
-              class="max-h-[70vh] max-w-full rounded-lg object-contain shadow-lg bg-white p-3"
-            />
-          </div>
-
-          <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-5 py-2.5 text-xs text-slate-500">
-            <span>Klik area gelap atau tombol silang untuk menutup</span>
-            <a
-              :href="lightboxImage.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 font-semibold text-[#0066b3] hover:underline"
-            >
-              Buka Resolusi Penuh <ExternalLink class="h-3.5 w-3.5" />
-            </a>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <ImageLightbox
+      :image="lightboxImage"
+      action-label="Buka Resolusi Penuh"
+      @close="closeLightbox"
+    />
   </div>
 </template>

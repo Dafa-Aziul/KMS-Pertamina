@@ -34,8 +34,6 @@ const emit = defineEmits<{
     role_name: string
     role_code?: string
     description?: string
-    scope_level?: string
-    is_active?: boolean
     permission_ids: string[]
   }): void
 }>()
@@ -44,8 +42,6 @@ const emit = defineEmits<{
 const roleCode = ref('')
 const roleName = ref('')
 const roleDescription = ref('')
-const scopeLevel = ref('APPLICATION')
-const isActive = ref(true)
 const selectedPermIds = ref<string[]>([])
 const expandedModules = ref<Record<string, boolean>>({})
 const formError = ref('')
@@ -103,7 +99,16 @@ const SCOPE_OPTIONS = [
 ]
 
 const currentScopeInfo = computed(() => {
-  return SCOPE_OPTIONS.find((s) => s.value === scopeLevel.value) || SCOPE_OPTIONS[0]
+  const code = props.mode === 'EDIT' ? (props.roleData?.role_code || '') : generatedRoleCode.value
+  let level = 'APPLICATION'
+  if (code === 'ROLE_SUPER_ADMIN' || code === 'ROLE_VP') {
+    level = 'ENTERPRISE'
+  } else if (code === 'ROLE_MANAGER') {
+    level = 'FUNCTION'
+  } else if (code === 'ROLE_PIC_PROJECT') {
+    level = 'PROJECT'
+  }
+  return SCOPE_OPTIONS.find((s) => s.value === level) || SCOPE_OPTIONS[0]!
 })
 
 // Auto-generate role code on CREATE mode
@@ -153,27 +158,11 @@ const initForm = () => {
     roleCode.value = props.roleData.role_code || ''
     roleName.value = props.roleData.role_name || ''
     roleDescription.value = props.roleData.description || ''
-    isActive.value = true
-
-    // Derive scope based on standard KMS roles or custom role
-    const code = props.roleData.role_code
-    if (code === 'ROLE_SUPER_ADMIN' || code === 'ROLE_VP') {
-      scopeLevel.value = 'ENTERPRISE'
-    } else if (code === 'ROLE_MANAGER') {
-      scopeLevel.value = 'FUNCTION'
-    } else if (code === 'ROLE_PIC_PROJECT') {
-      scopeLevel.value = 'PROJECT'
-    } else {
-      scopeLevel.value = 'APPLICATION'
-    }
-
     selectedPermIds.value = (props.roleData.permissions || []).map((p: any) => p.id)
   } else {
     roleCode.value = ''
     roleName.value = ''
     roleDescription.value = ''
-    scopeLevel.value = 'APPLICATION'
-    isActive.value = true
     selectedPermIds.value = []
   }
 
@@ -309,8 +298,6 @@ const handleSubmit = () => {
     role_name: roleName.value.trim(),
     role_code: props.mode === 'CREATE' ? finalCode : undefined,
     description: roleDescription.value.trim() || undefined,
-    scope_level: scopeLevel.value,
-    is_active: isActive.value,
     permission_ids: selectedPermIds.value,
   })
 }
@@ -421,47 +408,24 @@ const handleSubmit = () => {
         ></textarea>
       </div>
 
-      <!-- 4. Role Level / Scope (PREMCO Reference) -->
+      <!-- 4. Role Level / Scope (Read-Only System Rule) -->
       <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-1.5">
-          Role Level / Scope Akses <span class="text-red-500">*</span>
-        </label>
-        <select
-          v-model="scopeLevel"
-          class="w-full h-10 rounded-xl border border-slate-200 bg-[#f8fafc] px-3.5 text-sm font-semibold text-slate-700 outline-none transition focus:border-[#0066b3] focus:bg-white"
-        >
-          <option v-for="scope in SCOPE_OPTIONS" :key="scope.value" :value="scope.value">
-            {{ scope.label }}
-          </option>
-        </select>
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <label class="block text-sm font-semibold text-slate-700">
+            Role Level / Scope Akses
+          </label>
+          <span class="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#0066b3]">
+            {{ currentScopeInfo.badge }}
+          </span>
+        </div>
 
-        <!-- Explanatory Scope Callout (Like PREMCO blue notice box) -->
-        <div class="mt-2.5 rounded-2xl border border-blue-100 bg-[#f0f7ff] p-4 text-sm text-slate-700 flex items-start gap-3">
+        <div class="rounded-2xl border border-blue-100 bg-[#f0f7ff] p-4 text-sm text-slate-700 flex items-start gap-3">
           <Info class="h-4 w-4 text-[#0066b3] shrink-0 mt-0.5" />
           <div class="text-xs leading-relaxed">
-            <p class="font-bold text-[#004B87]">{{ currentScopeInfo.desc }}</p>
+            <p class="font-bold text-[#004B87]">{{ currentScopeInfo.label }}</p>
+            <p class="text-slate-600 mt-0.5">{{ currentScopeInfo.desc }}</p>
             <p class="text-slate-500 mt-0.5">{{ currentScopeInfo.example }}</p>
           </div>
-        </div>
-      </div>
-
-      <!-- 5. Status Toggle (Active / Inactive) -->
-      <div class="flex items-center gap-3 pt-1">
-        <label class="relative inline-flex items-center cursor-pointer">
-          <input
-            type="checkbox"
-            v-model="isActive"
-            class="sr-only peer"
-          />
-          <div
-            class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#00A859]"
-          ></div>
-        </label>
-        <div class="text-sm flex items-center gap-1.5">
-          <span class="font-bold text-slate-800">{{ isActive ? 'Aktif' : 'Nonaktif' }}</span>
-          <span class="text-slate-400 text-xs font-normal">
-            {{ isActive ? '(Peran aktif dapat ditugaskan ke akun pengguna)' : '(Peran ditangguhkan sementara)' }}
-          </span>
         </div>
       </div>
 

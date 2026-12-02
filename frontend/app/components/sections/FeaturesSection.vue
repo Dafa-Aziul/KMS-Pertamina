@@ -9,12 +9,13 @@ import {
   Plus,
   Trash2,
   Pencil,
-  X,
   Maximize2,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import ImageLightbox from '~/components/ui/ImageLightbox.vue'
 import { assetUrl } from '~/composables/useApi'
 import { formatDate } from '~/utils/format'
+import { safeExternalUrl } from '~/utils/sanitize'
 
 const props = defineProps<{
   features: any[]
@@ -193,9 +194,9 @@ const closeLightbox = () => {
                   {{ flow.description }}
                 </p>
 
-                <div v-if="flow.source_url" class="mt-2 pt-2 border-t border-slate-100">
+                <div v-if="safeExternalUrl(flow.source_url)" class="mt-2 pt-2 border-t border-slate-100">
                   <a
-                    :href="flow.source_url"
+                    :href="safeExternalUrl(flow.source_url)!"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] hover:underline"
@@ -275,54 +276,6 @@ const closeLightbox = () => {
     </div>
 
     <!-- In-App Image Lightbox Modal -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="lightboxImage"
-          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
-          @click.self="closeLightbox"
-        >
-          <div class="kms-modal-panel relative max-h-[92vh] max-w-4xl w-full rounded-2xl bg-white overflow-hidden shadow-2xl flex flex-col">
-          <!-- Lightbox Header -->
-          <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-white">
-            <div class="min-w-0 pr-4">
-              <h3 class="text-sm font-bold text-slate-900 truncate">{{ lightboxImage.title }}</h3>
-              <p v-if="lightboxImage.subtitle" class="text-xs text-slate-400 truncate">{{ lightboxImage.subtitle }}</p>
-            </div>
-            <button
-              type="button"
-              @click="closeLightbox"
-              class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-              title="Tutup pratinjau"
-            >
-              <X class="w-5 h-5" />
-            </button>
-          </div>
-
-          <!-- Lightbox Image View -->
-          <div class="p-4 bg-slate-900 flex items-center justify-center max-h-[75vh] overflow-auto">
-            <img
-              :src="lightboxImage.url"
-              :alt="lightboxImage.title"
-              class="max-h-[70vh] max-w-full object-contain rounded-lg shadow-lg bg-white p-3"
-            />
-          </div>
-
-          <!-- Lightbox Footer -->
-          <div class="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Klik luar atau tombol silang untuk menutup</span>
-            <a
-              :href="lightboxImage.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 text-[#0066b3] font-semibold hover:underline"
-            >
-              Buka Ukuran Asli <ExternalLink class="w-3.5 h-3.5" />
-            </a>
-          </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <ImageLightbox :image="lightboxImage" @close="closeLightbox" />
   </div>
 </template>
