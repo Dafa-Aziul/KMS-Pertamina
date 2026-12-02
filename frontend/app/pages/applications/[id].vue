@@ -33,6 +33,7 @@ import {
   FileUp,
   FileOutput,
   FileDown,
+  ArrowLeftRight,
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
@@ -63,12 +64,12 @@ import TechStacksSection from '~/components/sections/TechStacksSection.vue'
 import HistorySection from '~/components/sections/HistorySection.vue'
 import TeamSection from '~/components/sections/TeamSection.vue'
 import DocumentsSection from '~/components/sections/DocumentsSection.vue'
+import VersionDiffBanner from '~/components/sections/VersionDiffBanner.vue'
 import MindmapSection from '~/components/sections/MindmapSection.vue'
 import DetailSkeleton from '~/components/skeletons/DetailSkeleton.vue'
 import VerificationSection from '~/components/sections/VerificationSection.vue'
 import SoldesImportModal from '~/components/auto-doc/SoldesImportModal.vue'
 import GenerateFromSectionsTab from '~/components/auto-doc/GenerateFromSectionsTab.vue'
-import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 
 const route = useRoute()
 const { fetchApi } = useApi()
@@ -79,6 +80,72 @@ const appId = computed(() => route.params.id as string)
 
 const app = ref<any>(null)
 const selectedVersionId = ref<string>('')
+const compareVersionId = ref<string>('')
+const versionDiff = ref<any>(null)
+const isLoadingDiff = ref(false)
+let diffReqSeq = 0
+
+const comparableVersions = computed(() => {
+  return (app.value?.all_versions || []).filter((v: any) => v.id !== selectedVersionId.value)
+})
+
+const getTabDiffCount = (tabId: string): number => {
+  const s = versionDiff.value?.summary?.by_section?.[tabId]
+  if (!s) return 0
+  return (s.added || 0) + (s.modified || 0) + (s.removed || 0)
+}
+
+const loadVersionDiff = async () => {
+  if (!appId.value || !selectedVersionId.value || !compareVersionId.value) {
+    versionDiff.value = null
+    return
+  }
+  if (compareVersionId.value === selectedVersionId.value) {
+    compareVersionId.value = ''
+    versionDiff.value = null
+    return
+  }
+
+  const seq = ++diffReqSeq
+  isLoadingDiff.value = true
+  try {
+    const res = await fetchApi<any>(
+      `/applications/${appId.value}/versions/compare?base=${encodeURIComponent(compareVersionId.value)}&target=${encodeURIComponent(selectedVersionId.value)}`
+    )
+    if (seq === diffReqSeq) {
+      versionDiff.value = res.data || null
+    }
+  } catch (err: any) {
+    if (seq === diffReqSeq) {
+      versionDiff.value = null
+      toast.error('Gagal Membandingkan Versi', err?.message || 'Tidak dapat menghitung perbedaan antar versi.')
+    }
+  } finally {
+    if (seq === diffReqSeq) {
+      isLoadingDiff.value = false
+    }
+  }
+}
+
+const swapCompareVersions = () => {
+  if (!compareVersionId.value || !selectedVersionId.value) return
+  const prevTarget = selectedVersionId.value
+  selectedVersionId.value = compareVersionId.value
+  compareVersionId.value = prevTarget
+}
+
+watch([selectedVersionId, compareVersionId], ([target, base]) => {
+  if (!base || !target) {
+    versionDiff.value = null
+    return
+  }
+  if (base === target) {
+    compareVersionId.value = ''
+    versionDiff.value = null
+    return
+  }
+  loadVersionDiff()
+})
 const sectionsData = ref<any>(null)
 const userOptions = ref<any[]>([])
 
@@ -2079,7 +2146,7 @@ const openDeleteFlowModal = (payload: { feature: any; flow: any }) => {
     id: payload.flow.id,
     featureId: payload.feature.id,
     name: payload.flow.flow_name,
-    description: `Diagram alur (${payload.flow.flow_type}) pada fitur ${payload.feature.feature_name}`,
+    description: `Activity Diagram (${payload.flow.flow_type}) pada fitur ${payload.feature.feature_name}`,
   }
   deleteSectionItemError.value = ''
   showDeleteSectionItemModal.value = true
@@ -2114,7 +2181,7 @@ const handleConfirmDeleteSectionItem = async () => {
     history: { path: (i) => `history/${i.id}`, label: 'Riwayat' },
     team: { path: (i) => `team/${i.id}`, label: 'Anggota tim' },
     document: { path: (i) => `documents/${i.id}`, label: 'Berkas dokumen' },
-    feature_flow: { path: (i) => `features/${i.featureId}/flows/${i.id}`, label: 'Diagram alur' },
+    feature_flow: { path: (i) => `features/${i.featureId}/flows/${i.id}`, label: 'Activity Diagram' },
     feature_screen: { path: (i) => `features/${i.featureId}/screens/${i.id}`, label: 'Mockup layar' },
   }
 
@@ -2145,7 +2212,7 @@ const itemTypeLabel = (type?: string) => {
     case 'history': return 'Riwayat Milestone'
     case 'team': return 'Anggota Tim'
     case 'document': return 'Berkas Dokumen'
-    case 'feature_flow': return 'Diagram Alur'
+    case 'feature_flow': return 'Activity Diagram'
     case 'feature_screen': return 'Mockup Layar'
     default: return 'Item Dokumentasi'
   }
@@ -2234,11 +2301,11 @@ const handleSubmitFlow = async () => {
       method: 'POST',
       body: formData,
     })
-    successMessage.value = `Diagram alur "${flowForm.flow_name}" berhasil ditambahkan.`
+    successMessage.value = `Activity Diagram "${flowForm.flow_name}" berhasil ditambahkan.`
     isAddFlowModalOpen.value = false
     await loadSections()
   } catch (err: any) {
-    flowModalError.value = flowValidation.applyServerValidationErrors(err) || 'Gagal menambahkan diagram alur.'
+    flowModalError.value = flowValidation.applyServerValidationErrors(err) || 'Gagal menambahkan Activity Diagram.'
   } finally {
     isSubmittingFlow.value = false
   }
@@ -2644,22 +2711,8 @@ onUnmounted(clearPageTourContext)
             <h1 class="text-[1.75rem] font-bold text-slate-900 leading-tight max-[1200px]:text-2xl max-[640px]:text-xl">
               {{ app.application_name }}
             </h1>
-            <!-- Bookmark, Edit & Delete App Actions -->
+            <!-- Edit & Delete App Actions -->
             <div class="flex items-center gap-1.5">
-              <BookmarkButton
-                variant="button"
-                :item-id="app.id"
-                item-type="APPLICATION"
-                :meta="{
-                  title: app.application_name,
-                  description: app.description,
-                  status: app.development_status,
-                  image_url: app.image_url,
-                  project_id: app.project_id,
-                  project_name: app.project_name,
-                  route: `/applications/${app.id}`,
-                }"
-              />
               <button
                 v-if="canEditApp"
                 @click="openEditAppModal"
@@ -2730,6 +2783,39 @@ onUnmounted(clearPageTourContext)
               v{{ v.version_number }} ({{ v.status }}){{ v.is_active ? ' • [Aktif]' : '' }}
             </option>
           </select>
+
+          <!-- Compare Version Select Box (Highlight Diff vs Base Version) -->
+          <div v-if="comparableVersions.length > 0" class="pt-1 border-t border-slate-200/70 space-y-1.5">
+            <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Bandingkan Dengan
+            </span>
+            <div class="flex items-center gap-1.5">
+              <select
+                v-model="compareVersionId"
+                aria-label="Pilih versi pembanding"
+                class="h-9 flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 font-mono text-xs font-semibold text-slate-700 shadow-2xs outline-none focus:border-[#0066b3]"
+              >
+                <option value="">Tidak dibandingkan</option>
+                <option
+                  v-for="v in comparableVersions"
+                  :key="v.id"
+                  :value="v.id"
+                >
+                  v{{ v.version_number }} ({{ v.status }})
+                </option>
+              </select>
+              <button
+                v-if="compareVersionId"
+                type="button"
+                @click="swapCompareVersions"
+                class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-[#0066b3] hover:text-[#0066b3] transition cursor-pointer"
+                title="Tukar versi pembanding dan target"
+                aria-label="Tukar versi pembanding dan target"
+              >
+                <ArrowLeftRight class="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
 
           <!-- Submit Review Button -->
           <button
@@ -3140,17 +3226,24 @@ onUnmounted(clearPageTourContext)
             role="tab"
             :aria-selected="activeTab === t.id"
             @click="activeTab = t.id"
-            class="relative px-4 text-sm whitespace-nowrap rounded-t-xl transition-all duration-200 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0066b3] motion-reduce:transition-none"
+            class="relative inline-flex items-center gap-1.5 px-4 py-2.5 text-sm whitespace-nowrap rounded-t-xl transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0066b3] motion-reduce:transition-none"
             :class="activeTab === t.id
-              ? 'z-10 pt-3.5 pb-3 bg-white text-[#0066b3] font-bold border border-slate-200/90 border-b-0 shadow-[0_-6px_16px_-4px_rgba(7,43,94,0.10)]'
-              : 'py-2 mb-1 text-slate-500 font-medium border border-transparent hover:text-slate-800 hover:bg-white/65'"
+              ? 'z-10 bg-white text-[#0066b3] font-bold border border-slate-200/90 border-b-0 shadow-[0_-4px_12px_-4px_rgba(7,43,94,0.08)]'
+              : 'text-slate-500 font-medium border border-transparent hover:text-slate-800 hover:bg-white/65'"
           >
             <span
               v-if="activeTab === t.id"
               class="pointer-events-none absolute inset-x-0 top-0 h-[3px] rounded-t-xl bg-[#0066b3]"
               aria-hidden="true"
             ></span>
-            {{ t.label }}
+            <span>{{ t.label }}</span>
+            <span
+              v-if="compareVersionId && getTabDiffCount(t.id) > 0"
+              class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+              :title="`${getTabDiffCount(t.id)} perubahan pada seksi ini`"
+            >
+              {{ getTabDiffCount(t.id) }}
+            </span>
           </button>
         </div>
 
@@ -3226,6 +3319,17 @@ onUnmounted(clearPageTourContext)
 
           <!-- DOCUMENTATION SECTIONS -->
           <div v-show="activeTab !== 'mindmap' && activeTab !== 'verify'">
+            <!-- Version Diff Highlight Banner (Visible when Compare Version is selected) -->
+            <VersionDiffBanner
+              v-if="compareVersionId && (versionDiff || isLoadingDiff)"
+              :diff="versionDiff"
+              :activeTab="activeTab"
+              :loading="isLoadingDiff"
+              :tabs="tabs"
+              @select-tab="(tabId) => { activeTab = tabId }"
+              @clear="compareVersionId = ''"
+            />
+
             <!-- Top subtle loading line indicator when reloading sections -->
             <div v-if="isLoadingSections" class="h-0.5 w-full bg-blue-100 overflow-hidden absolute top-0 left-0 z-10">
               <div class="h-full bg-[#0066b3] rounded-full animate-indeterminate"></div>
@@ -3277,9 +3381,6 @@ onUnmounted(clearPageTourContext)
               <div v-show="activeTab === 'documents'">
                 <DocumentsSection
                   :appId="appId"
-                  :appName="app?.application_name"
-                  :projectId="app?.project_id"
-                  :projectName="app?.project_name"
                   :versionId="selectedVersionId"
                   :documents="sectionsData.documents || []"
                   :editable="isVersionEditable"
@@ -4618,7 +4719,6 @@ onUnmounted(clearPageTourContext)
     </Teleport>
 
     <!-- ============================================================= -->
-    
     <!-- ============================================================= -->
     <!-- MODAL: KELOLA ANGGOTA APLIKASI -->
     <!-- ============================================================= -->
@@ -5191,7 +5291,7 @@ onUnmounted(clearPageTourContext)
     </Teleport>
 
     <!-- ============================================================= -->
-    <!-- MODAL: TAMBAH DIAGRAM ALUR (FLOW) -->
+    <!-- MODAL: TAMBAH ACTIVITY DIAGRAM (FLOW) -->
     <!-- ============================================================= -->
     <Teleport to="body">
       <Transition name="kms-modal">
@@ -5203,7 +5303,7 @@ onUnmounted(clearPageTourContext)
           <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
-              <h3 class="text-base font-bold text-slate-900">Tambah Diagram Alur Proses</h3>
+              <h3 class="text-base font-bold text-slate-900">Tambah Activity Diagram</h3>
               <p class="text-xs text-slate-500 mt-0.5">Fitur: {{ selectedFeatureForFlow.feature_name }}</p>
             </div>
             <button @click="isAddFlowModalOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer">
@@ -5305,8 +5405,8 @@ onUnmounted(clearPageTourContext)
                 class="button button-primary text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Loader2 v-if="isSubmittingFlow" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingFlow ? 'Menyimpan...' : 'Simpan Diagram Alur' }}</span>
-              </button>
+                <span>{{ isSubmittingFlow ? 'Menyimpan...' : 'Simpan Activity Diagram' }}</span>
+                </button>
             </div>
           </form>
           </div>

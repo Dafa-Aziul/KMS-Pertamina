@@ -53,7 +53,7 @@ const closeLightbox = () => {
     v-if="!features.length"
     :icon="Zap"
     title="Belum ada fitur"
-    description="Fitur aplikasi beserta diagram alur dan mockup layarnya belum didokumentasikan."
+    description="Fitur aplikasi beserta Activity Diagram dan mockup layarnya belum didokumentasikan."
   />
   <div v-else class="space-y-3.5 p-6">
     <div
@@ -126,7 +126,7 @@ const closeLightbox = () => {
         <div>
           <div class="mb-3 flex items-center justify-between">
             <p class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-              <Workflow class="h-4 w-4 text-[#0066b3]" /> Diagram Alur Proses ({{ feature.flows?.length || 0 }})
+              <Workflow class="h-4 w-4 text-[#0066b3]" /> Activity Diagram ({{ feature.flows?.length || 0 }})
             </p>
             <button
               v-if="editable"
@@ -140,7 +140,7 @@ const closeLightbox = () => {
           </div>
 
           <p v-if="!feature.flows?.length" class="text-xs text-slate-400 py-2">
-            Belum ada diagram alur proses untuk fitur ini.
+            Belum ada Activity Diagram untuk fitur ini.
           </p>
 
           <div v-else class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -151,7 +151,7 @@ const closeLightbox = () => {
             >
               <div
                 v-if="flow.preview_url"
-                class="relative h-32 w-full bg-slate-100 cursor-pointer overflow-hidden"
+                class="relative h-32 w-full bg-white cursor-pointer overflow-hidden"
                 @click="openLightbox(flow.preview_url, flow.flow_name, flow.flow_type)"
               >
                 <img
@@ -232,7 +232,7 @@ const closeLightbox = () => {
             >
               <div
                 v-if="screen.image_url"
-                class="relative h-32 w-full bg-slate-100 cursor-pointer overflow-hidden"
+                class="relative h-32 w-full bg-white cursor-pointer overflow-hidden"
                 @click="openLightbox(screen.image_url, screen.screen_name, screen.description)"
               >
                 <img
@@ -299,7 +299,7 @@ const closeLightbox = () => {
             <img
               :src="lightboxImage.url"
               :alt="lightboxImage.title"
-              class="max-h-[70vh] max-w-full object-contain rounded-lg shadow-lg"
+              class="max-h-[70vh] max-w-full object-contain rounded-lg shadow-lg bg-white p-3"
             />
           </div>
 
