@@ -9,12 +9,9 @@ import {
   RefreshCw,
   Users,
   Pencil,
-  AlertTriangle,
   Eye,
   Search,
   Filter,
-  ChevronLeft,
-  ChevronRight,
   X,
   Lock,
   Layers,
@@ -24,6 +21,8 @@ import {
   HelpCircle,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import AppPagination from '~/components/ui/AppPagination.vue'
+import ConfirmModal from '~/components/ui/ConfirmModal.vue'
 import RoleForm from '~/components/roles/RoleForm.vue'
 import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
 import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
@@ -200,6 +199,11 @@ const goToPage = (p: number) => {
   }
 }
 
+const onPerPageChange = (val: number) => {
+  perPage.value = val
+  currentPage.value = 1
+}
+
 // -------------------------------------------------------------
 // Navigation Actions
 // -------------------------------------------------------------
@@ -243,8 +247,6 @@ const handleFormSubmit = async (payload: {
   role_name: string
   role_code?: string
   description?: string
-  scope_level?: string
-  is_active?: boolean
   permission_ids: string[]
 }) => {
   isFormSaving.value = true
@@ -482,9 +484,9 @@ onUnmounted(() => {
           <div class="hidden md:block overflow-x-auto">
           <table class="w-full text-left text-xs text-slate-800 border-collapse">
             <thead>
-              <tr class="border-b border-slate-200 bg-white text-xs font-semibold text-slate-900 whitespace-nowrap">
+              <tr class="border-b border-slate-200 text-xs font-semibold text-slate-900 whitespace-nowrap">
                 <th class="py-3 px-2.5 text-center w-10">No.</th>
-                <th class="py-3 px-2.5 text-center w-24 sticky left-0 z-10 bg-white border-r border-slate-100">Aksi</th>
+                <th class="py-3 px-2.5 text-center w-28 sticky left-0 z-10 border-r border-slate-100">Aksi</th>
                 <th class="py-3 px-3">Kode Role</th>
                 <th class="py-3 px-3">Nama Role</th>
                 <th class="py-3 px-3 hidden xl:table-cell">Deskripsi</th>
@@ -498,23 +500,19 @@ onUnmounted(() => {
                 v-for="(role, index) in paginatedRoles"
                 :key="role.id"
                 class="transition"
-                :class="index % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
               >
                 <!-- 1. No. -->
                 <td class="py-3 px-2.5 text-center font-mono text-slate-500 font-semibold">
                   {{ (currentPage - 1) * perPage + index + 1 }}
                 </td>
 
-                <!-- 2. Aksi (Sticky Left) -->
-                <td
-                  class="py-3 px-2.5 sticky left-0 z-10 border-r border-slate-100"
-                  :class="index % 2 === 0 ? 'bg-slate-50' : 'bg-white'"
-                >
-                  <div class="flex items-center justify-center gap-1">
+                <!-- 2. Aksi (Sticky Left, Centered, Inherits Exact Row Background) -->
+                <td class="py-3 px-2.5 text-center sticky left-0 z-10 bg-inherit border-r border-slate-100">
+                  <div class="flex items-center justify-center gap-1.5">
                     <!-- Detail Button -->
                     <button
                       @click="openDetail(role)"
-                      class="h-7 w-7 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-[#0066b3] hover:text-[#0066b3] hover:bg-blue-50/50 flex items-center justify-center transition shadow-2xs cursor-pointer"
+                      class="h-7 w-7 rounded-lg border border-slate-200/90 bg-slate-100/80 text-slate-600 hover:border-[#0066b3] hover:text-[#0066b3] hover:bg-blue-50 flex items-center justify-center transition shadow-2xs cursor-pointer"
                       title="Lihat Detail & Hak Akses"
                       aria-label="Lihat Detail & Hak Akses"
                     >
@@ -652,63 +650,18 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Pagination Footer (PREMCO Reference) -->
-        <div class="border-t border-slate-200 bg-[#f8fafc] px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
-          <!-- Left: Per Page & Record Info -->
-          <div class="flex items-center gap-3">
-            <div class="flex items-center gap-1.5">
-              <span class="text-[11px] text-slate-500">Tampilkan</span>
-              <select
-                v-model="perPage"
-                class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-[#0066b3]"
-              >
-                <option v-for="opt in perPageOptions" :key="opt" :value="opt">
-                  {{ opt }}
-                </option>
-              </select>
-              <span class="text-[11px] text-slate-500">data per halaman</span>
-            </div>
-
-            <span class="text-slate-300">|</span>
-
-            <span class="text-[11px] font-medium text-slate-500">
-              Menampilkan <strong>{{ filteredRoles.length ? (currentPage - 1) * perPage + 1 : 0 }}</strong> - <strong>{{ Math.min(currentPage * perPage, filteredRoles.length) }}</strong> dari <strong>{{ filteredRoles.length }}</strong> peran
-            </span>
-          </div>
-
-          <!-- Right: Page Controls -->
-          <div class="flex items-center gap-1">
-            <!-- Prev Button -->
-            <button
-              @click="goToPage(currentPage - 1)"
-              :disabled="currentPage <= 1"
-              class="h-8 w-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
-              title="Halaman Sebelumnya"
-            >
-              <ChevronLeft class="h-4 w-4" />
-            </button>
-
-            <!-- Page Numbers -->
-            <button
-              v-for="p in totalPages"
-              :key="p"
-              @click="goToPage(p)"
-              class="h-8 min-w-[32px] px-2 rounded-lg text-xs font-bold transition flex items-center justify-center"
-              :class="currentPage === p ? 'bg-[#0066b3] text-white shadow-xs' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'"
-            >
-              {{ p }}
-            </button>
-
-            <!-- Next Button -->
-            <button
-              @click="goToPage(currentPage + 1)"
-              :disabled="currentPage >= totalPages"
-              class="h-8 w-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
-              title="Halaman Berikutnya"
-            >
-              <ChevronRight class="h-4 w-4" />
-            </button>
-          </div>
+        <!-- Pagination Footer -->
+        <div class="border-t border-slate-200 bg-[#f8fafc] px-4 py-1">
+          <AppPagination
+            class="!my-2"
+            :current-page="currentPage"
+            :total-pages="totalPages"
+            :total-items="filteredRoles.length"
+            :per-page="perPage"
+            :per-page-options="perPageOptions"
+            @change-page="goToPage"
+            @update:per-page="onPerPageChange"
+          />
         </div>
       </div>
     </div>
@@ -907,70 +860,43 @@ onUnmounted(() => {
     </Teleport>
 
     <!-- DELETE ROLE CONFIRMATION MODAL -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="showDeleteModal && roleToDelete"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="showDeleteModal = false"
-        >
-          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
-          <div class="flex items-center gap-3 text-red-600 mb-3">
-            <div class="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
-              <AlertTriangle class="h-5 w-5" />
-            </div>
-            <div>
-              <h3 class="text-base font-bold text-slate-800">Hapus Peran (Role)?</h3>
-              <p class="text-xs text-slate-500">Tindakan ini permanen dan tidak dapat dibatalkan.</p>
-            </div>
+    <ConfirmModal
+      :open="showDeleteModal && Boolean(roleToDelete)"
+      title="Hapus Peran (Role)?"
+      subtitle="Tindakan ini permanen dan tidak dapat dibatalkan."
+      confirm-label="Ya, Hapus Peran"
+      loading-label="Menghapus..."
+      :loading="isDeleting"
+      :confirm-disabled="(roleToDelete?.users_count ?? 0) > 0"
+      :error="deleteError"
+      @close="showDeleteModal = false"
+      @confirm="handleDeleteRole"
+    >
+      <template v-if="roleToDelete">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 mb-3 space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Nama Role:</span>
+            <strong class="text-slate-800">{{ roleToDelete.role_name }}</strong>
           </div>
-
-          <div v-if="deleteError" class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-            {{ deleteError }}
+          <div class="flex justify-between">
+            <span class="text-slate-400">Kode:</span>
+            <span class="font-mono font-bold text-[#0066b3]">{{ roleToDelete.role_code }}</span>
           </div>
-
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 mb-4 space-y-1">
-            <div class="flex justify-between">
-              <span class="text-slate-400">Nama Role:</span>
-              <strong class="text-slate-800">{{ roleToDelete.role_name }}</strong>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-400">Kode:</span>
-              <span class="font-mono font-bold text-[#0066b3]">{{ roleToDelete.role_code }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-400">Pengguna Terkait:</span>
-              <strong :class="roleToDelete.users_count > 0 ? 'text-red-600' : 'text-slate-700'">
-                {{ roleToDelete.users_count ?? 0 }} Pengguna
-              </strong>
-            </div>
-          </div>
-
-          <p v-if="roleToDelete.users_count > 0" class="text-xs text-red-600 font-semibold mb-4 bg-red-50 p-2.5 rounded-lg border border-red-200">
-            ⚠️ Peran ini tidak dapat dihapus karena masih digunakan oleh {{ roleToDelete.users_count }} akun pengguna. Alihkan pengguna ke peran lain terlebih dahulu.
-          </p>
-
-          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              class="button button-secondary text-xs"
-              @click="showDeleteModal = false"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              :disabled="isDeleting || roleToDelete.users_count > 0"
-              @click="handleDeleteRole"
-              class="button button-danger text-xs disabled:opacity-50"
-            >
-              <Trash2 class="h-3.5 w-3.5" :class="{ 'animate-spin': isDeleting }" />
-              <span>{{ isDeleting ? 'Menghapus...' : 'Ya, Hapus Peran' }}</span>
-            </button>
-          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Pengguna Terkait:</span>
+            <strong :class="roleToDelete.users_count > 0 ? 'text-red-600' : 'text-slate-700'">
+              {{ roleToDelete.users_count ?? 0 }} Pengguna
+            </strong>
           </div>
         </div>
-      </Transition>
-    </Teleport>
+
+        <p
+          v-if="roleToDelete.users_count > 0"
+          class="text-xs text-red-600 font-semibold bg-red-50 p-2.5 rounded-lg border border-red-200"
+        >
+          ⚠️ Peran ini tidak dapat dihapus karena masih digunakan oleh {{ roleToDelete.users_count }} akun pengguna. Alihkan pengguna ke peran lain terlebih dahulu.
+        </p>
+      </template>
+    </ConfirmModal>
   </div>
 </template>

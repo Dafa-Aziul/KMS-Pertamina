@@ -47,18 +47,8 @@ const {
   refetch: loadPending,
 } = usePendingApprovals(mode, { enabled: canAccessApprovalInbox })
 
-const { triggerAutoTour } = useProductTour()
-let hasTriggeredAutoTour = false
-watch(
-  [isLoading, canAccessApprovalInbox],
-  ([loading, allowed]) => {
-    if (!hasTriggeredAutoTour && allowed && !loading) {
-      hasTriggeredAutoTour = true
-      triggerAutoTour('approvals')
-    }
-  },
-  { immediate: true }
-)
+const { useAutoTourOnReady } = useProductTour()
+useAutoTourOnReady('approvals', () => canAccessApprovalInbox.value && !isLoading.value)
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
@@ -98,6 +88,14 @@ const showActionModal = ref(false)
 const modalError = ref('')
 
 const {
+  isCheckingIntegrity,
+  tamperWarning,
+  resetIntegrityCheck,
+  checkIntegrityForTier,
+  setTamperWarningFromError,
+} = useApprovalIntegrityCheck()
+
+const {
   errors: actionFieldErrors,
   setFieldError: setActionFieldError,
   clearFieldError: clearActionFieldError,
@@ -122,6 +120,11 @@ const openActionModal = (item: any, type: 'APPROVED' | 'REJECTED') => {
   modalError.value = ''
   clearActionErrors()
   showActionModal.value = true
+  if (type === 'APPROVED') {
+    checkIntegrityForTier(item?.version_id, item?.approval_progress?.current_pending_tier)
+  } else {
+    resetIntegrityCheck()
+  }
 }
 
 const openDetailModal = async (item: any) => {
@@ -173,8 +176,13 @@ const submitAction = async () => {
     showActionModal.value = false
     if (showDetailModal.value) showDetailModal.value = false
   } catch (err: any) {
-    modalError.value = applyActionServerErrors(err)
-    toast.error('Gagal Memproses Aksi', modalError.value)
+    if (actionType.value === 'APPROVED' && setTamperWarningFromError(err)) {
+      modalError.value = ''
+      toast.error('Peringatan Keamanan', 'Terdeteksi perubahan data (TAMPER_DETECTED).')
+    } else {
+      modalError.value = applyActionServerErrors(err)
+      toast.error('Gagal Memproses Aksi', modalError.value)
+    }
   }
 }
 
@@ -815,6 +823,28 @@ const canUserActOnItem = (item: any): boolean => {
             </div>
           </div>
 
+          <!-- Integrity Pre-Check & Tamper Warning -->
+          <div
+            v-if="actionType === 'APPROVED' && isCheckingIntegrity"
+            class="mb-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-[#0066b3] flex items-center gap-2"
+          >
+            <RefreshCw class="w-4 h-4 animate-spin shrink-0" />
+            <span>Memeriksa integritas kriptografi snapshot &amp; berkas dokumen...</span>
+          </div>
+          <div
+            v-else-if="actionType === 'APPROVED' && tamperWarning"
+            class="mb-3 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-1"
+          >
+            <div class="flex items-center gap-2 font-bold text-red-900">
+              <ShieldAlert class="w-4 h-4 text-red-600 shrink-0" />
+              <span>Terdeteksi Perubahan Data (Tamper Warning)</span>
+            </div>
+            <p class="leading-relaxed">{{ tamperWarning.message }}</p>
+            <p class="text-[11px] text-red-700 font-medium">
+              Snapshot DB: {{ tamperWarning.snapshotMatch ? 'Cocok' : 'Berubah' }} • Berkas Fisik: {{ tamperWarning.allFilesIntact ? 'Utuh' : 'Berubah / Hilang' }}
+            </p>
+          </div>
+
           <!-- Inline Modal Error Alert -->
           <div
             v-if="modalError"
@@ -856,8 +886,8 @@ const canUserActOnItem = (item: any): boolean => {
               </button>
               <button
                 type="submit"
-                :disabled="isActing"
-                class="button text-xs font-bold text-white flex items-center gap-1.5"
+                :disabled="isActing || (actionType === 'APPROVED' && (isCheckingIntegrity || Boolean(tamperWarning)))"
+                class="button text-xs font-bold text-white flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 :class="actionType === 'APPROVED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'"
               >
                 <CheckCircle2 v-if="actionType === 'APPROVED'" class="w-3.5 h-3.5" />

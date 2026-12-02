@@ -3,39 +3,22 @@ import {
   Search,
   FolderKanban,
   Layers,
-  Users,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   ArrowUpRight,
   Plus,
   Pencil,
-  X,
-  Loader2,
-  CheckCircle2,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
-import ImageUpload from '~/components/ui/ImageUpload.vue'
 import CardGridSkeleton from '~/components/skeletons/CardGridSkeleton.vue'
 import AppPagination from '~/components/ui/AppPagination.vue'
 import { assetUrl } from '~/composables/useApi'
-import {
-  useFormValidation,
-  validateRequired,
-  validateMinMax,
-  validateFile,
-  validateDistinctValues,
-  ALLOWED_PROJECT_IMAGE_MIMES,
-  MAX_IMAGE_SIZE_MB,
-} from '~/composables/useFormValidation'
+import { useProjectQueries } from '~/composables/useProjectQueries'
+import type { FunctionOption, ProjectFormInitialData } from '~/components/projects/ProjectFormModal.vue'
 
 const { fetchApi } = useApi()
-const { isSuperAdmin, hasPermission } = useAuth()
+const { isSuperAdmin, hasPermission, user } = useAuth()
 
-import { useProjectQueries } from '~/composables/useProjectQueries'
-
-const functions = useState<any[]>('cached_functions_list', () => [])
-const userOptions = ref<any[]>([])
+const functions = useState<FunctionOption[]>('cached_functions_list', () => [])
 const toast = useToast()
 const errorMessage = ref('')
 const formSuccess = ref('')
@@ -48,6 +31,7 @@ watch(formSuccess, (msg) => {
 })
 
 const search = ref('')
+const debouncedSearch = ref('')
 const functionId = ref('')
 const page = ref(1)
 const LIMIT = 12
@@ -58,341 +42,75 @@ const {
   isLoading,
   isFetching,
   refetch: loadProjects,
-} = useProjectsList({ page, search, functionId, limit: LIMIT })
+} = useProjectsList({ page, search: debouncedSearch, functionId, limit: LIMIT })
 
 const projects = computed(() => projectsQueryData.value?.items || [])
 const meta = computed(() => projectsQueryData.value?.meta || null)
 
-// Creation modal state
 const canCreateProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_CREATE'))
-
-const { triggerAutoTour } = useProductTour()
-let hasTriggeredAutoTour = false
-watch(
-  isLoading,
-  (loading) => {
-    if (!hasTriggeredAutoTour && !loading) {
-      hasTriggeredAutoTour = true
-      triggerAutoTour('projects')
-    }
-  },
-  { immediate: true }
-)
-const isCreateOpen = ref(false)
-const isSubmitting = ref(false)
-const formError = ref('')
-const projectBannerFile = ref<File | null>(null)
-
 const canEditProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_UPDATE'))
-const isEditOpen = ref(false)
-const editingProjectId = ref<string>('')
-const editingProjectImageUrl = ref<string | null>(null)
-const editProjectBannerFile = ref<File | null>(null)
-const isSubmittingEdit = ref(false)
-const editFormError = ref('')
+const canEditFunction = computed(() => isSuperAdmin.value || user.value?.role === 'ROLE_VP')
 
-const editProjectForm = reactive({
-  project_name: '',
-  function_id: '',
-  description: '',
-  pic_project_id: '',
-  manager_id: '',
-  vp_id: '',
-})
+const { useAutoTourOnReady } = useProductTour()
+useAutoTourOnReady('projects', () => !isLoading.value)
 
-const projectForm = reactive({
-  project_name: '',
-  function_id: '',
-  description: '',
-  pic_project_id: '',
-  manager_id: '',
-  vp_id: '',
-})
+// Unified Create / Edit Project Modal State
+const isProjectModalOpen = ref(false)
+const projectModalMode = ref<'create' | 'edit'>('create')
+const editingProject = ref<ProjectFormInitialData | null>(null)
 
 // GET /functions needs FUNCTION_VIEW, which PIC / PIC Project don't have by default.
 const canFilterByFunction = computed(() => isSuperAdmin.value || hasPermission('FUNCTION_VIEW'))
 
-// Data loading handled by TanStack Query useProjectsList
-
 const loadFunctions = async () => {
   try {
-    const res = await fetchApi<any[]>('/functions', { query: { limit: 100 } })
+    const res = await fetchApi<FunctionOption[]>('/functions', { query: { limit: 100 } })
     functions.value = res.data || []
   } catch {
     functions.value = []
   }
 }
 
-const loadUserOptions = async () => {
-  try {
-    const res = await fetchApi<any>('/users/options')
-    userOptions.value = res.data || []
-  } catch {
-    userOptions.value = []
-  }
+const openCreateModal = () => {
+  projectModalMode.value = 'create'
+  editingProject.value = null
+  isProjectModalOpen.value = true
 }
 
-const createValidation = useFormValidation()
-const editValidation = useFormValidation()
-
-const clearCreateLeadershipErrors = () => {
-  createValidation.clearFieldError('pic_project_id')
-  createValidation.clearFieldError('manager_id')
-  createValidation.clearFieldError('vp_id')
+const openEditModal = (project: ProjectFormInitialData) => {
+  projectModalMode.value = 'edit'
+  editingProject.value = project
+  isProjectModalOpen.value = true
 }
 
-const clearEditLeadershipErrors = () => {
-  editValidation.clearFieldError('pic_project_id')
-  editValidation.clearFieldError('manager_id')
-  editValidation.clearFieldError('vp_id')
-}
-
-const getPicProjectOptions = (functionId: string, currentId?: string) => {
-  return userOptions.value.filter(
-    (u) =>
-      (currentId && u.id === currentId) ||
-      ((!functionId || u.function_id === functionId) &&
-        (u.role_code === 'ROLE_PIC_PROJECT' || u.role_code === 'ROLE_SUPER_ADMIN'))
-  )
-}
-
-const getManagerOptions = (functionId: string, currentId?: string) => {
-  return userOptions.value.filter(
-    (u) =>
-      (currentId && u.id === currentId) ||
-      ((!functionId || u.function_id === functionId) &&
-        (u.role_code === 'ROLE_MANAGER' || u.role_code === 'ROLE_SUPER_ADMIN'))
-  )
-}
-
-const getVpOptions = (currentId?: string) => {
-  return userOptions.value.filter(
-    (u) =>
-      (currentId && u.id === currentId) ||
-      u.role_code === 'ROLE_VP' ||
-      u.role_code === 'ROLE_SUPER_ADMIN'
-  )
-}
-
-const onCreateFunctionChange = () => {
-  createValidation.clearFieldError('function_id')
-  const validPicProject = getPicProjectOptions(projectForm.function_id)
-  if (projectForm.pic_project_id && !validPicProject.some((u) => u.id === projectForm.pic_project_id)) {
-    projectForm.pic_project_id = ''
-  }
-  const validMgr = getManagerOptions(projectForm.function_id)
-  if (projectForm.manager_id && !validMgr.some((u) => u.id === projectForm.manager_id)) {
-    projectForm.manager_id = ''
-  }
-}
-
-const onEditFunctionChange = () => {
-  editValidation.clearFieldError('function_id')
-  const validPicProject = getPicProjectOptions(editProjectForm.function_id)
-  if (editProjectForm.pic_project_id && !validPicProject.some((u) => u.id === editProjectForm.pic_project_id)) {
-    editProjectForm.pic_project_id = ''
-  }
-  const validMgr = getManagerOptions(editProjectForm.function_id)
-  if (editProjectForm.manager_id && !validMgr.some((u) => u.id === editProjectForm.manager_id)) {
-    editProjectForm.manager_id = ''
-  }
-}
-
-const resetForm = () => {
-  projectForm.project_name = ''
-  projectForm.function_id = functions.value[0]?.id || ''
-  projectForm.description = ''
-  projectForm.pic_project_id = ''
-  projectForm.manager_id = ''
-  projectForm.vp_id = ''
-  projectBannerFile.value = null
-  formError.value = ''
-  createValidation.clearErrors()
-}
-
-const openCreateModal = async () => {
-  if (!functions.value.length) {
-    await loadFunctions()
-  }
-  if (!userOptions.value.length) {
-    await loadUserOptions()
-  }
-  resetForm()
-  isCreateOpen.value = true
-}
-
-const handleCreateProject = async () => {
-  formError.value = ''
-  createValidation.clearErrors()
-
-  const nameErr = validateMinMax(projectForm.project_name, 'Nama proyek', 3, 150, true)
-  if (nameErr) createValidation.setFieldError('project_name', nameErr)
-
-  const fnErr = validateRequired(projectForm.function_id, 'Divisi / Fungsi')
-  if (fnErr) createValidation.setFieldError('function_id', fnErr)
-
-  const distinctErrs = validateDistinctValues([
-    { field: 'pic_project_id', label: 'PIC Project', value: projectForm.pic_project_id },
-    { field: 'manager_id', label: 'Manager', value: projectForm.manager_id },
-    { field: 'vp_id', label: 'Vice President (VP)', value: projectForm.vp_id },
-  ])
-  Object.entries(distinctErrs).forEach(([field, msg]) => createValidation.setFieldError(field, msg))
-
-  const imgErr = validateFile(projectBannerFile.value, {
-    required: false,
-    allowedTypes: ALLOWED_PROJECT_IMAGE_MIMES,
-    maxSizeMb: MAX_IMAGE_SIZE_MB,
-    label: 'Banner proyek',
-  })
-  if (imgErr) createValidation.setFieldError('image', imgErr)
-
-  if (createValidation.hasErrors.value) {
-    return
-  }
-
-  isSubmitting.value = true
-  try {
-    const formData = new FormData()
-    formData.append('project_name', projectForm.project_name.trim())
-    formData.append('function_id', projectForm.function_id)
-    if (projectForm.description?.trim()) {
-      formData.append('description', projectForm.description.trim())
-    }
-    if (projectForm.pic_project_id) {
-      formData.append('pic_project_id', projectForm.pic_project_id)
-    }
-    if (projectForm.manager_id) {
-      formData.append('manager_id', projectForm.manager_id)
-    }
-    if (projectForm.vp_id) {
-      formData.append('vp_id', projectForm.vp_id)
-    }
-    if (projectBannerFile.value) {
-      formData.append('image', projectBannerFile.value)
-    }
-
-    await fetchApi<any>('/projects', {
-      method: 'POST',
-      body: formData,
-    })
-
-    formSuccess.value = 'Proyek baru berhasil ditambahkan.'
-    isCreateOpen.value = false
-    invalidateProjects(); await loadProjects()
-  } catch (err: any) {
-    formError.value = createValidation.applyServerValidationErrors(err) || 'Gagal menambahkan proyek.'
-  } finally {
-    isSubmitting.value = false
-  }
-}
-
-const openEditModal = async (project: any) => {
-  if (!functions.value.length) {
-    await loadFunctions()
-  }
-  if (!userOptions.value.length) {
-    await loadUserOptions()
-  }
-
-  editingProjectId.value = project.id
-  editingProjectImageUrl.value = project.image_url || null
-  editProjectBannerFile.value = null
-
-  editProjectForm.project_name = project.project_name || ''
-  editProjectForm.function_id = project.function_id || project.function?.id || ''
-  editProjectForm.description = project.description || ''
-  editProjectForm.pic_project_id = project.pic_project?.id || project.pic_project_id || ''
-  editProjectForm.manager_id = project.manager?.id || project.manager_id || ''
-  editProjectForm.vp_id = project.vp?.id || project.vp_id || ''
-  editFormError.value = ''
-  editValidation.clearErrors()
-  isEditOpen.value = true
-}
-
-const handleUpdateProject = async () => {
-  editFormError.value = ''
-  editValidation.clearErrors()
-
-  const nameErr = validateMinMax(editProjectForm.project_name, 'Nama proyek', 3, 150, true)
-  if (nameErr) editValidation.setFieldError('project_name', nameErr)
-
-  const fnErr = validateRequired(editProjectForm.function_id, 'Divisi / Fungsi')
-  if (fnErr) editValidation.setFieldError('function_id', fnErr)
-
-  const distinctErrs = validateDistinctValues([
-    { field: 'pic_project_id', label: 'PIC Project', value: editProjectForm.pic_project_id },
-    { field: 'manager_id', label: 'Manager', value: editProjectForm.manager_id },
-    { field: 'vp_id', label: 'Vice President (VP)', value: editProjectForm.vp_id },
-  ])
-  Object.entries(distinctErrs).forEach(([field, msg]) => editValidation.setFieldError(field, msg))
-
-  const imgErr = validateFile(editProjectBannerFile.value, {
-    required: false,
-    allowedTypes: ALLOWED_PROJECT_IMAGE_MIMES,
-    maxSizeMb: MAX_IMAGE_SIZE_MB,
-    label: 'Banner proyek',
-  })
-  if (imgErr) editValidation.setFieldError('image', imgErr)
-
-  if (editValidation.hasErrors.value) {
-    return
-  }
-
-  isSubmittingEdit.value = true
-  try {
-    const formData = new FormData()
-    formData.append('project_name', editProjectForm.project_name.trim())
-    if (editProjectForm.function_id) {
-      formData.append('function_id', editProjectForm.function_id)
-    }
-    if (editProjectForm.description !== undefined) {
-      formData.append('description', editProjectForm.description.trim())
-    }
-    if (editProjectForm.pic_project_id) {
-      formData.append('pic_project_id', editProjectForm.pic_project_id)
-    }
-    if (editProjectForm.manager_id) {
-      formData.append('manager_id', editProjectForm.manager_id)
-    }
-    if (editProjectForm.vp_id) {
-      formData.append('vp_id', editProjectForm.vp_id)
-    }
-    if (editProjectBannerFile.value) {
-      formData.append('image', editProjectBannerFile.value)
-    }
-
-    await fetchApi<any>(`/projects/${editingProjectId.value}`, {
-      method: 'PUT',
-      body: formData,
-    })
-
-    formSuccess.value = 'Data proyek berhasil diperbarui.'
-    isEditOpen.value = false
-    await loadProjects()
-  } catch (err: any) {
-    editFormError.value = editValidation.applyServerValidationErrors(err) || 'Gagal memperbarui proyek.'
-  } finally {
-    isSubmittingEdit.value = false
-  }
+const handleProjectSaved = async (payload: { mode: 'create' | 'edit'; projectName: string }) => {
+  formSuccess.value =
+    payload.mode === 'edit'
+      ? 'Data proyek berhasil diperbarui.'
+      : 'Proyek baru berhasil ditambahkan.'
+  invalidateProjects()
+  await loadProjects()
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(search, () => {
+watch(search, (val) => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
+    debouncedSearch.value = val
     page.value = 1
-    loadProjects()
   }, 300)
 })
 
 watch(functionId, () => {
   page.value = 1
-  loadProjects()
+})
+
+onUnmounted(() => {
+  clearTimeout(searchTimer)
 })
 
 const goToPage = (target: number) => {
   page.value = target
-  loadProjects()
 }
 
 const ACCENTS = ['bg-blue-50 text-[#0066b3]', 'bg-emerald-50 text-emerald-700', 'bg-violet-50 text-violet-700', 'bg-amber-50 text-amber-700']
@@ -456,7 +174,7 @@ onMounted(() => {
     <!-- Error -->
     <div v-if="errorMessage" class="mb-5 flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
       <span>{{ errorMessage }}</span>
-      <button class="font-semibold underline" @click="loadProjects">Coba lagi</button>
+      <button class="font-semibold underline" @click="() => loadProjects()">Coba lagi</button>
     </div>
 
     <!-- Slim top loading indicator during search / pagination / filter -->
@@ -572,376 +290,17 @@ onMounted(() => {
       @change-page="goToPage"
     />
 
-    <!-- Modal Tambah Proyek Baru -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="isCreateOpen"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="isCreateOpen = false"
-        >
-          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col overflow-hidden">
-          <!-- Sticky Header -->
-          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0 bg-white">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Tambah Proyek Baru</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Daftarkan inisiatif atau repositori proyek ke direktori KMS.</p>
-            </div>
-            <button
-              type="button"
-              @click="isCreateOpen = false"
-              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              aria-label="Tutup modal"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
-          <!-- Scrollable Form Body -->
-          <div class="flex-1 overflow-y-auto px-6 py-4">
-            <div
-              v-if="formError"
-              class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
-            >
-              {{ formError }}
-            </div>
-
-            <form id="create-project-form" novalidate @submit.prevent="handleCreateProject" class="space-y-4">
-              <!-- Image Banner Upload -->
-              <div>
-                <ImageUpload
-                  v-model="projectBannerFile"
-                  type="banner"
-                  label="Banner Sampul Proyek"
-                  hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Format JPG, PNG, WebP • Maks. 10MB"
-                  @update:model-value="createValidation.clearFieldError('image')"
-                />
-                <p v-if="createValidation.errors.image" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ createValidation.errors.image }}
-                </p>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Nama Proyek <span class="text-red-500">*</span>
-                </label>
-                <input
-                  v-model="projectForm.project_name"
-                  type="text"
-                  placeholder="Contoh: Digital Refinery Dashboard"
-                  @input="createValidation.clearFieldError('project_name')"
-                  class="w-full h-10 px-3.5 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
-                  :class="createValidation.errors.project_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                />
-                <p v-if="createValidation.errors.project_name" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ createValidation.errors.project_name }}
-                </p>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Divisi / Fungsi <span class="text-red-500">*</span>
-                </label>
-                <select
-                  v-model="projectForm.function_id"
-                  @change="onCreateFunctionChange"
-                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                  :class="createValidation.errors.function_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="" disabled>Pilih divisi pengampu</option>
-                  <option v-for="fn in functions" :key="fn.id" :value="fn.id">
-                    {{ fn.name }}
-                  </option>
-                </select>
-                <p v-if="createValidation.errors.function_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ createValidation.errors.function_id }}
-                </p>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Deskripsi Singkat
-                </label>
-                <textarea
-                  v-model="projectForm.description"
-                  rows="3"
-                  placeholder="Jelaskan tujuan dan ruang lingkup proyek..."
-                  class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3] focus:ring-2 focus:ring-blue-500/10"
-                ></textarea>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">
-                    PIC Project
-                  </label>
-                  <select
-                    v-model="projectForm.pic_project_id"
-                    @change="clearCreateLeadershipErrors"
-                    class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                    :class="createValidation.errors.pic_project_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                  >
-                    <option value="">Pilih PIC Project (Opsional)</option>
-                    <option v-for="u in getPicProjectOptions(projectForm.function_id, projectForm.pic_project_id)" :key="u.id" :value="u.id">
-                      {{ u.name }} ({{ u.role_name || u.role_code }})
-                    </option>
-                  </select>
-                  <p v-if="createValidation.errors.pic_project_id" class="mt-1 text-[11px] font-medium text-red-600">
-                    {{ createValidation.errors.pic_project_id }}
-                  </p>
-                </div>
-
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">
-                    Manager
-                  </label>
-                  <select
-                    v-model="projectForm.manager_id"
-                    @change="clearCreateLeadershipErrors"
-                    class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                    :class="createValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                  >
-                    <option value="">Pilih Manager (Opsional)</option>
-                    <option v-for="u in getManagerOptions(projectForm.function_id, projectForm.manager_id)" :key="u.id" :value="u.id">
-                      {{ u.name }} ({{ u.role_name || u.role_code }})
-                    </option>
-                  </select>
-                  <p v-if="createValidation.errors.manager_id" class="mt-1 text-[11px] font-medium text-red-600">
-                    {{ createValidation.errors.manager_id }}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Vice President (VP)
-                </label>
-                <select
-                  v-model="projectForm.vp_id"
-                  @change="clearCreateLeadershipErrors"
-                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                  :class="createValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="">Pilih VP (Opsional)</option>
-                  <option v-for="u in getVpOptions(projectForm.vp_id)" :key="u.id" :value="u.id">
-                    {{ u.name }} ({{ u.role_name || u.role_code }})
-                  </option>
-                </select>
-                <p v-if="createValidation.errors.vp_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ createValidation.errors.vp_id }}
-                </p>
-              </div>
-            </form>
-          </div>
-
-          <!-- Sticky Footer -->
-          <div class="flex items-center justify-end gap-3 px-6 py-3.5 border-t border-slate-100 bg-white shrink-0">
-            <button
-              type="button"
-              @click="isCreateOpen = false"
-              class="button button-secondary text-xs"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              form="create-project-form"
-              :disabled="isSubmitting"
-              class="button button-primary text-xs flex items-center gap-2"
-            >
-              <Loader2 v-if="isSubmitting" class="w-3.5 h-3.5 animate-spin" />
-              <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Proyek' }}</span>
-            </button>
-          </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
-    <!-- Modal Edit Proyek & Penugasan -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="isEditOpen"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="isEditOpen = false"
-        >
-          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col overflow-hidden">
-          <!-- Sticky Header -->
-          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0 bg-white">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Ubah Proyek & Penugasan</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Perbarui informasi dan pejabat berwenang (PIC Project, Manager, VP).</p>
-            </div>
-            <button
-              type="button"
-              @click="isEditOpen = false"
-              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              aria-label="Tutup modal"
-            >
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
-          <!-- Scrollable Form Body -->
-          <div class="flex-1 overflow-y-auto px-6 py-4">
-          <div
-            v-if="editFormError"
-            class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
-          >
-            {{ editFormError }}
-          </div>
-
-          <form id="edit-project-form" novalidate @submit.prevent="handleUpdateProject" class="space-y-4">
-            <!-- Image Banner Upload -->
-            <div>
-              <ImageUpload
-                v-model="editProjectBannerFile"
-                :current-image-url="editingProjectImageUrl"
-                type="banner"
-                label="Banner Sampul Proyek"
-                hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Format JPG, PNG, WebP • Maks. 10MB"
-                @update:model-value="editValidation.clearFieldError('image')"
-              />
-              <p v-if="editValidation.errors.image" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ editValidation.errors.image }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Nama Proyek <span class="text-red-500">*</span>
-              </label>
-              <input
-                v-model="editProjectForm.project_name"
-                type="text"
-                @input="editValidation.clearFieldError('project_name')"
-                class="w-full h-10 px-3.5 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
-                :class="editValidation.errors.project_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              />
-              <p v-if="editValidation.errors.project_name" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ editValidation.errors.project_name }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Divisi / Fungsi <span class="text-red-500">*</span>
-              </label>
-              <select
-                v-model="editProjectForm.function_id"
-                @change="onEditFunctionChange"
-                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                :class="editValidation.errors.function_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              >
-                <option value="" disabled>Pilih divisi pengampu</option>
-                <option v-for="f in functions" :key="f.id" :value="f.id">
-                  {{ f.name }}
-                </option>
-              </select>
-              <p v-if="editValidation.errors.function_id" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ editValidation.errors.function_id }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Deskripsi Singkat
-              </label>
-              <textarea
-                v-model="editProjectForm.description"
-                rows="3"
-                class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
-              ></textarea>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  PIC Project (Tier 2 Approval)
-                </label>
-                <select
-                  v-model="editProjectForm.pic_project_id"
-                  @change="clearEditLeadershipErrors"
-                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                  :class="editValidation.errors.pic_project_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="">Tidak Ditugaskan</option>
-                  <option v-for="u in getPicProjectOptions(editProjectForm.function_id, editProjectForm.pic_project_id)" :key="u.id" :value="u.id">
-                    {{ u.name }} ({{ u.role_name || u.role_code }})
-                  </option>
-                </select>
-                <p v-if="editValidation.errors.pic_project_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ editValidation.errors.pic_project_id }}
-                </p>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">
-                  Manager (Tier 3 Approval)
-                </label>
-                <select
-                  v-model="editProjectForm.manager_id"
-                  @change="clearEditLeadershipErrors"
-                  class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                  :class="editValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="">Tidak Ditugaskan</option>
-                  <option v-for="u in getManagerOptions(editProjectForm.function_id, editProjectForm.manager_id)" :key="u.id" :value="u.id">
-                    {{ u.name }} ({{ u.role_name || u.role_code }})
-                  </option>
-                </select>
-                <p v-if="editValidation.errors.manager_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ editValidation.errors.manager_id }}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Vice President (Tier 4 Approval)
-              </label>
-              <select
-                v-model="editProjectForm.vp_id"
-                @change="clearEditLeadershipErrors"
-                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2 bg-white"
-                :class="editValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              >
-                <option value="">Tidak Ditugaskan</option>
-                <option v-for="u in getVpOptions(editProjectForm.vp_id)" :key="u.id" :value="u.id">
-                  {{ u.name }} ({{ u.role_name || u.role_code }})
-                </option>
-              </select>
-              <p v-if="editValidation.errors.vp_id" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ editValidation.errors.vp_id }}
-              </p>
-            </div>
-          </form>
-          </div>
-
-          <!-- Sticky Footer -->
-          <div class="flex items-center justify-end gap-3 px-6 py-3.5 border-t border-slate-100 bg-white shrink-0">
-            <button
-              type="button"
-              @click="isEditOpen = false"
-              class="button button-secondary text-xs"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              form="edit-project-form"
-              :disabled="isSubmittingEdit"
-              class="button button-primary text-xs flex items-center gap-2"
-            >
-              <Loader2 v-if="isSubmittingEdit" class="w-3.5 h-3.5 animate-spin" />
-              <span>{{ isSubmittingEdit ? 'Menyimpan...' : 'Perbarui Proyek' }}</span>
-            </button>
-          </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <!-- Unified Lazy Create / Edit Project Modal -->
+    <LazyProjectsProjectFormModal
+      v-if="isProjectModalOpen"
+      :open="isProjectModalOpen"
+      :mode="projectModalMode"
+      :project="editingProject"
+      :functions="functions"
+      :show-function-select="projectModalMode === 'create' || canEditFunction"
+      @close="isProjectModalOpen = false"
+      @saved="handleProjectSaved"
+    />
   </div>
 </template>
 

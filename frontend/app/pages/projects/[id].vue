@@ -1,29 +1,25 @@
 <script setup lang="ts">
 import {
   Layers,
-  Users,
   ArrowUpRight,
   ShieldAlert,
   Plus,
   X,
   Loader2,
-  CheckCircle2,
   Pencil,
   Trash2,
-  AlertTriangle,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
+import ConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { assetUrl } from '~/composables/useApi'
 import {
   useFormValidation,
   validateRequired,
   validateMinMax,
   validateFile,
-  validateDistinctValues,
   ALLOWED_IMAGE_MIMES,
-  ALLOWED_PROJECT_IMAGE_MIMES,
   MAX_IMAGE_SIZE_MB,
 } from '~/composables/useFormValidation'
 
@@ -51,20 +47,11 @@ watch(
 const canCreateApp = computed(() => isSuperAdmin.value || hasPermission('APPLICATION_CREATE'))
 const canDeleteApp = computed(() => isSuperAdmin.value || hasPermission('APPLICATION_DELETE'))
 const canEditProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_UPDATE'))
+const canEditFunction = computed(() => isSuperAdmin.value || user.value?.role === 'ROLE_VP')
 const canDeleteProject = computed(() => isSuperAdmin.value || hasPermission('PROJECT_DELETE'))
 
-const { triggerAutoTour } = useProductTour()
-let hasTriggeredAutoTour = false
-watch(
-  [isLoading, project],
-  ([loading, proj]) => {
-    if (!hasTriggeredAutoTour && !loading && proj) {
-      hasTriggeredAutoTour = true
-      triggerAutoTour('project-detail')
-    }
-  },
-  { immediate: true }
-)
+const { useAutoTourOnReady } = useProductTour()
+useAutoTourOnReady('project-detail', () => !isLoading.value && Boolean(project.value))
 
 const userOptions = ref<any[]>([])
 
@@ -84,16 +71,6 @@ const appForm = reactive({
 
 // Edit Project Modal State
 const isEditProjectOpen = ref(false)
-const isSubmittingProject = ref(false)
-const editProjectError = ref('')
-const editProjectBannerFile = ref<File | null>(null)
-const editProjectForm = reactive({
-  project_name: '',
-  description: '',
-  pic_project_id: '',
-  manager_id: '',
-  vp_id: '',
-})
 
 // Delete Project Modal State
 const isDeleteProjectOpen = ref(false)
@@ -144,88 +121,16 @@ const loadProject = async () => {
 // -------------------------------------------------------------------
 // CRUD: EDIT PROJECT
 // -------------------------------------------------------------------
-const editProjectValidation = useFormValidation()
 const createAppValidation = useFormValidation()
-
-const clearEditProjectLeadershipErrors = () => {
-  editProjectValidation.clearFieldError('pic_project_id')
-  editProjectValidation.clearFieldError('manager_id')
-  editProjectValidation.clearFieldError('vp_id')
-}
 
 const openEditProjectModal = async () => {
   await loadUserOptions()
-  editProjectBannerFile.value = null
-  editProjectForm.project_name = project.value?.project_name || ''
-  editProjectForm.description = project.value?.description || ''
-  editProjectForm.pic_project_id = project.value?.pic_project?.id || ''
-  editProjectForm.manager_id = project.value?.manager?.id || ''
-  editProjectForm.vp_id = project.value?.vp?.id || ''
-  editProjectError.value = ''
-  editProjectValidation.clearErrors()
   isEditProjectOpen.value = true
 }
 
-const handleUpdateProject = async () => {
-  editProjectError.value = ''
-  editProjectValidation.clearErrors()
-
-  const nameErr = validateMinMax(editProjectForm.project_name, 'Nama proyek', 3, 150, true)
-  if (nameErr) editProjectValidation.setFieldError('project_name', nameErr)
-
-  const distinctErrs = validateDistinctValues([
-    { field: 'pic_project_id', label: 'PIC Project', value: editProjectForm.pic_project_id },
-    { field: 'manager_id', label: 'Manager', value: editProjectForm.manager_id },
-    { field: 'vp_id', label: 'Vice President (VP)', value: editProjectForm.vp_id },
-  ])
-  Object.entries(distinctErrs).forEach(([field, msg]) => editProjectValidation.setFieldError(field, msg))
-
-  const imgErr = validateFile(editProjectBannerFile.value, {
-    required: false,
-    allowedTypes: ALLOWED_PROJECT_IMAGE_MIMES,
-    maxSizeMb: MAX_IMAGE_SIZE_MB,
-    label: 'Banner proyek',
-  })
-  if (imgErr) editProjectValidation.setFieldError('image', imgErr)
-
-  if (editProjectValidation.hasErrors.value) {
-    return
-  }
-
-  isSubmittingProject.value = true
-  try {
-    const formData = new FormData()
-    formData.append('project_name', editProjectForm.project_name.trim())
-    if (editProjectForm.description !== undefined) {
-      formData.append('description', editProjectForm.description.trim())
-    }
-    if (editProjectForm.pic_project_id) {
-      formData.append('pic_project_id', editProjectForm.pic_project_id)
-    }
-    if (editProjectForm.manager_id) {
-      formData.append('manager_id', editProjectForm.manager_id)
-    }
-    if (editProjectForm.vp_id) {
-      formData.append('vp_id', editProjectForm.vp_id)
-    }
-    if (editProjectBannerFile.value) {
-      formData.append('image', editProjectBannerFile.value)
-    }
-
-    await fetchApi<any>(`/projects/${route.params.id}`, {
-      method: 'PUT',
-      body: formData,
-    })
-
-    toast.success('Proyek Berhasil Diperbarui', `Informasi proyek "${editProjectForm.project_name}" telah disimpan.`)
-    isEditProjectOpen.value = false
-    await loadProject()
-  } catch (err: any) {
-    editProjectError.value = editProjectValidation.applyServerValidationErrors(err) || 'Gagal memperbarui proyek.'
-    toast.error('Gagal Memperbarui Proyek', editProjectError.value)
-  } finally {
-    isSubmittingProject.value = false
-  }
+const handleProjectSaved = async (payload: { mode: 'create' | 'edit'; projectName: string }) => {
+  toast.success('Proyek Berhasil Diperbarui', `Informasi proyek "${payload.projectName}" telah disimpan.`)
+  await loadProject()
 }
 
 // -------------------------------------------------------------------
@@ -338,18 +243,31 @@ const handleCreateApp = async () => {
 // -------------------------------------------------------------------
 // CRUD: DELETE APP
 // -------------------------------------------------------------------
-const handleDeleteApp = async (appId: string, appName: string) => {
-  if (!confirm(`Hapus aplikasi "${appName}"? Aksi ini akan menghapus seluruh data draf aplikasi.`)) {
-    return
-  }
+const appToDelete = ref<{ id: string; name: string } | null>(null)
+const isDeletingApp = ref(false)
+const deleteAppError = ref('')
+
+const openDeleteAppModal = (appId: string, appName: string) => {
+  appToDelete.value = { id: appId, name: appName }
+  deleteAppError.value = ''
+}
+
+const confirmDeleteApp = async () => {
+  if (!appToDelete.value || isDeletingApp.value) return
+  isDeletingApp.value = true
+  deleteAppError.value = ''
+  const target = appToDelete.value
   try {
-    await fetchApi<any>(`/applications/${appId}`, {
+    await fetchApi<any>(`/applications/${target.id}`, {
       method: 'DELETE',
     })
-    toast.success('Aplikasi Dihapus', `Aplikasi "${appName}" berhasil dihapus.`)
+    toast.success('Aplikasi Dihapus', `Aplikasi "${target.name}" berhasil dihapus.`)
+    appToDelete.value = null
     await loadProject()
   } catch (err: any) {
-    toast.error('Gagal Menghapus Aplikasi', err.message || 'Aplikasi tidak dapat dihapus.')
+    deleteAppError.value = err.message || 'Aplikasi tidak dapat dihapus.'
+  } finally {
+    isDeletingApp.value = false
   }
 }
 
@@ -536,8 +454,8 @@ onMounted(loadProject)
                   <!-- Delete Application Button -->
                   <button
                     v-if="canDeleteApp"
-                    @click.prevent="handleDeleteApp(app.id, app.application_name)"
-                    class="p-1 rounded text-slate-300 hover:text-red-600 transition"
+                    @click.prevent="openDeleteAppModal(app.id, app.application_name)"
+                    class="p-1 rounded text-slate-300 hover:text-red-600 transition cursor-pointer"
                     title="Hapus Aplikasi"
                   >
                     <Trash2 class="w-3.5 h-3.5" />
@@ -575,183 +493,55 @@ onMounted(loadProject)
     </template>
 
     <!-- ============================================================= -->
-    <!-- MODAL: EDIT PROYEK (PUT /projects/:id) -->
+    <!-- MODAL: EDIT PROYEK (Lazy Unified ProjectFormModal) -->
     <!-- ============================================================= -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="isEditProjectOpen"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="isEditProjectOpen = false"
-        >
-          <div class="kms-modal-panel w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Edit Data Proyek</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Perbarui nama, deskripsi, dan pemangku kepentingan.</p>
-            </div>
-            <button @click="isEditProjectOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
-          <div v-if="editProjectError" class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-            {{ editProjectError }}
-          </div>
-
-          <form novalidate @submit.prevent="handleUpdateProject" class="mt-4 space-y-4">
-            <!-- Project Banner Upload -->
-            <div>
-              <ImageUpload
-                v-model="editProjectBannerFile"
-                :current-image-url="project?.image_url"
-                type="banner"
-                label="Banner Sampul Proyek"
-                hint="Rekomendasi 1920 × 600 px (Rasio 16:5) • Format JPG, PNG, WebP • Maks. 10MB"
-                @update:model-value="editProjectValidation.clearFieldError('image')"
-              />
-              <p v-if="editProjectValidation.errors.image" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ editProjectValidation.errors.image }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">
-                Nama Proyek <span class="text-red-500">*</span>
-              </label>
-              <input
-                v-model="editProjectForm.project_name"
-                type="text"
-                @input="editProjectValidation.clearFieldError('project_name')"
-                class="w-full h-10 px-3 rounded-xl border text-xs font-medium text-slate-800 outline-none focus:ring-2"
-                :class="editProjectValidation.errors.project_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              />
-              <p v-if="editProjectValidation.errors.project_name" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ editProjectValidation.errors.project_name }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Proyek</label>
-              <textarea
-                v-model="editProjectForm.description"
-                rows="3"
-                class="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#0066b3]"
-              ></textarea>
-            </div>
-
-            <!-- Stakeholders Assignment -->
-            <div class="space-y-3 pt-2 border-t border-slate-100">
-              <p class="text-xs font-bold text-slate-800">Penetapan Pemangku Kepentingan</p>
-
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">PIC Project</label>
-                <select
-                  v-model="editProjectForm.pic_project_id"
-                  @change="clearEditProjectLeadershipErrors"
-                  class="w-full h-10 px-3 rounded-xl border text-xs text-slate-800 bg-white outline-none focus:ring-2"
-                  :class="editProjectValidation.errors.pic_project_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="">Belum ditentukan</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
-                </select>
-                <p v-if="editProjectValidation.errors.pic_project_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ editProjectValidation.errors.pic_project_id }}
-                </p>
-              </div>
-
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Manager</label>
-                <select
-                  v-model="editProjectForm.manager_id"
-                  @change="clearEditProjectLeadershipErrors"
-                  class="w-full h-10 px-3 rounded-xl border text-xs text-slate-800 bg-white outline-none focus:ring-2"
-                  :class="editProjectValidation.errors.manager_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="">Belum ditentukan</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
-                </select>
-                <p v-if="editProjectValidation.errors.manager_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ editProjectValidation.errors.manager_id }}
-                </p>
-              </div>
-
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vice President (VP)</label>
-                <select
-                  v-model="editProjectForm.vp_id"
-                  @change="clearEditProjectLeadershipErrors"
-                  class="w-full h-10 px-3 rounded-xl border text-xs text-slate-800 bg-white outline-none focus:ring-2"
-                  :class="editProjectValidation.errors.vp_id ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-                >
-                  <option value="">Belum ditentukan</option>
-                  <option v-for="u in userOptions" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
-                </select>
-                <p v-if="editProjectValidation.errors.vp_id" class="mt-1 text-[11px] font-medium text-red-600">
-                  {{ editProjectValidation.errors.vp_id }}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-              <button type="button" @click="isEditProjectOpen = false" class="button button-secondary text-xs">Batal</button>
-              <button type="submit" :disabled="isSubmittingProject" class="button button-primary text-xs flex items-center gap-2">
-                <Loader2 v-if="isSubmittingProject" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingProject ? 'Menyimpan...' : 'Simpan Perubahan' }}</span>
-              </button>
-            </div>
-          </form>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <LazyProjectsProjectFormModal
+      v-if="isEditProjectOpen"
+      :open="isEditProjectOpen"
+      mode="edit"
+      :project="project"
+      :user-options="userOptions"
+      :show-function-select="canEditFunction"
+      @close="isEditProjectOpen = false"
+      @saved="handleProjectSaved"
+    />
 
     <!-- ============================================================= -->
     <!-- MODAL: HAPUS PROYEK (DELETE /projects/:id) -->
     <!-- ============================================================= -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="isDeleteProjectOpen"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="isDeleteProjectOpen = false"
-        >
-          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
-          <div class="flex items-center gap-3 text-red-600 mb-3">
-            <div class="p-2 rounded-xl bg-red-100">
-              <AlertTriangle class="w-6 h-6" />
-            </div>
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Hapus Proyek</h3>
-              <p class="text-xs text-slate-500">Aksi ini bersifat permanen.</p>
-            </div>
-          </div>
+    <ConfirmModal
+      :open="isDeleteProjectOpen"
+      title="Hapus Proyek"
+      subtitle="Aksi ini bersifat permanen."
+      confirm-label="Ya, Hapus Proyek"
+      loading-label="Menghapus..."
+      :loading="isDeletingProject"
+      :error="deleteProjectError"
+      @close="isDeleteProjectOpen = false"
+      @confirm="handleDeleteProject"
+    >
+      <p>
+        Apakah Anda yakin ingin menghapus proyek <strong>{{ project?.project_name }}</strong>?
+        Proyek tidak dapat dihapus jika masih terdapat aplikasi terdaftar di dalamnya.
+      </p>
+    </ConfirmModal>
 
-          <p class="text-xs text-slate-600 leading-relaxed">
-            Apakah Anda yakin ingin menghapus proyek <strong>{{ project?.project_name }}</strong>?
-            Proyek tidak dapat dihapus jika masih terdapat aplikasi terdaftar di dalamnya.
-          </p>
-
-          <div v-if="deleteProjectError" class="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-            {{ deleteProjectError }}
-          </div>
-
-          <div class="flex items-center justify-end gap-3 pt-5 mt-4 border-t border-slate-100">
-            <button type="button" @click="isDeleteProjectOpen = false" class="button button-secondary text-xs">Batal</button>
-            <button
-              type="button"
-              :disabled="isDeletingProject"
-              @click="handleDeleteProject"
-              class="button button-danger text-xs flex items-center gap-2"
-            >
-              <Loader2 v-if="isDeletingProject" class="w-3.5 h-3.5 animate-spin" />
-              <span>{{ isDeletingProject ? 'Menghapus...' : 'Ya, Hapus Proyek' }}</span>
-            </button>
-          </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <!-- MODAL: KONFIRMASI HAPUS APLIKASI -->
+    <ConfirmModal
+      :open="Boolean(appToDelete)"
+      title="Hapus Aplikasi"
+      subtitle="Aksi ini akan menghapus seluruh data draf aplikasi."
+      confirm-label="Ya, Hapus Aplikasi"
+      loading-label="Menghapus..."
+      :loading="isDeletingApp"
+      :error="deleteAppError"
+      @close="appToDelete = null"
+      @confirm="confirmDeleteApp"
+    >
+      <p>
+        Apakah Anda yakin ingin menghapus aplikasi <strong>{{ appToDelete?.name }}</strong>?
+      </p>
+    </ConfirmModal>
 
 
 

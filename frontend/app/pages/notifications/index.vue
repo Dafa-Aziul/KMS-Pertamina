@@ -14,7 +14,8 @@ import {
   formatNotificationTime,
 } from '~/utils/format'
 import { resolveNotificationRoute } from '~/utils/notification-resolver'
-import { useNotificationQueries, type NotificationItem } from '~/composables/useNotificationQueries'
+import { useNotificationQueries } from '~/composables/useNotificationQueries'
+import type { NotificationItem } from '~/types/notification'
 
 const {
   useNotificationsList,
@@ -147,7 +148,7 @@ watch(filterMode, () => {
 
         <button
           type="button"
-          @click="loadNotifications"
+          @click="() => loadNotifications()"
           :disabled="isLoading || isFetching"
           class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-xs flex items-center justify-center cursor-pointer"
           title="Muat ulang daftar notifikasi"
@@ -168,7 +169,7 @@ watch(filterMode, () => {
         <span>Gagal memuat daftar notifikasi. Silakan coba kembali.</span>
       </div>
       <button
-        @click="loadNotifications"
+        @click="() => loadNotifications()"
         class="font-semibold text-red-700 underline hover:text-red-900"
       >
         Coba Lagi

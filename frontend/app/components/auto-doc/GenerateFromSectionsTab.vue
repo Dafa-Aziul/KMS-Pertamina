@@ -11,7 +11,6 @@ import {
   FileText,
   Zap,
 } from 'lucide-vue-next'
-import { getApiBaseUrl } from '~/composables/useApi'
 
 const props = defineProps<{
   appId: string
@@ -30,7 +29,7 @@ const emit = defineEmits<{
   (e: 'jump-to-tab', tabId: string): void
 }>()
 
-const { fetchApi } = useApi()
+const { fetchApi, downloadApiFile } = useApi()
 const toast = useToast()
 
 const documentType = ref<'BOTH' | 'SDD' | 'UAT'>('BOTH')
@@ -106,8 +105,8 @@ const handleStartExport = async () => {
 
     await exportPoller.start({
       intervalMs: 2500,
-      poll: async () => {
-        const pollRes = await fetchApi<any>(`${basePath}/documents/generate-from-sections/${jobId}`)
+      poll: async (signal) => {
+        const pollRes = await fetchApi<any>(`${basePath}/documents/generate-from-sections/${jobId}`, { signal })
         const job = pollRes.data || {}
         if (job.status === 'failed') {
           throw new Error(job.error || 'Gagal men-generate dokumen dari 10 Section KMS.')
@@ -145,21 +144,8 @@ const handleStartExport = async () => {
 const downloadExportFile = async (docType: 'SDD' | 'UAT', relativeUrl: string) => {
   isDownloading.value = docType
   try {
-    const baseUrl = getApiBaseUrl()
-    const fullUrl = relativeUrl.startsWith('http') ? relativeUrl : `${baseUrl}${relativeUrl}`
-    const blob = await $fetch<Blob>(fullUrl, {
-      credentials: 'include',
-      responseType: 'blob',
-    })
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
     const slug = props.applicationName.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'KMS_App'
-    a.download = `${docType}_${slug}_v${props.versionNumber}.docx`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.URL.revokeObjectURL(url)
+    await downloadApiFile(relativeUrl, `${docType}_${slug}_v${props.versionNumber}.docx`)
   } catch (err: any) {
     errorMessage.value = err?.message || `Gagal mengunduh berkas ${docType}.docx.`
   } finally {

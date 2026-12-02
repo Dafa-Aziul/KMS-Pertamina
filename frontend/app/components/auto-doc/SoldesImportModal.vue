@@ -73,7 +73,13 @@ interface EditableImageMapping {
 
 const imageMappings = ref<EditableImageMapping[]>([])
 
+const soldesPoller = useJobPoller()
+watch(soldesPoller.elapsedSeconds, (sec) => {
+  elapsedSec.value = sec
+})
+
 const resetState = () => {
+  soldesPoller.stop()
   step.value = 'upload'
   selectedFile.value = null
   isParsing.value = false
@@ -94,7 +100,9 @@ watch(
   () => props.open,
   (val) => {
     if (val) resetState()
-  }
+    else soldesPoller.stop()
+  },
+  { immediate: true }
 )
 
 const availableFeatureOptions = computed(() => {
@@ -242,11 +250,6 @@ const toggleExpand = (num: number) => {
   else expandedSections.value.push(num)
 }
 
-const soldesPoller = useJobPoller()
-watch(soldesPoller.elapsedSeconds, (sec) => {
-  elapsedSec.value = sec
-})
-
 const handleStartParse = async () => {
   if (!selectedFile.value || isParsing.value) return
   errorMessage.value = ''
@@ -270,8 +273,8 @@ const handleStartParse = async () => {
 
     await soldesPoller.start({
       intervalMs: 2000,
-      poll: async () => {
-        const pollRes = await fetchApi<any>(`${basePath}/soldes/parse/${jobId}`)
+      poll: async (signal) => {
+        const pollRes = await fetchApi<any>(`${basePath}/soldes/parse/${jobId}`, { signal })
         const data = pollRes.data || {}
         if (data.status === 'failed') {
           throw new Error(data.error || 'Gagal mengekstrak berkas SolDes.')

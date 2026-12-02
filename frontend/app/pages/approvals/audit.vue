@@ -15,6 +15,7 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
+const toast = useToast()
 
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
 import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
@@ -36,22 +37,12 @@ const {
   refetch: loadLogs,
 } = useApprovalLogs(actionFilter, { enabled: canViewAudit })
 
-const { triggerAutoTour } = useProductTour()
-let hasTriggeredAutoTour = false
-watch(
-  [isLoading, canViewAudit],
-  ([loading, allowed]) => {
-    if (!hasTriggeredAutoTour && allowed && !loading) {
-      hasTriggeredAutoTour = true
-      triggerAutoTour('audit')
-    }
-  },
-  { immediate: true }
-)
+const { useAutoTourOnReady } = useProductTour()
+useAutoTourOnReady('audit', () => canViewAudit.value && !isLoading.value)
 
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadLogs)
 
-const auditLogs = computed(() => auditLogsData.value || [])
+const auditLogs = computed<any[]>(() => (Array.isArray(auditLogsData.value) ? auditLogsData.value : []))
 const errorMessage = computed(() => auditError.value ? (auditError.value as any).message || 'Gagal memuat log audit kriptografi.' : '')
 
 // Verification State
@@ -102,7 +93,7 @@ const runVerification = async (versionId: string) => {
     verifyResult.value = res.data
     showVerifyModal.value = true
   } catch (err: any) {
-    alert(err.message || 'Gagal memverifikasi keaslian kriptografi versi.')
+    toast.error('Verifikasi Gagal', err.message || 'Gagal memverifikasi keaslian kriptografi versi.')
   } finally {
     isVerifying.value = null
   }
