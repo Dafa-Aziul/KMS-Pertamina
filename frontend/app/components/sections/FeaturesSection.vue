@@ -30,9 +30,14 @@ const emit = defineEmits<{
   (e: 'delete-screen', payload: { feature: any; screen: any }): void
 }>()
 
-const expanded = ref<string | null>(null)
+const expandedIds = ref<string[]>([])
+const isExpanded = (id: string) => expandedIds.value.includes(id)
 const toggle = (id: string) => {
-  expanded.value = expanded.value === id ? null : id
+  if (isExpanded(id)) {
+    expandedIds.value = expandedIds.value.filter((item) => item !== id)
+  } else {
+    expandedIds.value = [...expandedIds.value, id]
+  }
 }
 
 // In-app Lightbox Preview
@@ -66,7 +71,7 @@ const closeLightbox = () => {
         <button
           type="button"
           class="flex flex-1 items-start gap-3.5 text-left cursor-pointer min-w-0"
-          :aria-expanded="expanded === feature.id"
+          :aria-expanded="isExpanded(feature.id)"
           @click="toggle(feature.id)"
         >
           <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0066b3] border border-blue-100 shadow-2xs">
@@ -115,13 +120,13 @@ const closeLightbox = () => {
             @click="toggle(feature.id)"
             class="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
           >
-            <ChevronDown class="h-4 w-4 transition" :class="{ 'rotate-180': expanded === feature.id }" />
+            <ChevronDown class="h-4 w-4 transition" :class="{ 'rotate-180': isExpanded(feature.id) }" />
           </button>
         </div>
       </div>
 
       <!-- Expanded Feature Details: Flows & Screens -->
-      <div v-if="expanded === feature.id" class="space-y-6 border-t border-slate-200/80 bg-slate-50/40 p-5">
+      <div v-if="isExpanded(feature.id)" class="space-y-6 border-t border-slate-200/80 bg-slate-50/40 p-5">
         <!-- 1. PROCESS FLOWS -->
         <div>
           <div class="mb-3 flex items-center justify-between">

@@ -250,10 +250,11 @@ export function useProductTour() {
       animate: true,
       smoothScroll: true,
       allowClose: true,
-      overlayColor: '#072B5E',
-      overlayOpacity: 0.55,
-      stagePadding: 6,
-      stageRadius: 12,
+      overlayColor: '#0f172a',
+      overlayOpacity: 0.36,
+      stagePadding: 4,
+      stageRadius: 16,
+      popoverOffset: 14,
       popoverClass: 'kms-driver-popover',
       nextBtnText: 'Lanjut',
       prevBtnText: 'Kembali',
@@ -261,6 +262,50 @@ export function useProductTour() {
       closeBtnLabel: 'Tutup panduan',
       progressText: '{{current}} dari {{total}}',
       steps,
+      onPopoverRender: (popover, opts) => {
+        const total = resolvedDefs.length
+        const currentIdx = opts.state.activeIndex ?? 0
+        const currentStepNum = Math.min(currentIdx + 1, total)
+        const isLastStep = currentIdx >= total - 1
+        const pct = total > 0 ? Math.round((currentStepNum / total) * 100) : 100
+
+        popover.wrapper.classList.toggle('kms-tour-last-step', isLastStep)
+
+        // Functional top progress hairline (replaces static decorative top border)
+        let progressBar = popover.wrapper.querySelector('.kms-tour-progress-bar') as HTMLElement | null
+        if (!progressBar) {
+          progressBar = document.createElement('div')
+          progressBar.className = 'kms-tour-progress-bar'
+          progressBar.setAttribute('aria-hidden', 'true')
+          const fill = document.createElement('div')
+          fill.className = 'kms-tour-progress-fill'
+          progressBar.appendChild(fill)
+          popover.wrapper.prepend(progressBar)
+        }
+        const fillEl = progressBar.querySelector('.kms-tour-progress-fill') as HTMLElement | null
+        if (fillEl) {
+          fillEl.style.width = `${pct}%`
+        }
+
+        // Subtle "Lewati" (Skip) action beside progress text on non-final steps
+        const existingSkip = popover.footer.querySelector('.kms-tour-skip-btn') as HTMLButtonElement | null
+        if (existingSkip) {
+          existingSkip.remove()
+        }
+
+        if (!isLastStep && total > 1) {
+          const skipBtn = document.createElement('button')
+          skipBtn.type = 'button'
+          skipBtn.className = 'kms-tour-skip-btn'
+          skipBtn.textContent = 'Lewati'
+          skipBtn.setAttribute('aria-label', 'Lewati panduan')
+          skipBtn.addEventListener('click', () => {
+            markTourSeen(userId, tourKey)
+            driverInstance.destroy()
+          })
+          popover.progress.insertAdjacentElement('afterend', skipBtn)
+        }
+      },
       onNextClick: (_el, _step, opts) => {
         closeAllInteractivePanels()
         const idx = opts.state.activeIndex ?? 0

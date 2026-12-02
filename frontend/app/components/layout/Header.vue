@@ -168,43 +168,50 @@ const handleResetAllTours = async () => {
     <HeaderSearch />
 
     <!-- Header Actions Right -->
-    <div class="header-actions relative">
-      <!-- Interactive Page Guide Trigger -->
-      <button
-        type="button"
-        data-tour="header-tour-trigger"
-        @click="handleStartPageTour"
-        class="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-[#0066b3] transition cursor-pointer"
-        title="Panduan Halaman Ini"
-        aria-label="Buka panduan halaman ini"
-      >
-        <HelpCircle class="w-5 h-5" />
-      </button>
-
-      <!-- Notification Bell -->
-      <div class="relative">
+    <div class="header-actions relative flex items-center gap-2.5">
+      <!-- Unified Utility Dock (Page Guide + Notifications) -->
+      <div class="flex h-10 items-center gap-0.5 rounded-xl border border-slate-200/90 bg-white p-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <!-- Interactive Page Guide Trigger -->
         <button
-          ref="notifBtnRef"
-          data-tour="header-notifications"
-          @click="toggleNotifications"
-          class="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-slate-900 transition cursor-pointer"
-          title="Notifikasi Sistem"
-          aria-label="Buka notifikasi"
+          type="button"
+          data-tour="header-tour-trigger"
+          @click="handleStartPageTour"
+          class="relative flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-blue-50/70 hover:text-[#0066b3] transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0066b3]"
+          title="Panduan Halaman Ini"
+          aria-label="Buka panduan halaman ini"
         >
-          <Bell class="w-5 h-5" />
-          <span
-            v-if="unreadCount > 0"
-            class="absolute right-2 top-2 w-2.5 h-2.5 rounded-full bg-[#e11d48] border-2 border-white box-content"
-          ></span>
+          <HelpCircle class="h-[17px] w-[17px]" aria-hidden="true" />
         </button>
 
-        <!-- Notification Dropdown (PREMCO Reference UX & Clean Enterprise UI) -->
-        <div
-          v-if="isNotifOpen"
-          ref="notifDropdownRef"
-          data-tour="header-notifications-panel"
-          class="absolute right-0 top-12 w-[360px] sm:w-[380px] max-w-[calc(100vw-32px)] bg-white rounded-2xl shadow-[0_12px_40px_rgba(7,43,94,0.12)] border border-slate-200 z-50 overflow-hidden flex flex-col animate-in fade-in zoom-in-95"
-        >
+        <div class="mx-0.5 h-4 w-px bg-slate-200/80" aria-hidden="true"></div>
+
+        <!-- Notification Bell -->
+        <div class="relative">
+          <button
+            ref="notifBtnRef"
+            type="button"
+            data-tour="header-notifications"
+            @click="toggleNotifications"
+            class="relative flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-blue-50/70 hover:text-[#0066b3] transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0066b3]"
+            :class="{ 'bg-blue-50 text-[#0066b3]': isNotifOpen }"
+            title="Notifikasi Sistem"
+            aria-label="Buka notifikasi"
+          >
+            <Bell class="h-[17px] w-[17px]" aria-hidden="true" />
+            <span
+              v-if="unreadCount > 0"
+              class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#c8102e] ring-2 ring-white"
+              aria-hidden="true"
+            ></span>
+          </button>
+
+          <!-- Notification Dropdown (PREMCO Reference UX & Clean Enterprise UI) -->
+          <div
+            v-if="isNotifOpen"
+            ref="notifDropdownRef"
+            data-tour="header-notifications-panel"
+            class="absolute right-0 top-11 w-[360px] sm:w-[380px] max-w-[calc(100vw-32px)] bg-white rounded-2xl shadow-[0_12px_40px_rgba(7,43,94,0.12)] border border-slate-200 z-50 overflow-hidden flex flex-col animate-in fade-in zoom-in-95"
+          >
           <!-- Header -->
           <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
             <div class="flex items-center gap-2">
@@ -296,35 +303,42 @@ const handleResetAllTours = async () => {
             </button>
           </div>
         </div>
+        </div>
       </div>
 
-      <!-- User Profile Card Pill & Menu -->
+      <!-- Executive User Profile Trigger & Menu -->
       <div class="relative">
         <button
           v-if="user"
           ref="profileBtnRef"
+          type="button"
           data-tour="header-profile-trigger"
           @click="toggleProfile"
-          class="flex items-center gap-2.5 rounded-full border border-slate-200/80 bg-white p-1 pr-3 shadow-2xs hover:bg-slate-50 transition cursor-pointer"
+          class="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white pl-1.5 pr-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300 hover:bg-slate-50/70 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0066b3]"
+          :class="{ 'border-blue-200 bg-blue-50/30': isProfileOpen }"
           aria-label="Menu Profil"
         >
-          <div class="h-9 w-9 rounded-full bg-[#0066b3] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0066b3] text-[11px] font-bold tracking-tight text-white">
             {{ user.name.slice(0, 2).toUpperCase() }}
           </div>
           <div class="flex flex-col text-left max-[640px]:hidden">
-            <span class="text-[0.95rem] font-semibold text-slate-900 leading-tight">{{ user.name }}</span>
-            <span class="text-xs text-slate-500 font-medium leading-tight mt-0.5 uppercase tracking-wide">{{ user.role_name || user.role }}</span>
+            <span class="text-[13px] font-semibold text-slate-900 leading-tight">{{ user.name }}</span>
+            <span class="text-[10.5px] font-medium text-slate-500 leading-tight mt-0.5">{{ user.role_name || user.role }}</span>
           </div>
-          <ChevronDown class="w-4 h-4 text-slate-400 ml-0.5 max-[640px]:hidden" />
+          <ChevronDown
+            class="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 max-[640px]:hidden"
+            :class="{ 'rotate-180 text-[#0066b3]': isProfileOpen }"
+            aria-hidden="true"
+          />
         </button>
-        <div v-else class="h-10 w-36 rounded-full shimmer-wave hidden sm:block border border-slate-200/60" aria-hidden="true"></div>
+        <div v-else class="h-10 w-36 rounded-xl shimmer-wave hidden sm:block border border-slate-200/60" aria-hidden="true"></div>
 
         <!-- Profile Menu Dropdown -->
         <div
           v-if="isProfileOpen"
           ref="profileDropdownRef"
           data-tour="header-profile-panel"
-          class="absolute right-0 top-14 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 animate-in fade-in zoom-in-95"
+          class="absolute right-0 top-12 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 p-2 animate-in fade-in zoom-in-95"
         >
           <div class="p-3 border-b border-slate-100 mb-1">
             <p class="text-xs font-bold text-slate-800">{{ user?.name }}</p>

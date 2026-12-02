@@ -3401,45 +3401,87 @@ td small { display: block; color: var(--text-muted); font-size: 7px; margin-top:
 }
 
 /* Driver.js Pertamina Corporate Interactive Product Tour Theme */
+.driver-overlay {
+  transition: opacity 0.2s ease;
+}
+
 .driver-popover.kms-driver-popover {
   background: #ffffff;
   color: #0f172a;
-  border: 1px solid #e2e8f0;
-  border-top: 3px solid #0066b3;
-  border-radius: 16px;
-  padding: 18px 20px;
-  max-width: 360px;
-  min-width: 270px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 0;
+  width: min(336px, calc(100vw - 24px));
+  max-width: min(336px, calc(100vw - 24px));
+  min-width: 264px;
   font-family: var(--font-sans);
-  box-shadow: 0 12px 36px rgba(7, 43, 94, 0.14);
+  box-shadow:
+    0 14px 32px -6px rgba(15, 23, 42, 0.16),
+    0 4px 10px -2px rgba(15, 23, 42, 0.06);
+  animation: kmsTourPopoverIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes kmsTourPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.driver-popover.kms-driver-popover .kms-tour-progress-bar {
+  width: 100%;
+  height: 3px;
+  background: #e2e8f0;
+  border-radius: 11px 11px 0 0;
+  overflow: hidden;
+}
+
+.driver-popover.kms-driver-popover .kms-tour-progress-fill {
+  height: 100%;
+  background: #0066b3;
+  transition: width 0.25s ease;
+}
+
+.driver-popover.kms-driver-popover.kms-tour-last-step .kms-tour-progress-fill {
+  background: #072b5e;
 }
 
 .driver-popover.kms-driver-popover .driver-popover-title {
   font-family: var(--font-sans);
-  font-size: 0.95rem;
+  font-size: 0.925rem;
   font-weight: 700;
+  letter-spacing: -0.015em;
   color: #0f172a;
   line-height: 1.35;
-  padding-right: 24px;
+  padding: 15px 40px 0 18px;
   margin: 0;
 }
 
 .driver-popover.kms-driver-popover .driver-popover-description {
   font-family: var(--font-sans);
-  font-size: 0.825rem;
+  font-size: 0.8125rem;
   color: #475569;
   line-height: 1.55;
-  margin-top: 8px;
+  padding: 6px 18px 16px 18px;
+  margin: 0;
 }
 
 .driver-popover.kms-driver-popover .driver-popover-close-btn {
-  top: 12px;
+  top: 13px;
   right: 12px;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   color: #94a3b8;
   font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
@@ -3448,27 +3490,62 @@ td small { display: block; color: var(--text-muted); font-size: 7px; margin-top:
   color: #0f172a;
 }
 
+.driver-popover.kms-driver-popover .driver-popover-close-btn:focus-visible {
+  outline: 2px solid #0066b3;
+  outline-offset: 1px;
+}
+
 .driver-popover.kms-driver-popover .driver-popover-footer {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #f1f5f9;
+  margin-top: 0;
+  padding: 11px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  border-radius: 0 0 11px 11px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .driver-popover.kms-driver-popover .driver-popover-progress-text {
+  font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 600;
-  color: #64748b;
-  letter-spacing: 0.01em;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.driver-popover.kms-driver-popover .kms-tour-skip-btn {
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  font-weight: 500;
+  color: #94a3b8;
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  margin-right: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.driver-popover.kms-driver-popover .kms-tour-skip-btn:hover {
+  color: #475569;
+  background: rgba(226, 232, 240, 0.6);
+}
+
+.driver-popover.kms-driver-popover .kms-tour-skip-btn:focus-visible {
+  outline: 2px solid #0066b3;
+  outline-offset: 1px;
 }
 
 .driver-popover.kms-driver-popover .driver-popover-navigation-btns {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 
 .driver-popover.kms-driver-popover .driver-popover-prev-btn,
@@ -3476,11 +3553,19 @@ td small { display: block; color: var(--text-muted); font-size: 7px; margin-top:
   font-family: var(--font-sans);
   font-size: 0.78rem;
   font-weight: 600;
-  padding: 7px 14px;
-  border-radius: 10px;
+  min-height: 32px;
+  padding: 6px 13px;
+  border-radius: 8px;
   text-shadow: none;
   line-height: 1.2;
+  cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.driver-popover.kms-driver-popover .driver-popover-prev-btn:focus-visible,
+.driver-popover.kms-driver-popover .driver-popover-next-btn:focus-visible {
+  outline: 2px solid #0066b3;
+  outline-offset: 2px;
 }
 
 .driver-popover.kms-driver-popover .driver-popover-prev-btn {
@@ -3490,7 +3575,7 @@ td small { display: block; color: var(--text-muted); font-size: 7px; margin-top:
 }
 
 .driver-popover.kms-driver-popover .driver-popover-prev-btn:hover {
-  background: #f8fafc;
+  background: #f1f5f9;
   border-color: #94a3b8;
   color: #0f172a;
 }
@@ -3506,6 +3591,16 @@ td small { display: block; color: var(--text-muted); font-size: 7px; margin-top:
   border-color: #005494;
 }
 
+.driver-popover.kms-driver-popover.kms-tour-last-step .driver-popover-next-btn {
+  background: #072b5e;
+  border-color: #072b5e;
+}
+
+.driver-popover.kms-driver-popover.kms-tour-last-step .driver-popover-next-btn:hover {
+  background: #052047;
+  border-color: #052047;
+}
+
 .driver-popover.kms-driver-popover .driver-popover-arrow-side-left {
   border-left-color: #ffffff;
 }
@@ -3513,8 +3608,31 @@ td small { display: block; color: var(--text-muted); font-size: 7px; margin-top:
   border-right-color: #ffffff;
 }
 .driver-popover.kms-driver-popover .driver-popover-arrow-side-top {
-  border-top-color: #ffffff;
+  border-top-color: #f8fafc;
 }
 .driver-popover.kms-driver-popover .driver-popover-arrow-side-bottom {
   border-bottom-color: #ffffff;
+}
+
+@media (max-width: 480px) {
+  .driver-popover.kms-driver-popover {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    min-width: 0;
+  }
+
+  .driver-popover.kms-driver-popover .driver-popover-prev-btn,
+  .driver-popover.kms-driver-popover .driver-popover-next-btn {
+    min-height: 36px;
+    padding: 7px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .driver-overlay,
+  .driver-popover.kms-driver-popover,
+  .driver-popover.kms-driver-popover .kms-tour-progress-fill {
+    animation: none !important;
+    transition: none !important;
+  }
 }
