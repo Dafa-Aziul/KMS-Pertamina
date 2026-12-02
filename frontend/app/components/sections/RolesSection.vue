@@ -187,7 +187,7 @@ const closeLightbox = () => {
             v-if="item.mime_type?.startsWith('image/')"
             type="button"
             @click="openLightbox(item)"
-            class="relative h-44 w-full overflow-hidden border-b border-slate-100 bg-slate-100/80 cursor-pointer text-left"
+            class="relative h-44 w-full overflow-hidden border-b border-slate-100 bg-white cursor-pointer text-left"
             title="Klik untuk memperbesar gambar"
           >
             <img
@@ -405,7 +405,7 @@ const closeLightbox = () => {
             <img
               :src="lightboxImage.url"
               :alt="lightboxImage.title"
-              class="max-h-[70vh] max-w-full rounded-lg object-contain shadow-lg"
+              class="max-h-[70vh] max-w-full rounded-lg object-contain shadow-lg bg-white p-3"
             />
           </div>
 

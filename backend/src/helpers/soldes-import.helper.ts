@@ -304,6 +304,13 @@ export class SoldesImportHelper {
           });
         }
         for (const img of savedRoleImages) {
+          const dupRoleImg = await tx.application_role_attachments.findFirst({
+            where: {
+              application_version_id: versionId,
+              OR: [{ file_hash: img.asset.fileHash }, { title: img.title }]
+            }
+          });
+          if (dupRoleImg) continue;
           await tx.application_role_attachments.create({
             data: {
               application_version_id: versionId,
@@ -396,22 +403,35 @@ export class SoldesImportHelper {
           counts.features_added++;
         }
 
-        const resolveTargetFeature = (hint: string | null) => {
-          if (hint) {
+        const resolveTargetFeature = (
+          hint: string | null,
+          title: string,
+          description: string | null | undefined,
+          fallbackIdx: number
+        ) => {
+          if (allFeaturesList.length === 0) return null;
+          if (hint && hint.trim()) {
             const lowerHint = hint.trim().toLowerCase();
-            const exact = allFeaturesList.find((f) => f.feature_name.toLowerCase() === lowerHint);
+            const exact = allFeaturesList.find((f) => f.feature_name.trim().toLowerCase() === lowerHint);
             if (exact) return exact;
             const partial = allFeaturesList.find(
               (f) => f.feature_name.toLowerCase().includes(lowerHint) || lowerHint.includes(f.feature_name.toLowerCase())
             );
             if (partial) return partial;
+            return AutoDocHelper.findBestMatchingFeature(hint, allFeaturesList, fallbackIdx);
           }
-          return allFeaturesList[0];
+          const combinedQuery = [title, description].filter(Boolean).join(' ').trim();
+          return AutoDocHelper.findBestMatchingFeature(combinedQuery, allFeaturesList, fallbackIdx);
         };
 
-        for (const fl of savedFlowImages) {
-          const targetFeat = resolveTargetFeature(fl.featureName);
+        for (let i = 0; i < savedFlowImages.length; i++) {
+          const fl = savedFlowImages[i];
+          const targetFeat = resolveTargetFeature(fl.featureName, fl.title, fl.description, i);
           if (!targetFeat) continue;
+          const dupFlow = await tx.feature_flows.findFirst({
+            where: { feature_id: targetFeat.id, flow_name: fl.title }
+          });
+          if (dupFlow) continue;
           await tx.feature_flows.create({
             data: {
               feature_id: targetFeat.id,
@@ -424,9 +444,14 @@ export class SoldesImportHelper {
           counts.flows_added++;
         }
 
-        for (const scr of savedScreenImages) {
-          const targetFeat = resolveTargetFeature(scr.featureName);
+        for (let i = 0; i < savedScreenImages.length; i++) {
+          const scr = savedScreenImages[i];
+          const targetFeat = resolveTargetFeature(scr.featureName, scr.title, scr.description, i);
           if (!targetFeat) continue;
+          const dupScreen = await tx.feature_screens.findFirst({
+            where: { feature_id: targetFeat.id, screen_name: scr.title }
+          });
+          if (dupScreen) continue;
           await tx.feature_screens.create({
             data: {
               feature_id: targetFeat.id,
@@ -482,6 +507,14 @@ export class SoldesImportHelper {
           });
         }
         for (const diag of savedArchImages) {
+          const dupArch = await tx.application_architecture_diagrams.findFirst({
+            where: {
+              application_version_id: versionId,
+              diagram_type: diag.diagramType,
+              OR: [{ file_hash: diag.asset.fileHash }, { title: diag.title }]
+            }
+          });
+          if (dupArch) continue;
           await tx.application_architecture_diagrams.create({
             data: {
               application_version_id: versionId,

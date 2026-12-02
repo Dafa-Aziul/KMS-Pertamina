@@ -258,15 +258,15 @@ const downloadExportFile = async (docType: 'SDD' | 'UAT', relativeUrl: string) =
         <div class="space-y-2 text-xs">
           <label class="flex items-center gap-2.5 cursor-pointer">
             <input v-model="documentType" type="radio" value="BOTH" :disabled="isRunning || engineMode === 'DIRECT_EXPORT'" />
-            <span class="font-semibold text-slate-800">SDD &amp; UAT (1x AI)</span>
+            <span class="font-semibold text-slate-800">SDD &amp; UAT</span>
           </label>
           <label class="flex items-center gap-2.5 cursor-pointer">
             <input v-model="documentType" type="radio" value="SDD" :disabled="isRunning" />
-            <span class="font-semibold text-slate-800">SDD Saja</span>
+            <span class="font-semibold text-slate-800">SDD</span>
           </label>
           <label class="flex items-center gap-2.5 cursor-pointer">
             <input v-model="documentType" type="radio" value="UAT" :disabled="isRunning || engineMode === 'DIRECT_EXPORT'" />
-            <span class="font-semibold text-slate-800">UAT Saja</span>
+            <span class="font-semibold text-slate-800">UAT</span>
           </label>
         </div>
       </div>

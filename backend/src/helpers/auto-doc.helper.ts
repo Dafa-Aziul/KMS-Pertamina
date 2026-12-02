@@ -33,6 +33,8 @@ export class AutoDocHelper {
 
     const candidates = [
       process.env.CORPORATE_LOGO_PATH ? path.resolve(process.env.CORPORATE_LOGO_PATH) : '',
+      path.resolve(process.cwd(), '..', 'frontend', 'public', 'images', 'Pertamina-Patra-Niaga-Logo.png'),
+      path.resolve(process.cwd(), 'frontend', 'public', 'images', 'Pertamina-Patra-Niaga-Logo.png'),
       path.resolve(process.cwd(), '..', 'frontend', 'public', 'images', 'LogoPertaminaBlue.png'),
       path.resolve(process.cwd(), 'frontend', 'public', 'images', 'LogoPertaminaBlue.png')
     ].filter(Boolean);
@@ -63,6 +65,7 @@ export class AutoDocHelper {
         information: true,
         team: true,
         links: true,
+        history: { orderBy: { history_date: 'asc' } },
         application: {
           include: {
             pic: { select: { id: true, name: true, email: true, job_title: true } },
@@ -137,7 +140,7 @@ export class AutoDocHelper {
     const todayIso = new Date().toISOString().slice(0, 10);
     const divisionName = project.function?.name || 'IT Digital';
 
-    const documentMetadata: Record<string, string> = {};
+    const documentMetadata: Record<string, any> = {};
     const setMeta = (key: string, val?: string | null) => {
       if (val && val.trim()) {
         documentMetadata[key] = val.trim();
@@ -200,6 +203,17 @@ export class AutoDocHelper {
     setMeta('quality_review_method', 'End-to-End Functional UAT');
     setMeta('document_version_no', version.version_number);
     setMeta('document_version_date', todayIso);
+
+    // Application Revision History (Section 8 -> SDD Application Revision History table)
+    const historyItems = (version.history || []).map((h) => ({
+      version: version.version_number,
+      revision_date: h.history_date ? new Date(h.history_date).toISOString().slice(0, 10) : '',
+      changed_by: picNames.join(', ') || app.pic?.name || divisionName,
+      summary: [h.title?.trim(), h.description?.trim()].filter(Boolean).join(' — ')
+    }));
+    if (historyItems.length > 0) {
+      documentMetadata.application_revision_history = historyItems;
+    }
 
     return {
       app,
@@ -460,6 +474,130 @@ export class AutoDocHelper {
     }
   }
 
+  private static readonly MATCH_STOPWORDS = new Set([
+    'dan', 'atau', 'yang', 'oleh', 'untuk', 'dari', 'pada', 'dengan', 'dalam', 'secara',
+    'the', 'and', 'for', 'with', 'from', 'of', 'to', 'in', 'by', 'on',
+    'activity', 'diagram', 'alur', 'proses', 'fitur', 'sistem', 'aplikasi', 'data'
+  ]);
+
+  private static tokenizeForFeatureMatch(text: string): string[] {
+    return text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]+/g, ' ')
+      .split(/\s+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 2 && !this.MATCH_STOPWORDS.has(w));
+  }
+
+  private static tokensMatch(a: string, b: string): number {
+    if (a === b) return 1.0;
+    const minLen = Math.min(a.length, b.length);
+    if (minLen >= 4 && (a.includes(b) || b.includes(a))) {
+      return 0.75;
+    }
+    return 0;
+  }
+
+  /**
+   * Selects the best matching feature for an activity diagram or UI screen
+   * using exact match, substring containment, and IDF-weighted token similarity
+   * instead of naive first-word matching.
+   */
+  static findBestMatchingFeature<T extends { id: string; feature_name: string }>(
+    queryText: string,
+    features: T[],
+    fallbackIndex = 0
+  ): T {
+    const normQuery = queryText
+      .toLowerCase()
+      .replace(/^activity\s+diagram\s*:\s*/i, '')
+      .replace(/[^a-z0-9\s]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!normQuery || features.length === 1) {
+      return features[fallbackIndex % features.length];
+    }
+
+    const queryTokens = this.tokenizeForFeatureMatch(normQuery);
+    const featureTokenSets = features.map((f) => ({
+      feature: f,
+      normName: f.feature_name
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      tokens: this.tokenizeForFeatureMatch(f.feature_name)
+    }));
+
+    // Compute document frequency per token so common words ("peserta", "admin", "event")
+    // have lower weight than distinctive words ("scrutineering", "verifikasi", "manajemen").
+    const docFreq = new Map<string, number>();
+    for (const item of featureTokenSets) {
+      const unique = new Set(item.tokens);
+      for (const tok of unique) {
+        docFreq.set(tok, (docFreq.get(tok) || 0) + 1);
+      }
+    }
+
+    let bestFeature: T | null = null;
+    let bestScore = 0;
+
+    for (const item of featureTokenSets) {
+      if (item.normName === normQuery) {
+        return item.feature;
+      }
+
+      let score = 0;
+      if (item.normName.includes(normQuery) || normQuery.includes(item.normName)) {
+        const lenRatio =
+          Math.min(item.normName.length, normQuery.length) /
+          Math.max(item.normName.length, normQuery.length, 1);
+        score += 50 + lenRatio * 20;
+      }
+
+      let matchedWeight = 0;
+      let totalQueryWeight = 0;
+      for (const qt of queryTokens) {
+        let bestTokSim = 0;
+        let matchedFt = qt;
+        for (const ft of item.tokens) {
+          const sim = this.tokensMatch(qt, ft);
+          if (sim > bestTokSim) {
+            bestTokSim = sim;
+            matchedFt = ft;
+          }
+        }
+        const df = docFreq.get(matchedFt) || docFreq.get(qt) || 1;
+        const idf = Math.log((features.length + 1) / (df + 0.5)) + 1;
+        totalQueryWeight += idf;
+        if (bestTokSim > 0) {
+          matchedWeight += bestTokSim * idf;
+        }
+      }
+
+      if (matchedWeight > 0 && totalQueryWeight > 0) {
+        const precision = matchedWeight / totalQueryWeight;
+        const recallDenom = Math.max(item.tokens.length, 1);
+        let reverseMatches = 0;
+        for (const ft of item.tokens) {
+          if (queryTokens.some((qt) => this.tokensMatch(qt, ft) > 0)) {
+            reverseMatches++;
+          }
+        }
+        const recall = reverseMatches / recallDenom;
+        score += matchedWeight * 10 + (precision + recall) * 15;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestFeature = item.feature;
+      }
+    }
+
+    return bestFeature || features[fallbackIndex % features.length];
+  }
+
   private static mapRequirementToTechCategory(reqName: string, reqDetail: string): string {
     const combined = `${reqName} ${reqDetail}`.toLowerCase();
     if (combined.includes('database') || combined.includes('mysql') || combined.includes('postgres') || combined.includes('mongo') || combined.includes('redis') || combined.includes('sqlite')) {
@@ -718,17 +856,29 @@ export class AutoDocHelper {
         featureMap.set(f.feature_name.trim().toLowerCase(), { id: f.id, feature_name: f.feature_name });
       }
 
-      for (const feat of featureReqs) {
+      // Assign each Use Case to its single best-matching feature (prevents generic words
+      // like "admin" or "peserta" from leaking acceptance criteria into unrelated features).
+      const featureCandidates = featureReqs
+        .map((f, idx) => ({ id: String(idx), feature_name: (f.feature_name || '').trim() }))
+        .filter((f) => f.feature_name.length > 0);
+      const ucsByFeatureIdx = new Map<string, typeof useCases>();
+      if (featureCandidates.length > 0) {
+        for (const uc of useCases) {
+          const ucQuery = `${uc.description || ''} ${(uc.acceptance_criteria || []).slice(0, 2).join(' ')}`;
+          const bestFeat = this.findBestMatchingFeature(ucQuery, featureCandidates, 0);
+          const list = ucsByFeatureIdx.get(bestFeat.id) || [];
+          list.push(uc);
+          ucsByFeatureIdx.set(bestFeat.id, list);
+        }
+      }
+
+      for (let fIdx = 0; fIdx < featureReqs.length; fIdx++) {
+        const feat = featureReqs[fIdx];
         const fName = (feat.feature_name || '').trim();
         if (!fName) continue;
         const key = fName.toLowerCase();
 
-        // Match related use cases to enrich description and infer role access
-        const matchedUcs = useCases.filter((uc) => {
-          const ucText = `${uc.description} ${uc.acceptance_criteria?.join(' ')}`.toLowerCase();
-          const words = key.split(/\s+/).filter((w) => w.length > 3);
-          return words.some((w) => ucText.includes(w));
-        });
+        const matchedUcs = ucsByFeatureIdx.get(String(fIdx)) || [];
 
         let featureId = featureMap.get(key)?.id;
         if (!featureId) {
@@ -784,12 +934,8 @@ export class AutoDocHelper {
       if (allFeaturesList.length > 0) {
         if (preservedScreens.length > 0) {
           for (const scr of preservedScreens) {
-            const hintText = `${scr.feature?.feature_name || ''} ${scr.screen_name}`.toLowerCase();
-            const words = hintText.split(/\s+/).filter((w) => w.length > 3);
-            const matchedFeat =
-              allFeaturesList.find((f) =>
-                words.some((w) => f.feature_name.toLowerCase().includes(w))
-              ) || allFeaturesList[0];
+            const hintText = `${scr.feature?.feature_name || ''} ${scr.screen_name}`;
+            const matchedFeat = this.findBestMatchingFeature(hintText, allFeaturesList, 0);
 
             await tx.feature_screens.create({
               data: {
@@ -824,10 +970,7 @@ export class AutoDocHelper {
 
         for (let i = 0; i < activityPngs.length; i++) {
           const act = activityPngs[i];
-          const actWords = act.activityName.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
-          const matchedFeat =
-            allFeaturesList.find((f) => actWords.some((w) => f.feature_name.toLowerCase().includes(w))) ||
-            allFeaturesList[i % allFeaturesList.length];
+          const matchedFeat = this.findBestMatchingFeature(act.activityName, allFeaturesList, i);
 
           const flowTitle = `Activity Diagram: ${act.activityName}`.slice(0, 150);
           const existingActFlow = await tx.feature_flows.findFirst({
