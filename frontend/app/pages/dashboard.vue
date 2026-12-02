@@ -41,6 +41,7 @@ import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
 import MetricCardsSkeleton from '~/components/skeletons/MetricCardsSkeleton.vue'
 import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
 import SkeletonBase from '~/components/skeletons/SkeletonBase.vue'
+import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 
 const { useDashboardSummary } = useDashboardQueries()
 const {
@@ -62,7 +63,6 @@ const publishedRate = computed(() => {
   if (!totalAppsCount.value) return 0
   return Math.round((publishedAppsCount.value / totalAppsCount.value) * 100)
 })
-
 const { triggerAutoTour } = useProductTour()
 let hasTriggeredAutoTour = false
 watch(
@@ -572,6 +572,21 @@ watch(
 
             <div class="flex items-center gap-2.5">
               <StatusBadge :status="app.development_status" />
+
+              <BookmarkButton
+                size="sm"
+                :item-id="app.id"
+                item-type="APPLICATION"
+                :meta="{
+                  title: app.application_name,
+                  description: app.description,
+                  status: app.development_status,
+                  image_url: app.image_url,
+                  project_id: app.project_id,
+                  project_name: app.project_name,
+                  route: `/applications/${app.id}`,
+                }"
+              />
 
               <NuxtLink
                 :to="`/applications/${app.id}`"

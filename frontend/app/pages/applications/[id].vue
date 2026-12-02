@@ -68,6 +68,7 @@ import DetailSkeleton from '~/components/skeletons/DetailSkeleton.vue'
 import VerificationSection from '~/components/sections/VerificationSection.vue'
 import SoldesImportModal from '~/components/auto-doc/SoldesImportModal.vue'
 import GenerateFromSectionsTab from '~/components/auto-doc/GenerateFromSectionsTab.vue'
+import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 
 const route = useRoute()
 const { fetchApi } = useApi()
@@ -2643,8 +2644,22 @@ onUnmounted(clearPageTourContext)
             <h1 class="text-[1.75rem] font-bold text-slate-900 leading-tight max-[1200px]:text-2xl max-[640px]:text-xl">
               {{ app.application_name }}
             </h1>
-            <!-- Edit & Delete App Actions -->
+            <!-- Bookmark, Edit & Delete App Actions -->
             <div class="flex items-center gap-1.5">
+              <BookmarkButton
+                variant="button"
+                :item-id="app.id"
+                item-type="APPLICATION"
+                :meta="{
+                  title: app.application_name,
+                  description: app.description,
+                  status: app.development_status,
+                  image_url: app.image_url,
+                  project_id: app.project_id,
+                  project_name: app.project_name,
+                  route: `/applications/${app.id}`,
+                }"
+              />
               <button
                 v-if="canEditApp"
                 @click="openEditAppModal"
@@ -3262,6 +3277,9 @@ onUnmounted(clearPageTourContext)
               <div v-show="activeTab === 'documents'">
                 <DocumentsSection
                   :appId="appId"
+                  :appName="app?.application_name"
+                  :projectId="app?.project_id"
+                  :projectName="app?.project_name"
                   :versionId="selectedVersionId"
                   :documents="sectionsData.documents || []"
                   :editable="isVersionEditable"

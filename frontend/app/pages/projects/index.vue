@@ -18,6 +18,7 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
 import CardGridSkeleton from '~/components/skeletons/CardGridSkeleton.vue'
 import AppPagination from '~/components/ui/AppPagination.vue'
+import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 import { assetUrl } from '~/composables/useApi'
 import {
   useFormValidation,
@@ -518,6 +519,22 @@ onMounted(() => {
             </div>
           </div>
 
+          <!-- Bookmark toggle at top-left -->
+          <div class="absolute top-2.5 left-2.5 z-10">
+            <BookmarkButton
+              variant="overlay"
+              :item-id="project.id"
+              item-type="PROJECT"
+              :meta="{
+                title: project.project_name,
+                description: project.description,
+                division: project.division,
+                image_url: project.image_url,
+                applications_count: project.applications_count ?? 0,
+                route: `/projects/${project.id}`,
+              }"
+            />
+          </div>
           <!-- Division Tag overlay at top-right -->
           <div class="absolute top-2.5 right-2.5">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 text-slate-700 shadow-xs backdrop-blur-xs">

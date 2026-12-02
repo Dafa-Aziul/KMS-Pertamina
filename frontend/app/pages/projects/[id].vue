@@ -15,6 +15,7 @@ import {
 import EmptyState from '~/components/ui/EmptyState.vue'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
+import BookmarkButton from '~/components/ui/BookmarkButton.vue'
 import { assetUrl } from '~/composables/useApi'
 import {
   useFormValidation,
@@ -449,8 +450,21 @@ onMounted(loadProject)
             </div>
           </div>
 
-          <!-- Edit & Delete Project Buttons -->
+          <!-- Bookmark, Edit & Delete Project Buttons -->
           <div class="flex items-center gap-2 border-l border-slate-200 pl-3">
+            <BookmarkButton
+              variant="button"
+              :item-id="project.id"
+              item-type="PROJECT"
+              :meta="{
+                title: project.project_name,
+                description: project.description,
+                division: project.division,
+                image_url: project.image_url,
+                applications_count: project.applications_count ?? project.applications?.length ?? 0,
+                route: `/projects/${project.id}`,
+              }"
+            />
             <button
               v-if="canEditProject"
               @click="openEditProjectModal"
@@ -523,9 +537,25 @@ onMounted(loadProject)
                       <p class="text-xs text-slate-500">{{ APPLICATION_TYPE_LABELS[app.application_type] || app.application_type }}</p>
                     </NuxtLink>
                   </div>
-                  <NuxtLink :to="`/applications/${app.id}`" class="p-1 text-slate-300 hover:text-[#0066b3] transition" title="Buka Aplikasi">
-                    <ArrowUpRight class="h-4 w-4" />
-                  </NuxtLink>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <BookmarkButton
+                      size="sm"
+                      :item-id="app.id"
+                      item-type="APPLICATION"
+                      :meta="{
+                        title: app.application_name,
+                        description: app.description,
+                        status: app.development_status,
+                        image_url: app.image_url,
+                        project_id: project.id,
+                        project_name: project.project_name,
+                        route: `/applications/${app.id}`,
+                      }"
+                    />
+                    <NuxtLink :to="`/applications/${app.id}`" class="p-1 text-slate-300 hover:text-[#0066b3] transition" title="Buka Aplikasi">
+                      <ArrowUpRight class="h-4 w-4" />
+                    </NuxtLink>
+                  </div>
                 </div>
               </div>
 
