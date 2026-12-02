@@ -15,13 +15,10 @@ definePageMeta({
   layout: false,
 })
 
-const isDev = import.meta.dev
 const email = ref('')
 const password = ref('')
-const rememberMe = ref(true)
 const showPassword = ref(false)
 const errorMessage = ref('')
-const sessionNotice = ref('')
 const isSubmitting = ref(false)
 const isSuccess = ref(false)
 
@@ -81,15 +78,6 @@ const handleLogin = async () => {
     }
     isSubmitting.value = false
   }
-}
-
-// Quick autofill helper
-const selectPersona = (userEmail: string, userPass: string) => {
-  if (isSubmitting.value || isSuccess.value) return
-  email.value = userEmail
-  password.value = userPass
-  clearErrors()
-  errorMessage.value = ''
 }
 </script>
 
@@ -153,14 +141,6 @@ const selectPersona = (userEmail: string, userPass: string) => {
                   &times;
                 </button>
               </div>
-
-              <!-- Session Notice Banner -->
-              <div
-                v-else-if="sessionNotice"
-                class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs font-medium leading-relaxed"
-              >
-                {{ sessionNotice }}
-              </div>
             </Transition>
 
             <!-- Form Fields (PREMCO Character) -->
@@ -217,23 +197,6 @@ const selectPersona = (userEmail: string, userPass: string) => {
                 </p>
               </div>
 
-              <!-- Remember Me & Forgot Password -->
-              <div class="flex items-center justify-between text-xs pt-1">
-                <label class="flex items-center gap-2 cursor-pointer text-slate-600 hover:text-slate-800">
-                  <input
-                    v-model="rememberMe"
-                    type="checkbox"
-                    :disabled="isSubmitting || isSuccess"
-                    class="rounded text-[#0066b3] focus:ring-[#0066b3] w-4 h-4 disabled:opacity-50"
-                  />
-                  <span class="text-xs font-semibold">Ingat saya</span>
-                </label>
-
-                <span class="text-xs font-semibold text-[#0066b3] hover:underline cursor-pointer">
-                  Lupa password?
-                </span>
-              </div>
-
               <!-- Primary Action Button with Fixed Height and Smooth Micro-interactions -->
               <button
                 type="submit"
@@ -266,20 +229,6 @@ const selectPersona = (userEmail: string, userPass: string) => {
                 </span>
               </button>
             </form>
-
-            <!-- Quick Test Credentials Helper (dev only) -->
-            <div v-if="isDev" class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between">
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Akun Pengujian
-              </span>
-              <button
-                type="button"
-                @click="selectPersona('admin@kms.local', 'AdminPassword123!')"
-                class="text-[11px] font-mono text-[#0066b3] hover:underline cursor-pointer"
-              >
-                admin@kms.local
-              </button>
-            </div>
           </div>
         </div>
 

@@ -16,7 +16,7 @@ import HeaderSearch from '~/components/search/HeaderSearch.vue'
 import ChangePasswordModal from '~/components/auth/ChangePasswordModal.vue'
 import { resolveNotificationRoute } from '~/utils/notification-resolver'
 import { formatNotificationDropdownTimestamp } from '~/utils/format'
-import type { NotificationItem } from '~/composables/useNotifications'
+import type { NotificationItem } from '~/types/notification'
 
 const emit = defineEmits<{
   (e: 'open-search'): void
@@ -79,11 +79,23 @@ const handleClickOutside = (e: MouseEvent) => {
   }
 }
 
-onMounted(async () => {
+watch(
+  () => user.value?.id,
+  async (uid) => {
+    if (!import.meta.client) return
+    if (uid) {
+      await fetchNotifications()
+      initSse()
+    } else {
+      closeSse()
+    }
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload)
   document.addEventListener('click', handleClickOutside)
-  await fetchNotifications()
-  initSse()
 })
 
 onUnmounted(() => {
@@ -155,7 +167,7 @@ const handleStartPageTour = () => {
 
 const handleResetAllTours = async () => {
   isProfileOpen.value = false
-  resetAllTours()
+  await resetAllTours()
   toast.success('Panduan Direset', 'Status panduan diatur ulang. Memulai panduan halaman ini.')
   await nextTick()
   startCurrentPageTour()

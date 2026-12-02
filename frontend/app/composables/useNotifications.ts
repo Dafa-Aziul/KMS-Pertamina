@@ -1,14 +1,19 @@
 import { getApiBaseUrl } from './useApi'
-import {
-  useNotificationQueries,
-  type NotificationItem,
-  type NotificationsData,
-} from './useNotificationQueries'
-
-export type { NotificationItem, NotificationsData }
+import { useNotificationQueries } from './useNotificationQueries'
+import type { NotificationItem } from '~/types/notification'
 
 // Module-level singleton EventSource: ensures maximum ONE SSE connection across the whole frontend
 let globalEventSource: EventSource | null = null
+
+export function closeGlobalSse(): void {
+  if (!globalEventSource) return
+  try {
+    globalEventSource.close()
+  } catch {
+    // ignore
+  }
+  globalEventSource = null
+}
 
 export function useNotifications() {
   const isConnected = useState<boolean>('notifications_sse_connected', () => false)
@@ -70,15 +75,8 @@ export function useNotifications() {
   }
 
   const closeSse = () => {
-    if (globalEventSource) {
-      try {
-        globalEventSource.close()
-      } catch (err) {
-        // ignore
-      }
-      globalEventSource = null
-      isConnected.value = false
-    }
+    closeGlobalSse()
+    isConnected.value = false
   }
 
   const initSse = () => {

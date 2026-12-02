@@ -1,4 +1,4 @@
-import type { NotificationItem } from '~/composables/useNotifications'
+import type { NotificationItem } from '~/types/notification'
 
 export interface ResolvedNotificationRoute {
   path: string

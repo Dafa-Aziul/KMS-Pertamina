@@ -17,11 +17,46 @@ let panelSyncTimer: ReturnType<typeof setTimeout> | null = null
 let panelRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let stopPanelWatcher: (() => void) | null = null
 
+function clearTourTimers(): void {
+  if (autoTourTimer) {
+    clearTimeout(autoTourTimer)
+    autoTourTimer = null
+  }
+  if (panelSyncTimer) {
+    clearTimeout(panelSyncTimer)
+    panelSyncTimer = null
+  }
+  if (panelRefreshTimer) {
+    clearTimeout(panelRefreshTimer)
+    panelRefreshTimer = null
+  }
+}
+
+function cleanupPanelWatcher(): void {
+  if (stopPanelWatcher) {
+    stopPanelWatcher()
+    stopPanelWatcher = null
+  }
+}
+
+export function destroyActiveTourInstance(): void {
+  clearTourTimers()
+  cleanupPanelWatcher()
+  if (!activeDriver) return
+  const instance = activeDriver
+  activeDriver = null
+  try {
+    instance.destroy()
+  } catch {
+    // ignore if already destroyed
+  }
+}
+
 function getStorageKey(userId: string, tourKey: TourKey): string {
   return `${STORAGE_PREFIX}:${userId}:${tourKey}`
 }
 
-function hasSeenTour(userId: string, tourKey: TourKey): boolean {
+function hasSeenTourLocal(userId: string, tourKey: TourKey): boolean {
   if (!import.meta.client) return true
   try {
     return window.localStorage.getItem(getStorageKey(userId, tourKey)) === '1'
@@ -30,7 +65,7 @@ function hasSeenTour(userId: string, tourKey: TourKey): boolean {
   }
 }
 
-function markTourSeen(userId: string, tourKey: TourKey): void {
+function markTourSeenLocal(userId: string, tourKey: TourKey): void {
   if (!import.meta.client) return
   try {
     window.localStorage.setItem(getStorageKey(userId, tourKey), '1')
@@ -70,8 +105,38 @@ function getPanelSyncDelay(panel: TourInteractivePanel, isOpening: boolean): num
 
 export function useProductTour() {
   const route = useRoute()
+  const { fetchApi } = useApi()
   const { user, isSuperAdmin, hasPermission } = useAuth()
   const pageContext = useState<PageTourContext>('kms_page_tour_context', () => ({}))
+
+  const hasSeenTour = (userId: string, tourKey: TourKey): boolean => {
+    if (!import.meta.client) return true
+    const serverTours = user.value?.completed_tours
+    if (Array.isArray(serverTours) && serverTours.includes(tourKey)) {
+      return true
+    }
+    return hasSeenTourLocal(userId, tourKey)
+  }
+
+  const markTourSeen = (userId: string, tourKey: TourKey): void => {
+    markTourSeenLocal(userId, tourKey)
+    const current = Array.isArray(user.value?.completed_tours) ? user.value!.completed_tours : []
+    const alreadySavedOnServer = current.includes(tourKey)
+    if (user.value && !alreadySavedOnServer) {
+      user.value = {
+        ...user.value,
+        completed_tours: [...current, tourKey],
+      }
+    }
+    if (!alreadySavedOnServer) {
+      fetchApi('/auth/tour-progress', {
+        method: 'PATCH',
+        body: { action: 'complete', tour_key: tourKey },
+      }).catch(() => {
+        // Fallback already persisted in localStorage
+      })
+    }
+  }
 
   const isSearchOpen = useState<boolean>('kms_header_search_open', () => false)
   const isNotifOpen = useState<boolean>('kms_header_notif_open', () => false)
@@ -132,40 +197,11 @@ export function useProductTour() {
     }
   }
 
-  const clearTourTimers = () => {
-    if (autoTourTimer) {
-      clearTimeout(autoTourTimer)
-      autoTourTimer = null
-    }
-    if (panelSyncTimer) {
-      clearTimeout(panelSyncTimer)
-      panelSyncTimer = null
-    }
-    if (panelRefreshTimer) {
-      clearTimeout(panelRefreshTimer)
-      panelRefreshTimer = null
-    }
-  }
-
-  const cleanupPanelWatcher = () => {
-    if (stopPanelWatcher) {
-      stopPanelWatcher()
-      stopPanelWatcher = null
-    }
-  }
-
   const destroyActiveTour = () => {
-    clearTourTimers()
-    cleanupPanelWatcher()
-    if (!activeDriver) return
-    closeAllInteractivePanels()
-    const instance = activeDriver
-    activeDriver = null
-    try {
-      instance.destroy()
-    } catch {
-      // ignore if already destroyed
+    if (activeDriver) {
+      closeAllInteractivePanels()
     }
+    destroyActiveTourInstance()
   }
 
   const resolveStepEntries = (
@@ -424,7 +460,7 @@ export function useProductTour() {
     return started
   }
 
-  const resetAllTours = (): number => {
+  const resetAllTours = async (): Promise<number> => {
     if (!import.meta.client) return 0
     const userId = user.value?.id
     if (!userId) return 0
@@ -446,7 +482,42 @@ export function useProductTour() {
     } catch {
       // ignore storage errors
     }
+
+    if (user.value) {
+      user.value = {
+        ...user.value,
+        completed_tours: [],
+      }
+    }
+
+    try {
+      await fetchApi('/auth/tour-progress', {
+        method: 'PATCH',
+        body: { action: 'reset' },
+      })
+    } catch {
+      // ignore network errors during reset
+    }
+
     return removed
+  }
+
+  const useAutoTourOnReady = (
+    tourKey: TourKey,
+    isReady: () => boolean,
+    getContext?: () => PageTourContext
+  ): void => {
+    let triggered = false
+    watch(
+      isReady,
+      (ready) => {
+        if (!triggered && ready) {
+          triggered = true
+          triggerAutoTour(tourKey, getContext?.())
+        }
+      },
+      { immediate: true }
+    )
   }
 
   return {
@@ -455,6 +526,7 @@ export function useProductTour() {
     destroyActiveTour,
     startTour,
     triggerAutoTour,
+    useAutoTourOnReady,
     startCurrentPageTour,
     resetAllTours,
   }

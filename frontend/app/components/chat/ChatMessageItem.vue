@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, onUnmounted } from 'vue'
 import { marked } from 'marked'
-import { FileText, Layers, ExternalLink, Bot } from 'lucide-vue-next'
+import { FileText, Layers, ExternalLink, Bot, BookOpen } from 'lucide-vue-next'
 import type { ChatMessage, AiCitationDto } from '~/types/chat'
-import { sanitizeHtml } from '~/utils/sanitize'
+import { sanitizeHtml, injectCitationBadges } from '~/utils/sanitize'
 
 const props = defineProps<{
   message: ChatMessage
@@ -11,9 +11,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'citation-click', cite: AiCitationDto): void
+  (e: 'open-sources', citations: AiCitationDto[]): void
 }>()
 
-// Configure marked for clean enterprise typography
 marked.setOptions({
   gfm: true,
   breaks: true,
@@ -23,16 +23,74 @@ const renderedHtml = computed(() => {
   if (!props.message.content) return ''
   try {
     let rawHtml = marked.parse(props.message.content) as string
-
-    // Replace citation tags like [1] or [2] with subtle inline index badges
-    rawHtml = rawHtml.replace(/\[(\d+)\]/g, (_match, p1) => {
-      return `<span class="inline-citation-badge" data-cite-index="${p1}">[${p1}]</span>`
-    })
-
+    const validIndices = new Set((props.message.citations || []).map((c) => c.index))
+    rawHtml = injectCitationBadges(rawHtml, validIndices)
     return sanitizeHtml(rawHtml)
   } catch {
     return sanitizeHtml(props.message.content)
   }
+})
+
+// Hover popover state for inline [1] citation badges
+const hoveredCite = ref<AiCitationDto | null>(null)
+const popoverPos = ref<{ top: number; left: number }>({ top: 0, left: 0 })
+let hideTimer: ReturnType<typeof setTimeout> | null = null
+
+const findCitationByIndex = (idxStr: string | null): AiCitationDto | null => {
+  if (!idxStr || !props.message.citations?.length) return null
+  const idx = Number(idxStr)
+  return props.message.citations.find((c) => c.index === idx) || null
+}
+
+const cancelHide = () => {
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+}
+
+const scheduleHide = () => {
+  cancelHide()
+  hideTimer = setTimeout(() => {
+    hoveredCite.value = null
+  }, 150)
+}
+
+const handleMarkdownMouseOver = (e: MouseEvent) => {
+  const target = (e.target as HTMLElement | null)?.closest?.('[data-cite-index]') as HTMLElement | null
+  if (!target) return
+  const cite = findCitationByIndex(target.getAttribute('data-cite-index'))
+  if (!cite) return
+
+  cancelHide()
+  const rect = target.getBoundingClientRect()
+  const cardWidth = 264
+  const clampedLeft = Math.max(12, Math.min(rect.left + rect.width / 2 - cardWidth / 2, window.innerWidth - cardWidth - 12))
+  const showBelow = rect.top < 140
+  popoverPos.value = {
+    top: showBelow ? rect.bottom + 6 : rect.top - 6,
+    left: clampedLeft,
+  }
+  hoveredCite.value = cite
+}
+
+const handleMarkdownMouseOut = (e: MouseEvent) => {
+  const target = (e.target as HTMLElement | null)?.closest?.('[data-cite-index]')
+  if (target) scheduleHide()
+}
+
+const handleMarkdownClick = (e: MouseEvent) => {
+  const target = (e.target as HTMLElement | null)?.closest?.('[data-cite-index]') as HTMLElement | null
+  if (!target) return
+  const cite = findCitationByIndex(target.getAttribute('data-cite-index'))
+  if (cite) {
+    hoveredCite.value = null
+    emit('citation-click', cite)
+  }
+}
+
+onUnmounted(() => {
+  cancelHide()
 })
 </script>
 
@@ -52,7 +110,7 @@ const renderedHtml = computed(() => {
       </div>
     </div>
 
-    <!-- AI ASSISTANT RESPONSE (Clean, unboxed enterprise layout) -->
+    <!-- AI ASSISTANT RESPONSE -->
     <div
       v-else
       class="w-full text-[#172B45] text-[12.5px] leading-relaxed break-words py-0.5"
@@ -82,56 +140,73 @@ const renderedHtml = computed(() => {
         <span>Mencari rujukan knowledge & menyusun jawaban...</span>
       </div>
 
-      <!-- Rendered Markdown Body -->
+      <!-- Rendered Markdown Body with Inline Citation Hover/Click + Typing Cursor -->
       <div
         v-else
         class="chat-markdown text-[13px] leading-relaxed text-[#172B45]"
+        :class="{ 'is-streaming-cursor': message.isStreaming }"
+        @mouseover="handleMarkdownMouseOver"
+        @mouseout="handleMarkdownMouseOut"
+        @click="handleMarkdownClick"
         v-html="renderedHtml"
       ></div>
 
-      <!-- Timestamp -->
-      <div v-if="message.timestamp && !message.isStreaming" class="mt-1.5 text-[10px] text-[#718096] font-mono">
-        {{ message.timestamp }}
-      </div>
-
-      <!-- KNOWLEDGE CITATIONS (Sumber Referensi Dokumen) -->
+      <!-- Compact Footer: Timestamp + Single Sources Pool Pill (Shown after typing completes) -->
       <div
-        v-if="message.citations && message.citations.length > 0"
-        class="mt-3 pt-2.5 border-t border-[#E5EAF0] space-y-1.5"
+        v-if="!message.isStreaming && (message.timestamp || (message.citations && message.citations.length > 0))"
+        class="mt-2 flex items-center justify-between gap-2"
       >
-        <div class="flex items-center justify-between text-[11px] font-semibold text-[#718096]">
-          <span>Sumber Knowledge ({{ message.citations.length }})</span>
-        </div>
+        <span v-if="message.timestamp" class="text-[10px] text-[#718096] font-mono">
+          {{ message.timestamp }}
+        </span>
+        <span v-else></span>
 
-        <div class="grid grid-cols-1 gap-1.5">
-          <button
-            v-for="cite in message.citations"
-            :key="cite.index"
-            type="button"
-            @click="emit('citation-click', cite)"
-            class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#E5EAF0] bg-[#F5F7FA] hover:bg-[#FFFFFF] hover:border-[#0066B3] text-left transition group cursor-pointer"
-            :title="`Buka rujukan: ${cite.label}`"
-          >
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-4 h-4 rounded bg-[#0066B3]/10 text-[#0066B3] text-[10px] font-bold flex items-center justify-center shrink-0 group-hover:bg-[#0066B3] group-hover:text-white transition">
-                {{ cite.index }}
-              </span>
-              <FileText v-if="cite.reference_type === 'DOCUMENT'" class="w-3.5 h-3.5 text-[#718096] group-hover:text-[#0066B3] shrink-0 transition" />
-              <Layers v-else class="w-3.5 h-3.5 text-[#718096] group-hover:text-[#0066B3] shrink-0 transition" />
-              <div class="min-w-0">
-                <p class="text-xs font-medium text-[#172B45] truncate group-hover:text-[#0066B3] transition">
-                  {{ cite.label }}
-                </p>
-                <p class="text-[10px] text-[#718096] truncate">
-                  {{ cite.application_name }} • Tab {{ cite.section_tab }}
-                </p>
-              </div>
-            </div>
-            <ExternalLink class="w-3 h-3 text-[#718096] group-hover:text-[#0066B3] shrink-0 transition" />
-          </button>
-        </div>
+        <button
+          v-if="message.citations && message.citations.length > 0"
+          type="button"
+          @click="emit('open-sources', message.citations)"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#DCE5F0] bg-[#F8FAFC] hover:bg-[#F0F7FF] hover:border-[#0066B3] text-[11px] font-semibold text-[#172B45] hover:text-[#0066B3] transition cursor-pointer"
+          title="Lihat semua sumber referensi"
+        >
+          <BookOpen class="w-3 h-3 text-[#0066B3]" />
+          <span>{{ message.citations.length }} Sumber</span>
+        </button>
       </div>
     </div>
+
+    <!-- Floating Hover Popover for Inline Citation [1] -->
+    <Teleport to="body">
+      <div
+        v-if="hoveredCite"
+        :style="{
+          top: `${popoverPos.top}px`,
+          left: `${popoverPos.left}px`,
+          transform: popoverPos.top < 146 ? 'translateY(0)' : 'translateY(-100%)',
+        }"
+        @mouseenter="cancelHide"
+        @mouseleave="scheduleHide"
+        @click="emit('citation-click', hoveredCite); hoveredCite = null"
+        class="fixed z-[70] w-[264px] rounded-xl border border-slate-200 bg-white p-3 shadow-lg cursor-pointer transition hover:border-[#0066B3]"
+      >
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[#0066B3]">
+            <span class="w-4 h-4 rounded bg-[#0066B3] text-white inline-flex items-center justify-center text-[10px]">
+              {{ hoveredCite.index }}
+            </span>
+            <FileText v-if="hoveredCite.reference_type === 'DOCUMENT'" class="w-3 h-3" />
+            <Layers v-else class="w-3 h-3" />
+            <span>{{ hoveredCite.reference_type === 'DOCUMENT' ? 'Dokumen' : 'Seksi Dokumentasi' }}</span>
+          </div>
+          <ExternalLink class="w-3 h-3 text-slate-400 shrink-0" />
+        </div>
+        <p class="text-xs font-bold text-slate-800 leading-snug line-clamp-2">
+          {{ hoveredCite.label }}
+        </p>
+        <p class="mt-1 text-[11px] text-slate-500 truncate">
+          {{ hoveredCite.application_name }} • Tab {{ hoveredCite.section_tab }}
+        </p>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -219,7 +294,7 @@ const renderedHtml = computed(() => {
 .chat-markdown h2 { font-size: 1.05em; }
 .chat-markdown h3 { font-size: 0.95em; }
 
-/* Subtle in-text citation marker */
+/* Interactive in-text citation badge */
 .inline-citation-badge {
   display: inline-flex;
   align-items: center;
@@ -233,5 +308,33 @@ const renderedHtml = computed(() => {
   padding: 0 4px;
   margin: 0 1px;
   vertical-align: middle;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.inline-citation-badge:hover {
+  background-color: #0066B3;
+  border-color: #0066B3;
+  color: #ffffff;
+}
+
+/* Subtle blinking typing cursor while streaming */
+.chat-markdown.is-streaming-cursor > :last-child::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.15em;
+  background-color: #0066B3;
+  animation: kms-caret-blink 0.9s steps(1, end) infinite;
+}
+@keyframes kms-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-markdown.is-streaming-cursor > :last-child::after {
+    animation: none;
+  }
 }
 </style>

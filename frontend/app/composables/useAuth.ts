@@ -1,4 +1,7 @@
 import { useQueryClient } from '@tanstack/vue-query'
+import { closeGlobalSse } from '~/composables/useNotifications'
+import { resetGlobalAiChat } from '~/composables/useAiChat'
+import { destroyActiveTourInstance } from '~/composables/useProductTour'
 
 export interface AuthUser {
   id: string
@@ -11,12 +14,19 @@ export interface AuthUser {
   job_title: string
   status: string
   is_active: boolean
+  completed_tours?: string[]
 }
 
 export function useAuth() {
   const user = useState<AuthUser | null>('auth_user', () => null)
   const permissions = useState<string[]>('auth_permissions', () => [])
   const isChecking = useState<boolean>('auth_checking', () => true)
+  const sseConnected = useState<boolean>('notifications_sse_connected', () => false)
+  const aiMessages = useState<any[]>('kms_ai_chat_messages', () => [])
+  const aiGenerating = useState<boolean>('kms_ai_chat_generating', () => false)
+  const aiError = useState<string>('kms_ai_chat_error', () => '')
+  const aiOpen = useState<boolean>('kms_ai_chat_open', () => false)
+  const pendingApprovalsCount = useState<number>('global_pending_approvals_count', () => 0)
 
   const { fetchApi } = useApi()
   let queryClient: any = null
@@ -69,19 +79,17 @@ export function useAuth() {
   }
 
   const logout = async () => {
-    // Immediately terminate SSE socket connection and clear user-scoped AI chat state
-    try {
-      const { resetNotificationsState } = useNotifications()
-      resetNotificationsState()
-    } catch {}
-    try {
-      const { clearChat } = useAiChat()
-      clearChat()
-    } catch {}
-    try {
-      const { destroyActiveTour } = useProductTour()
-      destroyActiveTour()
-    } catch {}
+    const currentUserId = user.value?.id
+    // Terminate SSE, wipe AI chat, stop active tour, and reset badge without calling setup-only composables
+    closeGlobalSse()
+    sseConnected.value = false
+    resetGlobalAiChat(currentUserId)
+    aiMessages.value = []
+    aiGenerating.value = false
+    aiError.value = ''
+    aiOpen.value = false
+    destroyActiveTourInstance()
+    pendingApprovalsCount.value = 0
 
     try {
       await fetchApi('/auth/logout', { method: 'POST' })

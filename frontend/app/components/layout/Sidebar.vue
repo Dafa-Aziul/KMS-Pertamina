@@ -25,17 +25,25 @@ const canAccessAudit = computed(() => {
   return hasPermission('APPROVAL_VIEW_LOGS') || hasPermission('APPROVAL_VERIFY_INTEGRITY')
 })
 
-onMounted(async () => {
-  if (!user.value) return
-  try {
-    const res = await fetchApi<any>('/approvals/pending?mode=my_turn')
-    if (res.success && res.data) {
-      pendingApprovalsCount.value = Array.isArray(res.data) ? res.data.length : (res.data.items?.length || 0)
+watch(
+  () => user.value?.id,
+  async (uid) => {
+    if (!import.meta.client) return
+    if (!uid) {
+      pendingApprovalsCount.value = 0
+      return
     }
-  } catch (err) {
-    // silently catch fallback
-  }
-})
+    try {
+      const res = await fetchApi<any>('/approvals/pending?mode=my_turn')
+      if (res.success && res.data) {
+        pendingApprovalsCount.value = Array.isArray(res.data) ? res.data.length : (res.data.items?.length || 0)
+      }
+    } catch {
+      // silently catch fallback
+    }
+  },
+  { immediate: true }
+)
 
 const isActive = (path: string) => {
   if (path === '/') {

@@ -17,7 +17,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   // Pemetaan proteksi rute administrasi sesuai Sidebar PBAC
-  if (to.path.startsWith('/functions')) {
+  if (to.path.startsWith('/approvals/audit')) {
+    if (!isSuperAdmin.value && !hasPermission('APPROVAL_VIEW_LOGS') && !hasPermission('APPROVAL_VERIFY_INTEGRITY')) {
+      return navigateTo('/403', { replace: true })
+    }
+  } else if (to.path.startsWith('/functions')) {
     if (!isSuperAdmin.value && !hasPermission('FUNCTION_VIEW')) {
       return navigateTo('/403', { replace: true })
     }

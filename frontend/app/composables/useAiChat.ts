@@ -1,13 +1,44 @@
 import type { ChatMessage, AiCitationDto, ChatStreamFrame } from '~/types/chat'
-import { getApiBaseUrl } from '~/composables/useApi'
+import { getApiBaseUrl, triggerBlobDownload } from '~/composables/useApi'
 
 const STORAGE_KEY_PREFIX = 'kms_ai_chat_history_v1'
 const MAX_MESSAGES = 50
 const SLIDING_WINDOW = 4
 
-// Module-level singleton AbortController to allow cancellation across any component instance
+// Module-level singleton AbortController & typing timer to allow cancellation across any component instance
 let globalActiveAbortController: AbortController | null = null
 let globalAbortedByTimeout = false
+let globalTypingTimer: ReturnType<typeof setInterval> | null = null
+let globalPendingTokens: string[] = []
+let globalResolveTyping: (() => void) | null = null
+
+const stopTypingLoop = () => {
+  if (globalTypingTimer) {
+    clearInterval(globalTypingTimer)
+    globalTypingTimer = null
+  }
+  globalPendingTokens = []
+  if (globalResolveTyping) {
+    const resolve = globalResolveTyping
+    globalResolveTyping = null
+    resolve()
+  }
+}
+
+export function resetGlobalAiChat(userId?: string | null): void {
+  if (globalActiveAbortController) {
+    globalAbortedByTimeout = false
+    globalActiveAbortController.abort()
+    globalActiveAbortController = null
+  }
+  stopTypingLoop()
+  if (typeof window !== 'undefined') {
+    try {
+      if (userId) localStorage.removeItem(`${STORAGE_KEY_PREFIX}_${userId}`)
+      localStorage.removeItem(STORAGE_KEY_PREFIX)
+    } catch {}
+  }
+}
 
 export function useAiChat() {
   const router = useRouter()
@@ -62,18 +93,10 @@ export function useAiChat() {
   }
 
   const clearChat = () => {
-    if (isGenerating.value) {
-      stopGenerating()
-    }
+    resetGlobalAiChat(user.value?.id)
+    isGenerating.value = false
     messages.value = []
     errorMessage.value = ''
-    if (typeof window !== 'undefined') {
-      const key = getStorageKey()
-      try {
-        if (key) localStorage.removeItem(key)
-        localStorage.removeItem(STORAGE_KEY_PREFIX)
-      } catch {}
-    }
   }
 
   const stopGenerating = () => {
@@ -82,6 +105,7 @@ export function useAiChat() {
       globalActiveAbortController.abort()
       globalActiveAbortController = null
     }
+    stopTypingLoop()
     isGenerating.value = false
     const lastMsg = messages.value[messages.value.length - 1]
     if (lastMsg && lastMsg.role === 'assistant') {
@@ -121,14 +145,7 @@ export function useAiChat() {
     }
 
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `KMS-Tanya-Jawab-${dateStr}.md`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
+    triggerBlobDownload(blob, `KMS-Tanya-Jawab-${dateStr}.md`)
   }
 
   const handleCitationClick = async (cite: AiCitationDto) => {
@@ -203,12 +220,17 @@ export function useAiChat() {
 
     globalActiveAbortController = new AbortController()
     globalAbortedByTimeout = false
-    const timeoutId = setTimeout(() => {
-      if (globalActiveAbortController) {
-        globalAbortedByTimeout = true
-        globalActiveAbortController.abort()
-      }
-    }, 25000)
+    let timeoutId: ReturnType<typeof setTimeout> | null = null
+    const resetInactivityTimeout = () => {
+      if (timeoutId) clearTimeout(timeoutId)
+      timeoutId = setTimeout(() => {
+        if (globalActiveAbortController) {
+          globalAbortedByTimeout = true
+          globalActiveAbortController.abort()
+        }
+      }, 25000)
+    }
+    resetInactivityTimeout()
 
     try {
       const baseUrl = getApiBaseUrl()
@@ -241,12 +263,29 @@ export function useAiChat() {
 
       const decoder = new TextDecoder('utf-8')
       let buffer = ''
+      let streamEnded = false
 
       const targetAiMsg = messages.value.find((m) => m.id === aiMsgId)!
+
+      // Adaptive word-by-word typing loop (1-4 words/tick depending on queue length)
+      stopTypingLoop()
+      const typingDonePromise = new Promise<void>((resolve) => {
+        globalResolveTyping = resolve
+        globalTypingTimer = setInterval(() => {
+          if (globalPendingTokens.length > 0) {
+            const q = globalPendingTokens.length
+            const batchSize = q > 90 ? 4 : q > 40 ? 3 : q > 15 ? 2 : 1
+            targetAiMsg.content += globalPendingTokens.splice(0, batchSize).join('')
+          } else if (streamEnded) {
+            stopTypingLoop()
+          }
+        }, 22)
+      })
 
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
+        resetInactivityTimeout()
 
         buffer += decoder.decode(value, { stream: true })
         const lines = buffer.split('\n\n')
@@ -263,18 +302,30 @@ export function useAiChat() {
             if (frame.type === 'sources') {
               targetAiMsg.citations = frame.citations || []
             } else if (frame.type === 'chunk') {
-              targetAiMsg.content += frame.text || ''
+              const incoming = frame.text || ''
+              if (incoming) {
+                const tokens = incoming.match(/\S+\s*|\s+/g) || [incoming]
+                globalPendingTokens.push(...tokens)
+              }
             } else if (frame.type === 'done') {
-              targetAiMsg.isStreaming = false
+              streamEnded = true
             } else if (frame.type === 'error') {
               errorMessage.value = frame.message || 'Terjadi kesalahan pada layanan AI.'
-              targetAiMsg.isStreaming = false
+              streamEnded = true
+              stopTypingLoop()
             }
           } catch {
             // Ignore partial/malformed JSON chunks in buffer
           }
         }
       }
+
+      if (timeoutId) {
+        clearTimeout(timeoutId)
+        timeoutId = null
+      }
+      streamEnded = true
+      await typingDonePromise
 
       targetAiMsg.isStreaming = false
       persistMessages()
@@ -304,7 +355,8 @@ export function useAiChat() {
       }
       persistMessages()
     } finally {
-      clearTimeout(timeoutId)
+      if (timeoutId) clearTimeout(timeoutId)
+      stopTypingLoop()
       isGenerating.value = false
       globalActiveAbortController = null
       globalAbortedByTimeout = false
