@@ -174,10 +174,7 @@ export function useBreadcrumbs() {
       return [root, { label: 'Pengguna & Scoping', current: true }]
     }
 
-    // 8. Favorites, Notifications & Mindmap redirect
-    if (path === '/favorites') {
-      return [root, { label: 'Favorit', current: true }]
-    }
+    // 8. Notifications & Mindmap redirect
     if (path === '/notifications') {
       return [root, { label: 'Notifikasi', current: true }]
     }
