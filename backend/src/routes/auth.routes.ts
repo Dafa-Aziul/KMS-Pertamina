@@ -19,4 +19,6 @@ authRouter.get('/me', authGuard, standardReadLimiter, AuthController.me);
 
 authRouter.patch('/change-password', authGuard, passwordChangeLimiter, AuthController.changePassword);
 
+authRouter.patch('/tour-progress', authGuard, standardWriteLimiter, AuthController.updateTourProgress);
+
 export default authRouter;

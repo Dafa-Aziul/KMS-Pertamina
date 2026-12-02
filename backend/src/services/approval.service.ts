@@ -462,7 +462,11 @@ export class ApprovalService {
 
   // Verify cryptographic integrity
 
-  static async verifyVersionIntegrity(versionId: string, actor?: UserSession) {
+  static async verifyVersionIntegrity(
+    versionId: string,
+    actor?: UserSession,
+    options?: { notifyOnTamper?: boolean }
+  ) {
     const version = await prisma.application_versions.findFirst({
       where: {
         id: versionId,
@@ -501,7 +505,7 @@ export class ApprovalService {
     const isVerified = isSnapshotIntact && allFilesIntact;
 
     // Trigger security alert if tampering is detected
-    if (!isVerified) {
+    if (!isVerified && (options?.notifyOnTamper ?? true)) {
       await NotificationHelper.notifySecurityTamperAlert(versionId, actor);
     }
 

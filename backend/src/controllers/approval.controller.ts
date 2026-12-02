@@ -79,7 +79,10 @@ export class ApprovalController {
   static async verifyIntegrity(req: Request, res: Response, next: NextFunction) {
     try {
       const { versionId } = req.params;
-      const result = await ApprovalService.verifyVersionIntegrity(versionId, req.user);
+      const notifyOnTamper = req.query.notify !== 'false';
+      const result = await ApprovalService.verifyVersionIntegrity(versionId, req.user, {
+        notifyOnTamper
+      });
 
       const message = result.is_verified
         ? 'Verifikasi kriptografi valid: tidak ditemukan modifikasi ilegal pada snapshot dokumen maupun berkas fisik.'

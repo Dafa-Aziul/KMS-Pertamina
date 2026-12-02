@@ -5,7 +5,7 @@ import { env } from '@/config/env';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { AppError } from '@/utils/app-error';
 import { RbacMapper, AuthResponseDto } from '@/mappers';
-import { LoginInput, ChangePasswordInput } from '@/validations/auth.validation';
+import { LoginInput, ChangePasswordInput, UpdateTourProgressInput } from '@/validations/auth.validation';
 
 export class AuthService {
   static async login(input: LoginInput): Promise<AuthResponseDto> {
@@ -101,6 +101,40 @@ export class AuthService {
       where: { id: userId },
       data: { password: hashedPassword }
     });
+  }
+
+  static async updateTourProgress(
+    userId: string,
+    input: UpdateTourProgressInput
+  ): Promise<string[]> {
+    const user = await prisma.users.findUnique({
+      where: { id: userId },
+      select: { id: true, status: true, completed_tours: true }
+    });
+
+    if (!user) {
+      throw AppError.notFound('USER_NOT_FOUND', 'Pengguna tidak ditemukan.');
+    }
+
+    if (user.status !== 'ACTIVE') {
+      throw AppError.forbidden('ACCOUNT_DEACTIVATED', 'Akun pengguna berstatus tidak aktif.');
+    }
+
+    const current = Array.isArray(user.completed_tours)
+      ? user.completed_tours.filter((v): v is string => typeof v === 'string')
+      : [];
+
+    const nextTours =
+      input.action === 'reset'
+        ? []
+        : Array.from(new Set([...current, input.tour_key]));
+
+    await prisma.users.update({
+      where: { id: userId },
+      data: { completed_tours: nextTours }
+    });
+
+    return nextTours;
   }
 }
 

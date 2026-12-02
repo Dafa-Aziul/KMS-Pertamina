@@ -72,6 +72,9 @@ export const linkItemSchema = z.object({
     .trim()
     .url({ message: 'Format URL tidak valid.' })
     .max(255)
+    .refine((v) => /^https?:\/\//i.test(v), {
+      message: 'URL tautan harus menggunakan protokol http:// atau https://.'
+    })
 });
 
 export const batchReplaceLinksSchema = z.object({
@@ -131,7 +134,15 @@ export const createFeatureFlowSchema = z.object({
     .trim()
     .min(2)
     .max(50),
-  source_url: z.string().trim().max(255).optional().nullable(),
+  source_url: z
+    .string()
+    .trim()
+    .max(255)
+    .refine((v) => !v || /^https?:\/\//i.test(v), {
+      message: 'URL sumber harus menggunakan protokol http:// atau https://.'
+    })
+    .optional()
+    .nullable(),
   preview_url: z.string().trim().max(255).optional(),
   description: z.string().trim().optional().nullable()
 });

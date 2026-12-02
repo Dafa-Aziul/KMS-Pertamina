@@ -42,3 +42,28 @@ export const changePasswordSchema = z
   });
 
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+const VALID_TOUR_KEYS = [
+  'dashboard',
+  'projects',
+  'project-detail',
+  'application-detail',
+  'approvals',
+  'audit',
+  'functions',
+  'roles',
+  'users',
+  'global'
+] as const;
+
+export const updateTourProgressSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('complete'),
+    tour_key: z.enum(VALID_TOUR_KEYS)
+  }),
+  z.object({
+    action: z.literal('reset')
+  })
+]);
+
+export type UpdateTourProgressInput = z.infer<typeof updateTourProgressSchema>;
