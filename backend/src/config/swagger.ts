@@ -735,7 +735,7 @@ export const swaggerSpec = {
           source_url: { type: 'string', nullable: true, example: 'https://mermaid.live/kms' },
           preview_url: { type: 'string' },
           description: { type: 'string', nullable: true },
-          image: { type: 'string', format: 'binary', description: 'File gambar diagram alur' }
+          image: { type: 'string', format: 'binary', description: 'File gambar Activity Diagram' }
         }
       },
       CreateFeatureScreenRequest: {
@@ -2087,7 +2087,7 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/features/{featureId}/flows': {
       post: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Tambah Diagram Alur Fitur (multipart field: image, Max 10MB)',
+        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Tambah Activity Diagram Fitur (multipart field: image, Max 10MB)',
         parameters: [
           ...appVersionParams,
           { name: 'featureId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
@@ -2097,7 +2097,7 @@ export const swaggerSpec = {
           content: { 'multipart/form-data': { schema: refSchema('CreateFeatureFlowRequest') } }
         },
         responses: {
-          201: okResponse('Diagram alur proses fitur berhasil ditambahkan.', refSchema('FeatureFlowDto')),
+          201: okResponse('Activity Diagram fitur berhasil ditambahkan.', refSchema('FeatureFlowDto')),
           400: commonErrorResponses[400],
           422: commonErrorResponses[422]
         }
@@ -2106,14 +2106,14 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/features/{featureId}/flows/{flowId}': {
       delete: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Hapus Diagram Alur Fitur',
+        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Hapus Activity Diagram Fitur',
         parameters: [
           ...appVersionParams,
           { name: 'featureId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
           { name: 'flowId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
         ],
         responses: {
-          200: okResponse('Diagram alur proses fitur berhasil dihapus.', { type: 'object', nullable: true, example: null }),
+          200: okResponse('Activity Diagram fitur berhasil dihapus.', { type: 'object', nullable: true, example: null }),
           404: commonErrorResponses[404],
           422: commonErrorResponses[422]
         }

@@ -519,7 +519,7 @@ export class DocumentationService {
       : input.preview_url;
 
     if (!previewUrl) {
-      throw AppError.badRequest('PREVIEW_REQUIRED', 'Gambar diagram alur wajib disertakan.');
+      throw AppError.badRequest('PREVIEW_REQUIRED', 'Gambar Activity Diagram wajib disertakan.');
     }
 
     return await prisma.feature_flows.create({
@@ -540,7 +540,7 @@ export class DocumentationService {
     const flow = await prisma.feature_flows.findFirst({
       where: { id: flowId, feature_id: featureId, feature: { application_version_id: versionId } }
     });
-    if (!flow) throw AppError.notFound('FLOW_NOT_FOUND', 'Diagram alur fitur tidak ditemukan.');
+    if (!flow) throw AppError.notFound('FLOW_NOT_FOUND', 'Activity Diagram fitur tidak ditemukan.');
 
     await prisma.feature_flows.delete({ where: { id: flowId } });
     const versionPublicPrefix = `/storage/public/applications/${appId}/versions/${versionId}/`;

@@ -217,7 +217,7 @@ export class DocumentationController {
         validated,
         req.file?.filename
       );
-      return ApiResponse.success(res, 'Diagram alur proses fitur berhasil ditambahkan.', data, 201);
+      return ApiResponse.success(res, 'Activity Diagram fitur berhasil ditambahkan.', data, 201);
     } catch (error) {
       cleanupUploadedFiles(req);
       next(error);
@@ -228,7 +228,7 @@ export class DocumentationController {
     try {
       const { appId, versionId, featureId, flowId } = req.params;
       await DocumentationService.deleteFeatureFlow(appId, versionId, featureId, flowId);
-      return ApiResponse.success(res, 'Diagram alur proses fitur berhasil dihapus.', null);
+      return ApiResponse.success(res, 'Activity Diagram fitur berhasil dihapus.', null);
     } catch (error) {
       next(error);
     }

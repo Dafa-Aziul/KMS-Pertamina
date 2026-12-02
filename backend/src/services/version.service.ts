@@ -8,8 +8,10 @@ import { CreateVersionInput } from '@/validations/application.validation';
 import { copyVersionFiles, deleteDirectorySafe } from '@/utils/file-hash';
 import { ApplicationMapper } from '@/mappers';
 import { VersionHelper } from '@/helpers/version.helper';
+import { VersionDiffHelper } from '@/helpers/version-diff.helper';
 import { ApprovalHelper } from '@/helpers/approval.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
+import { DocumentationService } from '@/services/documentation.service';
 
 export class VersionService {
   static async listVersions(appId: string, pagination: PaginationParams, statusFilter?: string) {
@@ -73,6 +75,29 @@ export class VersionService {
         action_at: log.action_at
       }))
     };
+  }
+
+  static async compareVersions(appId: string, baseVersionId: string, targetVersionId: string) {
+    if (!baseVersionId || !targetVersionId) {
+      throw AppError.badRequest(
+        'MISSING_VERSION_PARAMS',
+        'Parameter query base dan target wajib diisi untuk membandingkan versi.'
+      );
+    }
+
+    if (baseVersionId === targetVersionId) {
+      throw AppError.badRequest(
+        'SAME_VERSION_COMPARE',
+        'Versi pembanding (base) dan versi target harus berbeda.'
+      );
+    }
+
+    const [baseData, targetData] = await Promise.all([
+      DocumentationService.getAllSections(appId, baseVersionId),
+      DocumentationService.getAllSections(appId, targetVersionId)
+    ]);
+
+    return VersionDiffHelper.computeDiff(baseData, targetData);
   }
 
   static async addVersion(appId: string, input: CreateVersionInput, user: UserSession) {

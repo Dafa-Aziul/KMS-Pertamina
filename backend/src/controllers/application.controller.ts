@@ -179,6 +179,24 @@ export class ApplicationController {
     }
   }
 
+  static async compareVersions(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { appId } = req.params;
+      const base = String(req.query.base || '').trim();
+      const target = String(req.query.target || '').trim();
+
+      const data = await VersionService.compareVersions(appId, base, target);
+
+      return ApiResponse.success(
+        res,
+        'Perbandingan antar versi berhasil dihitung.',
+        data
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async getVersionById(req: Request, res: Response, next: NextFunction) {
     try {
       const { appId, versionId } = req.params;

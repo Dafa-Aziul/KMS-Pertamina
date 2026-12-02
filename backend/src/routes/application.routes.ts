@@ -105,6 +105,14 @@ router.get(
 );
 
 router.get(
+  '/:appId/versions/compare',
+  standardReadLimiter,
+  requireResourceAccess('application'),
+  requirePermission(PERMISSIONS.VERSION_VIEW),
+  ApplicationController.compareVersions
+);
+
+router.get(
   '/:appId/versions/:versionId',
   standardReadLimiter,
   requireResourceAccess('application'),
