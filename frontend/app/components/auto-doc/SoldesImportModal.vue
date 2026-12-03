@@ -129,7 +129,7 @@ const sectionPreviewList = computed(() => {
     },
     {
       num: 2,
-      title: 'Section 2: Information (Metadata PREMCO)',
+      title: 'Section 2: Information',
       countLabel: `${sec2FilledCount} field`,
       hasData: sec2FilledCount > 0,
       preview: [
@@ -218,10 +218,6 @@ const validateAndAssignFile = (file: File | null | undefined) => {
   const lower = file.name.toLowerCase()
   if (!lower.endsWith('.docx') && !lower.endsWith('.pdf')) {
     errorMessage.value = 'Format berkas tidak valid. Harap pilih berkas .docx atau .pdf.'
-    return
-  }
-  if (file.size > 25 * 1024 * 1024) {
-    errorMessage.value = 'Ukuran berkas melebihi batas maksimum 25 MB.'
     return
   }
   selectedFile.value = file
@@ -435,7 +431,7 @@ const handleApplyImport = async () => {
                     {{ selectedFile ? selectedFile.name : 'Klik atau seret berkas SolDes ke sini' }}
                   </p>
                   <p class="text-xs text-slate-500 mt-1">
-                    Mendukung <strong>.docx</strong> dan <strong>.pdf</strong> (template PREMCO, SolDes lama, maupun PDF hasil scan) · Maks. 25 MB
+                    Mendukung <strong>.docx</strong> dan <strong>.pdf</strong> (template PREMCO, SolDes lama, maupun PDF hasil scan)
                   </p>
                   <p v-if="selectedFile" class="text-xs font-semibold text-[#0066b3] mt-1">
                     Ukuran: {{ (selectedFile.size / (1024 * 1024)).toFixed(2) }} MB (Siap diekstrak)

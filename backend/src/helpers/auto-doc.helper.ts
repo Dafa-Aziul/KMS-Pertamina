@@ -598,6 +598,62 @@ export class AutoDocHelper {
     return bestFeature || features[fallbackIndex % features.length];
   }
 
+  /**
+   * Finds an existing record whose name is lexically equivalent (exact, normalized
+   * substring >= 5 chars, or token Dice similarity >= threshold) so SMART_MERGE
+   * reuses existing rows instead of appending near-duplicate variants.
+   * shortcut: token/substring heuristic (no embeddings); tune threshold if unrelated short names collide.
+   */
+  static findSimilarByName<T>(
+    name: string,
+    items: T[],
+    getName: (item: T) => string,
+    threshold = 0.72
+  ): T | null {
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const targetNorm = norm(name);
+    if (!targetNorm) return null;
+    const targetTokens = this.tokenizeForFeatureMatch(targetNorm);
+
+    let bestItem: T | null = null;
+    let bestScore = 0;
+
+    for (const item of items) {
+      const candNorm = norm(getName(item));
+      if (!candNorm) continue;
+      if (candNorm === targetNorm) return item;
+
+      let score = 0;
+      const minLen = Math.min(targetNorm.length, candNorm.length);
+      if (minLen >= 5 && (candNorm.includes(targetNorm) || targetNorm.includes(candNorm))) {
+        score = Math.max(score, 0.85);
+      }
+
+      const candTokens = this.tokenizeForFeatureMatch(candNorm);
+      if (targetTokens.length > 0 && candTokens.length > 0) {
+        let matched = 0;
+        for (const t of targetTokens) {
+          if (candTokens.some((c) => this.tokensMatch(t, c) > 0)) matched++;
+        }
+        const dice = (2 * matched) / (targetTokens.length + candTokens.length);
+        score = Math.max(score, dice);
+      }
+
+      if (score >= threshold && score > bestScore) {
+        bestScore = score;
+        bestItem = item;
+      }
+    }
+
+    return bestItem;
+  }
+
   private static mapRequirementToTechCategory(reqName: string, reqDetail: string): string {
     const combined = `${reqName} ${reqDetail}`.toLowerCase();
     if (combined.includes('database') || combined.includes('mysql') || combined.includes('postgres') || combined.includes('mongo') || combined.includes('redis') || combined.includes('sqlite')) {
@@ -673,6 +729,7 @@ export class AutoDocHelper {
 
     const activityPngs: Array<{
       activityName: string;
+      featureName: string | null;
       actor: string;
       description: string;
       saved: { relativeUrl: string; fileName: string; fileSize: bigint; fileHash: string };
@@ -690,6 +747,7 @@ export class AutoDocHelper {
         if (saved) {
           activityPngs.push({
             activityName: act.activity_name || 'Activity Diagram',
+            featureName: typeof act.feature_name === 'string' && act.feature_name.trim() ? act.feature_name.trim() : null,
             actor: act.actor || 'User',
             description: Array.isArray(act.steps) && act.steps.length > 0
               ? act.steps.map((s: string, idx: number) => `${idx + 1}. ${s}`).join('\n')
@@ -778,7 +836,15 @@ export class AutoDocHelper {
         const rName = (r.role_name || '').trim();
         if (!rName) continue;
         const key = rName.toLowerCase();
-        if (!roleNameMap.has(key)) {
+        const existingRoleEntry =
+          roleNameMap.has(key) ||
+          this.findSimilarByName(
+            rName,
+            Array.from(roleNameMap.keys()),
+            (k) => k,
+            0.8
+          );
+        if (!existingRoleEntry) {
           const accessLevel = key.includes('admin') || key.includes('super')
             ? 'Full Access'
             : key.includes('approv') || key.includes('manager') || key.includes('lead')
@@ -880,7 +946,10 @@ export class AutoDocHelper {
 
         const matchedUcs = ucsByFeatureIdx.get(String(fIdx)) || [];
 
-        let featureId = featureMap.get(key)?.id;
+        const existingFeat =
+          featureMap.get(key) ||
+          this.findSimilarByName(fName, Array.from(featureMap.values()), (f) => f.feature_name, 0.72);
+        let featureId = existingFeat?.id;
         if (!featureId) {
           const criteriaNotes = matchedUcs
             .flatMap((uc) => uc.acceptance_criteria || [])
@@ -970,7 +1039,11 @@ export class AutoDocHelper {
 
         for (let i = 0; i < activityPngs.length; i++) {
           const act = activityPngs[i];
-          const matchedFeat = this.findBestMatchingFeature(act.activityName, allFeaturesList, i);
+          const matchedFeat =
+            (act.featureName
+              ? allFeaturesList.find((f) => f.feature_name.trim().toLowerCase() === act.featureName!.toLowerCase()) ||
+                this.findBestMatchingFeature(act.featureName, allFeaturesList, i)
+              : null) || this.findBestMatchingFeature(act.activityName, allFeaturesList, i);
 
           const flowTitle = `Activity Diagram: ${act.activityName}`.slice(0, 150);
           const existingActFlow = await tx.feature_flows.findFirst({
@@ -1085,15 +1158,21 @@ export class AutoDocHelper {
       const existingTech = await tx.application_technology_stack.findMany({
         where: { application_version_id: versionId }
       });
-      const existingTechKeys = new Set(
-        existingTech.map((t) => `${t.category}:${t.technology_name}`.toLowerCase())
-      );
+      const existingTechList = existingTech.map((t) => ({
+        category: t.category,
+        technology_name: t.technology_name
+      }));
 
       for (const req of sysReqs) {
         const category = this.mapRequirementToTechCategory(req.name, req.detail);
         const techName = (req.detail || req.name).slice(0, 100);
-        const key = `${category}:${techName}`.toLowerCase();
-        if (!existingTechKeys.has(key)) {
+        const dupTech = this.findSimilarByName(
+          techName,
+          existingTechList.filter((t) => t.category.toUpperCase() === category.toUpperCase()),
+          (t) => t.technology_name,
+          0.75
+        );
+        if (!dupTech) {
           await tx.application_technology_stack.create({
             data: {
               application_version_id: versionId,
@@ -1102,7 +1181,7 @@ export class AutoDocHelper {
               value: req.name
             }
           });
-          existingTechKeys.add(key);
+          existingTechList.push({ category, technology_name: techName });
           summaryCounts.tech_stacks_added++;
         }
       }

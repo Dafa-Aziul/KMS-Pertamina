@@ -27,7 +27,7 @@ function hasValidMimeAndExtension(file: Express.Multer.File, allowedMimes: strin
   return Boolean(allowedExts && allowedExts.includes(ext));
 }
 
-export type UploadTarget = 
+export type UploadTarget =
   | 'project-image'
   | 'app-icon'
   | 'version-screen'
@@ -129,7 +129,6 @@ export const uploadImage = (target: 'project-image' | 'app-icon' | 'version-scre
 
 export const uploadDocument = multer({
   storage: createDiskStorage('version-document'),
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB
   fileFilter: (req, file, cb) => {
     const allowedMimes = [
       'application/pdf',
@@ -188,7 +187,6 @@ export const uploadArchitectureDiagramFiles = multer({
 
 export const uploadSoldesTemp = multer({
   storage: createDiskStorage('soldes-temp'),
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
     const allowedMimes = [
@@ -200,7 +198,7 @@ export const uploadSoldesTemp = multer({
     } else {
       cb(
         new Error(
-          'INVALID_SOLDES_FORMAT: Berkas SolDes hanya mendukung format .docx atau .pdf (maks. 25 MB).'
+          'INVALID_SOLDES_FORMAT: Berkas SolDes hanya mendukung format .docx atau .pdf.'
         )
       );
     }

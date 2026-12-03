@@ -1292,7 +1292,7 @@ const handleSaveSection = async () => {
                 <p v-if="sectionValidation.errors.file" class="mt-1 text-[11px] font-medium text-red-600">
                   {{ sectionValidation.errors.file }}
                 </p>
-                <p class="text-[10px] text-slate-400 mt-1">Ukuran maksimal berkas 25MB. Sidik jari kriptografi SHA-256 akan otomatis dihitung secara streaming.</p>
+                <p class="text-[10px] text-slate-400 mt-1">Sidik jari kriptografi SHA-256 akan otomatis dihitung secara streaming.</p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Dokumen *</label>

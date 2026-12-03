@@ -130,17 +130,6 @@ const tableGroups = computed(() => [
           Tabel
         </span>
       </div>
-
-      <button
-        v-if="editable"
-        type="button"
-        @click="emit('edit')"
-        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#0066b3] bg-blue-50 hover:bg-blue-100 border border-blue-200/60 transition cursor-pointer shadow-2xs"
-        title="Edit Informasi & Metadata PREMCO"
-      >
-        <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Edit Informasi &amp; Metadata PREMCO</span>
-      </button>
     </div>
 
     <Transition name="fade" mode="out-in">

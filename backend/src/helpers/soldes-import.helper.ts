@@ -285,7 +285,11 @@ export class SoldesImportHelper {
 
         for (const r of rolesList) {
           const name = String(r.role_name || '').trim();
-          if (!name || existingRoleKeys.has(name.toLowerCase())) continue;
+          if (!name) continue;
+          const dupRole =
+            existingRoleKeys.has(name.toLowerCase()) ||
+            AutoDocHelper.findSimilarByName(name, Array.from(existingRoleKeys), (k) => k, 0.8);
+          if (dupRole) continue;
           await tx.application_roles.create({
             data: {
               application_version_id: versionId,
@@ -353,7 +357,10 @@ export class SoldesImportHelper {
           if (!fName) continue;
           const key = fName.toLowerCase();
 
-          let featureId = featureMap.get(key)?.id;
+          const existingFeat =
+            featureMap.get(key) ||
+            AutoDocHelper.findSimilarByName(fName, Array.from(featureMap.values()), (f) => f.feature_name, 0.72);
+          let featureId = existingFeat?.id;
           if (!featureId) {
             const created = await tx.application_features.create({
               data: {
@@ -544,16 +551,22 @@ export class SoldesImportHelper {
         const existingTech = await tx.application_technology_stack.findMany({
           where: { application_version_id: versionId }
         });
-        const existingTechKeys = new Set(
-          existingTech.map((t) => `${t.category}:${t.technology_name}`.toLowerCase())
-        );
+        const existingTechList = existingTech.map((t) => ({
+          category: t.category,
+          technology_name: t.technology_name
+        }));
 
         for (const tech of techList) {
           const cat = clampStr(tech.category, 50) || 'BACKEND';
           const name = String(tech.technology_name || '').trim();
           if (!name) continue;
-          const key = `${cat}:${name}`.toLowerCase();
-          if (existingTechKeys.has(key)) continue;
+          const dupTech = AutoDocHelper.findSimilarByName(
+            name,
+            existingTechList.filter((t) => t.category.toUpperCase() === cat.toUpperCase()),
+            (t) => t.technology_name,
+            0.75
+          );
+          if (dupTech) continue;
 
           await tx.application_technology_stack.create({
             data: {
@@ -563,7 +576,7 @@ export class SoldesImportHelper {
               value: clampStr(tech.value, 100)
             }
           });
-          existingTechKeys.add(key);
+          existingTechList.push({ category: cat, technology_name: name });
           counts.tech_stacks_added++;
         }
       }
