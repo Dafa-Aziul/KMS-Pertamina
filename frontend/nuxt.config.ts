@@ -19,8 +19,11 @@ export default defineNuxtConfig({
     pageTransition: false,
     layoutTransition: false,
     head: {
+      title: 'KMS Pertamina',
       link: [
-        { rel: 'icon', type: 'image/png', href: '/images/kms-icon.png' },
+        { rel: 'icon', type: 'image/png', href: '/images/LogoPertaminaBlue.png?v=2' },
+        { rel: 'shortcut icon', type: 'image/png', href: '/images/LogoPertaminaBlue.png?v=2' },
+        { rel: 'apple-touch-icon', href: '/images/LogoPertaminaBlue.png?v=2' },
         {
           rel: 'preload',
           href: '/fonts/Geist-Variable.woff2',
