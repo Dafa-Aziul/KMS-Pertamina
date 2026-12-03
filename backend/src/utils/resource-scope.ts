@@ -14,11 +14,11 @@ export class ResourceScopeHelper {
       return { function_id: user.functionId };
     }
 
-    // 3. Team Leader: Assigned projects + any projects containing assigned applications
-    if (user.roleCode === SYSTEM_ROLES.TEAM_LEADER) {
+    // 3. PIC Project: Assigned projects + any projects containing assigned applications
+    if (user.roleCode === SYSTEM_ROLES.PIC_PROJECT) {
       return {
         OR: [
-          { team_leader_id: user.userId },
+          { pic_project_id: user.userId },
           {
             applications: {
               some: {
@@ -79,11 +79,11 @@ export class ResourceScopeHelper {
       };
     }
 
-    // 3. Team Leader: Applications under led projects + individually assigned applications
-    if (user.roleCode === SYSTEM_ROLES.TEAM_LEADER) {
+    // 3. PIC Project: Applications under led projects + individually assigned applications
+    if (user.roleCode === SYSTEM_ROLES.PIC_PROJECT) {
       return {
         OR: [
-          { project: { team_leader_id: user.userId } },
+          { project: { pic_project_id: user.userId } },
           { pic_id: user.userId },
           { members: { some: { user_id: user.userId } } }
         ]

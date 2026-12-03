@@ -72,6 +72,9 @@ export const linkItemSchema = z.object({
     .trim()
     .url({ message: 'Format URL tidak valid.' })
     .max(255)
+    .refine((v) => /^https?:\/\//i.test(v), {
+      message: 'URL tautan harus menggunakan protokol http:// atau https://.'
+    })
 });
 
 export const batchReplaceLinksSchema = z.object({
@@ -131,7 +134,15 @@ export const createFeatureFlowSchema = z.object({
     .trim()
     .min(2)
     .max(50),
-  source_url: z.string().trim().max(255).optional().nullable(),
+  source_url: z
+    .string()
+    .trim()
+    .max(255)
+    .refine((v) => !v || /^https?:\/\//i.test(v), {
+      message: 'URL sumber harus menggunakan protokol http:// atau https://.'
+    })
+    .optional()
+    .nullable(),
   preview_url: z.string().trim().max(255).optional(),
   description: z.string().trim().optional().nullable()
 });
@@ -246,10 +257,38 @@ export const uploadDocumentMetadataSchema = z.object({
   total_pages: z.coerce.number().int().min(1).optional().nullable()
 });
 
+function isSafePublicHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '::1' ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host.endsWith('.local')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Auto-Generate SDD / UAT & Section Auto-Fill Validation
 export const autoDocGithubRepoSchema = z.object({
   repo_tag: z.string().trim().min(1, 'Label peran repository wajib diisi.').max(100),
-  repo_url: z.string().trim().url('Format URL repository GitHub tidak valid.'),
+  repo_url: z
+    .string()
+    .trim()
+    .url('Format URL repository GitHub tidak valid.')
+    .refine(isSafePublicHttpsUrl, 'URL repository harus menggunakan HTTPS publik yang valid.'),
   branch: z.string().trim().max(100).optional().nullable(),
   subfolders: z.array(z.string().trim()).optional().nullable()
 });

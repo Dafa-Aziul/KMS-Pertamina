@@ -23,13 +23,52 @@ export function highlightMatch(
   tagClass = 'font-bold text-[#0066b3] bg-blue-50/90 rounded px-0.5'
 ): string {
   if (!text) return ''
-  const safeText = escapeHtml(text)
   const trimmed = query ? query.trim() : ''
-  if (!trimmed) return safeText
+  if (!trimmed) return escapeHtml(text)
 
   const escapedRegex = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const regex = new RegExp(`(${escapedRegex})`, 'gi')
-  return safeText.replace(regex, `<strong class="${tagClass}">$1</strong>`)
+  return text
+    .split(regex)
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? `<strong class="${tagClass}">${escapeHtml(part)}</strong>`
+        : escapeHtml(part)
+    )
+    .join('')
+}
+
+/**
+ * Replaces valid [N] citation markers in plain text only, skipping HTML tags, <pre>, and <code> blocks.
+ */
+export function injectCitationBadges(html: string, validIndices: Set<number>): string {
+  if (!html || validIndices.size === 0) return html
+  const parts = html.split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<[^>]+>)/gi)
+  return parts
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? part
+        : part.replace(/\[(\d+)\]/g, (match, p1) =>
+            validIndices.has(Number(p1))
+              ? `<span class="inline-citation-badge" data-cite-index="${p1}">[${p1}]</span>`
+              : match
+          )
+    )
+    .join('')
+}
+
+/**
+ * Restricts external href values to http/https to block javascript:/data: Stored XSS.
+ */
+export function safeExternalUrl(url?: string | null): string | null {
+  const trimmed = (url ?? '').trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? trimmed : null
+  } catch {
+    return null
+  }
 }
 
 /**

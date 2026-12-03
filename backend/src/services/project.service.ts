@@ -1,8 +1,9 @@
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { SYSTEM_ROLES } from '@/constants/status';
-import { AppError } from '@/utils/app-error';
+import { AppError, assertFound } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { deleteFileSafe, deleteDirectorySafe } from '@/utils/file-hash';
@@ -16,16 +17,16 @@ import {
 
 export class ProjectService {
   /**
-   * Ensures Team Leader, Manager, and Vice President on a project are distinct,
+   * Ensures PIC Project, Manager, and Vice President on a project are distinct,
    * existing, and ACTIVE users to preserve multi-tier approval integrity.
    */
   private static async validateLeadershipAssignments(
-    teamLeaderId?: string | null,
+    picProjectId?: string | null,
     managerId?: string | null,
     vpId?: string | null
   ): Promise<void> {
     const assignments: Array<{ label: string; userId: string }> = [];
-    if (teamLeaderId) assignments.push({ label: 'Team Leader', userId: teamLeaderId });
+    if (picProjectId) assignments.push({ label: 'PIC Project', userId: picProjectId });
     if (managerId) assignments.push({ label: 'Manager', userId: managerId });
     if (vpId) assignments.push({ label: 'Vice President', userId: vpId });
 
@@ -66,24 +67,22 @@ export class ProjectService {
 
   static async listProjects(user: UserSession, pagination: PaginationParams, filterFunctionId?: string) {
     const scopeWhere = ResourceScopeHelper.buildProjectScopeWhere(user);
-    const andConditions: any[] = [];
+    const andConditions: Prisma.projectsWhereInput[] = [
+      ...(Object.keys(scopeWhere).length > 0 ? [scopeWhere as Prisma.projectsWhereInput] : []),
+      ...(filterFunctionId ? [{ function_id: filterFunctionId }] : []),
+      ...(pagination.search
+        ? [
+            {
+              OR: [
+                { project_name: { contains: pagination.search } },
+                { description: { contains: pagination.search } }
+              ]
+            }
+          ]
+        : [])
+    ];
 
-    if (Object.keys(scopeWhere).length > 0) {
-      andConditions.push(scopeWhere);
-    }
-    if (filterFunctionId) {
-      andConditions.push({ function_id: filterFunctionId });
-    }
-    if (pagination.search) {
-      andConditions.push({
-        OR: [
-          { project_name: { contains: pagination.search } },
-          { description: { contains: pagination.search } }
-        ]
-      });
-    }
-
-    const where: any = andConditions.length > 0 ? { AND: andConditions } : {};
+    const where: Prisma.projectsWhereInput = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const [rows, total] = await Promise.all([
       prisma.projects.findMany({
@@ -93,7 +92,7 @@ export class ProjectService {
         orderBy: { [pagination.sortBy]: pagination.sortOrder },
         include: {
           function: { select: { id: true, name: true } },
-          team_leader: { select: { id: true, name: true, email: true } },
+          pic_project: { select: { id: true, name: true, email: true } },
           manager: { select: { id: true, name: true, email: true } },
           vp: { select: { id: true, name: true, email: true } },
           _count: { select: { applications: true } }
@@ -113,7 +112,7 @@ export class ProjectService {
       where: { id: projectId },
       include: {
         function: { select: { id: true, name: true } },
-        team_leader: { select: { id: true, name: true, email: true, job_title: true } },
+        pic_project: { select: { id: true, name: true, email: true, job_title: true } },
         manager: { select: { id: true, name: true, email: true, job_title: true } },
         vp: { select: { id: true, name: true, email: true, job_title: true } },
         _count: { select: { applications: true } },
@@ -132,9 +131,7 @@ export class ProjectService {
       }
     });
 
-    if (!item) {
-      throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
-    }
+    assertFound(item, 'PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
 
     const hasFullScope = RbacHelper.hasFullProjectScope(item, user);
     const visibleApplications = hasFullScope
@@ -158,9 +155,7 @@ export class ProjectService {
     const functionExists = await prisma.functions.findUnique({
       where: { id: input.function_id }
     });
-    if (!functionExists) {
-      throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi yang dipilih tidak ditemukan.');
-    }
+    assertFound(functionExists, 'FUNCTION_NOT_FOUND', 'Divisi yang dipilih tidak ditemukan.');
 
     if (
       user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
@@ -173,7 +168,7 @@ export class ProjectService {
       );
     }
 
-    await this.validateLeadershipAssignments(input.team_leader_id, input.manager_id, input.vp_id);
+    await this.validateLeadershipAssignments(input.pic_project_id, input.manager_id, input.vp_id);
 
     const projectId = preGeneratedProjectId || crypto.randomUUID();
     const imageUrl = imageFilename
@@ -185,7 +180,7 @@ export class ProjectService {
         id: projectId,
         project_name: input.project_name,
         function_id: input.function_id,
-        team_leader_id: input.team_leader_id ?? null,
+        pic_project_id: input.pic_project_id ?? null,
         manager_id: input.manager_id ?? null,
         vp_id: input.vp_id ?? null,
         description: input.description ?? null,
@@ -193,40 +188,26 @@ export class ProjectService {
       },
       include: {
         function: { select: { id: true, name: true } },
-        team_leader: { select: { id: true, name: true, email: true } },
+        pic_project: { select: { id: true, name: true, email: true } },
         manager: { select: { id: true, name: true, email: true } },
         vp: { select: { id: true, name: true, email: true } },
         _count: { select: { applications: true } }
       }
     });
 
-    if (input.team_leader_id) {
+    const initialLeaders = [
+      { userId: input.pic_project_id, roleContext: 'PIC Project' },
+      { userId: input.manager_id, roleContext: 'Manager Proyek' },
+      { userId: input.vp_id, roleContext: 'VP Proyek' }
+    ];
+    for (const leader of initialLeaders) {
+      if (!leader.userId) continue;
       await NotificationHelper.notifyResourceAssignment({
-        targetUserIds: [input.team_leader_id],
+        targetUserIds: [leader.userId],
         resourceType: 'PROJECT',
         resourceId: created.id,
         resourceName: created.project_name,
-        roleContext: 'Team Leader Proyek',
-        actor: user
-      });
-    }
-    if (input.manager_id) {
-      await NotificationHelper.notifyResourceAssignment({
-        targetUserIds: [input.manager_id],
-        resourceType: 'PROJECT',
-        resourceId: created.id,
-        resourceName: created.project_name,
-        roleContext: 'Manager Proyek',
-        actor: user
-      });
-    }
-    if (input.vp_id) {
-      await NotificationHelper.notifyResourceAssignment({
-        targetUserIds: [input.vp_id],
-        resourceType: 'PROJECT',
-        resourceId: created.id,
-        resourceName: created.project_name,
-        roleContext: 'VP Proyek',
+        roleContext: leader.roleContext,
         actor: user
       });
     }
@@ -241,9 +222,7 @@ export class ProjectService {
     imageFilename?: string
   ) {
     const existing = await prisma.projects.findUnique({ where: { id: projectId } });
-    if (!existing) {
-      throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
-    }
+    assertFound(existing, 'PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
 
     if (
       user &&
@@ -258,13 +237,13 @@ export class ProjectService {
       );
     }
 
-    const effectiveTeamLeaderId =
-      input.team_leader_id !== undefined ? input.team_leader_id : existing.team_leader_id;
+    const effectivePicProjectId =
+      input.pic_project_id !== undefined ? input.pic_project_id : existing.pic_project_id;
     const effectiveManagerId =
       input.manager_id !== undefined ? input.manager_id : existing.manager_id;
     const effectiveVpId = input.vp_id !== undefined ? input.vp_id : existing.vp_id;
 
-    await this.validateLeadershipAssignments(effectiveTeamLeaderId, effectiveManagerId, effectiveVpId);
+    await this.validateLeadershipAssignments(effectivePicProjectId, effectiveManagerId, effectiveVpId);
 
     const newImageUrl = imageFilename
       ? `/storage/public/projects/${projectId}/images/${imageFilename}`
@@ -275,7 +254,7 @@ export class ProjectService {
       data: {
         ...(input.project_name !== undefined ? { project_name: input.project_name } : {}),
         ...(input.function_id !== undefined ? { function_id: input.function_id } : {}),
-        ...(input.team_leader_id !== undefined ? { team_leader_id: input.team_leader_id } : {}),
+        ...(input.pic_project_id !== undefined ? { pic_project_id: input.pic_project_id } : {}),
         ...(input.manager_id !== undefined ? { manager_id: input.manager_id } : {}),
         ...(input.vp_id !== undefined ? { vp_id: input.vp_id } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
@@ -283,7 +262,7 @@ export class ProjectService {
       },
       include: {
         function: { select: { id: true, name: true } },
-        team_leader: { select: { id: true, name: true, email: true } },
+        pic_project: { select: { id: true, name: true, email: true } },
         manager: { select: { id: true, name: true, email: true } },
         vp: { select: { id: true, name: true, email: true } },
         _count: { select: { applications: true } }
@@ -294,65 +273,47 @@ export class ProjectService {
       deleteFileSafe(existing.image_url);
     }
 
-    if (input.team_leader_id && input.team_leader_id !== existing.team_leader_id) {
-      await NotificationHelper.notifyResourceAssignment({
-        targetUserIds: [input.team_leader_id],
-        resourceType: 'PROJECT',
-        resourceId: updated.id,
-        resourceName: updated.project_name,
-        roleContext: 'Team Leader Proyek',
-        actor: user
-      });
-      if (existing.team_leader_id) {
-        await NotificationHelper.notifyResourceUnassigned({
-          targetUserIds: [existing.team_leader_id],
-          resourceType: 'PROJECT',
-          resourceId: updated.id,
-          resourceName: updated.project_name,
-          roleContext: 'Team Leader Proyek',
-          replacedByName: updated.team_leader?.name,
-          actor: user
-        });
-      }
-    }
-    if (input.manager_id && input.manager_id !== existing.manager_id) {
-      await NotificationHelper.notifyResourceAssignment({
-        targetUserIds: [input.manager_id],
-        resourceType: 'PROJECT',
-        resourceId: updated.id,
-        resourceName: updated.project_name,
+    const leadershipChanges = [
+      {
+        newId: input.pic_project_id,
+        oldId: existing.pic_project_id,
+        roleContext: 'PIC Project',
+        replacedByName: updated.pic_project?.name
+      },
+      {
+        newId: input.manager_id,
+        oldId: existing.manager_id,
         roleContext: 'Manager Proyek',
-        actor: user
-      });
-      if (existing.manager_id) {
-        await NotificationHelper.notifyResourceUnassigned({
-          targetUserIds: [existing.manager_id],
+        replacedByName: updated.manager?.name
+      },
+      {
+        newId: input.vp_id,
+        oldId: existing.vp_id,
+        roleContext: 'VP Proyek',
+        replacedByName: updated.vp?.name
+      }
+    ];
+
+    for (const change of leadershipChanges) {
+      if (change.newId === undefined || change.newId === change.oldId) continue;
+      if (change.newId) {
+        await NotificationHelper.notifyResourceAssignment({
+          targetUserIds: [change.newId],
           resourceType: 'PROJECT',
           resourceId: updated.id,
           resourceName: updated.project_name,
-          roleContext: 'Manager Proyek',
-          replacedByName: updated.manager?.name,
+          roleContext: change.roleContext,
           actor: user
         });
       }
-    }
-    if (input.vp_id && input.vp_id !== existing.vp_id) {
-      await NotificationHelper.notifyResourceAssignment({
-        targetUserIds: [input.vp_id],
-        resourceType: 'PROJECT',
-        resourceId: updated.id,
-        resourceName: updated.project_name,
-        roleContext: 'VP Proyek',
-        actor: user
-      });
-      if (existing.vp_id) {
+      if (change.oldId) {
         await NotificationHelper.notifyResourceUnassigned({
-          targetUserIds: [existing.vp_id],
+          targetUserIds: [change.oldId],
           resourceType: 'PROJECT',
           resourceId: updated.id,
           resourceName: updated.project_name,
-          roleContext: 'VP Proyek',
-          replacedByName: updated.vp?.name,
+          roleContext: change.roleContext,
+          replacedByName: change.replacedByName,
           actor: user
         });
       }

@@ -109,7 +109,7 @@ export class AiIngestionHelper {
             project: {
               include: {
                 function: { select: { name: true } },
-                team_leader: { select: { name: true, email: true } },
+                pic_project: { select: { name: true, email: true } },
                 manager: { select: { name: true, email: true } },
                 vp: { select: { name: true, email: true } }
               }
@@ -153,7 +153,7 @@ export class AiIngestionHelper {
       `Proyek: ${projName} | Divisi/Fungsi: ${proj.function?.name || '-'}`,
       `Tipe Aplikasi: ${app.application_type} | Status Pengembangan: ${app.development_status}`,
       `PIC Lead Developer: ${app.pic?.name || '-'} (${app.pic?.email || '-'})`,
-      `Team Leader Proyek: ${proj.team_leader?.name || '-'} | Manager: ${proj.manager?.name || '-'} | VP: ${proj.vp?.name || '-'}`,
+      `PIC Project: ${proj.pic_project?.name || '-'} | Manager: ${proj.manager?.name || '-'} | VP: ${proj.vp?.name || '-'}`,
       `Deskripsi Aplikasi: ${app.description || '-'}`
     ];
     if (version.about) {

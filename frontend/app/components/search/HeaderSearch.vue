@@ -18,7 +18,7 @@ import { highlightMatch } from '~/utils/sanitize'
 const route = useRoute()
 const { isSuperAdmin, hasPermission } = useAuth()
 const query = ref('')
-const isOpen = ref(false)
+const isOpen = useState<boolean>('kms_header_search_open', () => false)
 const isLoading = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const selectedIndex = ref(-1)
@@ -37,12 +37,17 @@ const results = ref<any>({ ...EMPTY_RESULTS })
 const totalMatches = ref(0)
 const { fetchApi } = useApi()
 
-// Preset recommendations when input is empty
-const QUICK_SUGGESTIONS = [
-  { title: 'IT Digital Development', type: 'division', desc: 'Fungsi / Divisi Korporat' },
-  { title: 'Divisi & Fungsi', type: 'page', desc: 'Menu Administrasi Divisi' },
-  { title: 'Role Management', type: 'page', desc: 'Pengaturan Peran & Hak Akses' },
-]
+// Preset recommendations when input is empty (filtered by PBAC permissions)
+const QUICK_SUGGESTIONS = computed(() => {
+  const items = [{ title: 'IT Digital Development', type: 'division', desc: 'Fungsi / Divisi Korporat' }]
+  if (isSuperAdmin.value || hasPermission('FUNCTION_VIEW')) {
+    items.push({ title: 'Divisi & Fungsi', type: 'page', desc: 'Menu Administrasi Divisi' })
+  }
+  if (isSuperAdmin.value || hasPermission('manage_roles')) {
+    items.push({ title: 'Role Management', type: 'page', desc: 'Pengaturan Peran & Hak Akses' })
+  }
+  return items
+})
 
 // Static navigation pages indexed for global search
 const NAV_PAGES = computed(() => {
@@ -50,8 +55,10 @@ const NAV_PAGES = computed(() => {
     { id: 'nav-dashboard', title: 'Dashboard', desc: 'Ringkasan Arsitektur & Pengetahuan Sistem', url: '/dashboard', keywords: 'dashboard beranda ringkasan statistik' },
     { id: 'nav-projects', title: 'Projects & Apps', desc: 'Direktori Proyek dan Aplikasi KMS', url: '/projects', keywords: 'projects proyek aplikasi apps direktori' },
     { id: 'nav-approvals', title: 'Approval Inbox', desc: 'Antrean Persetujuan Dokumen', url: '/approvals', keywords: 'approval inbox persetujuan review' },
-    { id: 'nav-audit', title: 'Audit & Verifikasi', desc: 'Log Audit Kriptografi HMAC-SHA256', url: '/approvals/audit', keywords: 'audit verifikasi log kriptografi' },
   ]
+  if (isSuperAdmin.value || hasPermission('APPROVAL_VIEW_LOGS') || hasPermission('APPROVAL_VERIFY_INTEGRITY')) {
+    pages.push({ id: 'nav-audit', title: 'Audit & Verifikasi', desc: 'Log Audit Kriptografi HMAC-SHA256', url: '/approvals/audit', keywords: 'audit verifikasi log kriptografi' })
+  }
   if (isSuperAdmin.value || hasPermission('FUNCTION_VIEW')) {
     pages.push({ id: 'nav-functions', title: 'Divisi & Fungsi', desc: 'Kelola Struktur Divisi & Fungsi Organisasi', url: '/functions', keywords: 'divisi fungsi departemen organisasi' })
   }
@@ -134,7 +141,7 @@ const flatItems = computed<FlatResultItem[]>(() => {
 
   if (!q) {
     // Show suggestions when empty
-    QUICK_SUGGESTIONS.forEach((s, idx) => {
+    QUICK_SUGGESTIONS.value.forEach((s, idx) => {
       list.push({
         id: `sug-${idx}`,
         title: s.title,
@@ -387,8 +394,9 @@ const handleKey = (e: KeyboardEvent) => {
     }
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    if (selectedIndex.value >= 0 && selectedIndex.value < flatItems.value.length) {
-      selectItem(flatItems.value[selectedIndex.value])
+    const targetItem = flatItems.value[selectedIndex.value]
+    if (targetItem) {
+      selectItem(targetItem)
     }
   } else if (e.key === 'Escape') {
     isOpen.value = false
@@ -408,7 +416,14 @@ const handleGlobalKey = (e: KeyboardEvent) => {
 // Click outside detection
 const containerRef = ref<HTMLElement | null>(null)
 const handleClickOutside = (e: MouseEvent) => {
-  if (containerRef.value && !containerRef.value.contains(e.target as Node)) {
+  const target = e.target as Node
+  if (
+    target instanceof Element &&
+    (target.closest('.driver-popover') || document.body.classList.contains('driver-active'))
+  ) {
+    return
+  }
+  if (containerRef.value && !containerRef.value.contains(target)) {
     isOpen.value = false
   }
 }
@@ -429,7 +444,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="containerRef" class="relative w-72 sm:w-96 lg:w-[460px]">
+  <div ref="containerRef" data-tour="header-search" class="relative w-72 sm:w-96 lg:w-[460px]">
     <!-- Search Bar Input (Anchor - PREMCO Uniform h-10 Style) -->
     <div
       class="flex items-center gap-2.5 h-10 px-3.5 rounded-xl bg-white border transition duration-150 shadow-2xs"
@@ -474,6 +489,7 @@ onUnmounted(() => {
     <!-- Dropdown Menu Directly Underneath (Matching Browser Address Bar Dropdown) -->
     <div
       v-if="isOpen"
+      data-tour="header-search-dropdown"
       class="absolute top-full left-0 right-0 mt-1.5 z-50 bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden animate-in fade-in zoom-in-95 duration-100"
     >
       <!-- Dropdown Items List -->
@@ -484,7 +500,7 @@ onUnmounted(() => {
           
           <!-- Query row (Search: "query") -->
           <div
-            @click="selectItem(flatItems[0])"
+            @click="flatItems[0] && selectItem(flatItems[0])"
             class="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 cursor-pointer transition text-xs"
             :class="{ 'bg-blue-50/70 text-[#0066b3]': selectedIndex === 0 }"
           >

@@ -62,7 +62,7 @@ Response dari `GET /dashboard/summary` membagi data ke dalam 3 bagian siap saji:
 
 2. **`distributions` (Untuk Grafik / Chart)**
    - `applications_by_development_status` $\rightarrow$ Render sebagai **Donut / Pie Chart** (Development vs Production vs Maintenance).
-   - `applications_by_approval_tier_target` $\rightarrow$ Render sebagai **Bar Chart** target tier (PIC, Team Leader, Manager, VP).
+   - `applications_by_approval_tier_target` $\rightarrow$ Render sebagai **Bar Chart** target tier (PIC, PIC Project, Manager, VP).
    - `versions_by_status` $\rightarrow$ Render sebagai **Bar Chart Status Versi** (Draft, In Review, Published, Rejected).
 
 3. **`recent_activities` (Daftar Aktivitas Terkini)**

@@ -1,4 +1,4 @@
-import type { NotificationItem } from '~/composables/useNotifications'
+import type { NotificationItem } from '~/types/notification'
 
 export interface ResolvedNotificationRoute {
   path: string
@@ -43,9 +43,11 @@ export function resolveNotificationRoute(notif: NotificationItem): ResolvedNotif
 
         case 'APPROVAL_REQUIRED':
         case 'VERSION_RESUBMITTED':
+          return { path: '/approvals' }
+
         case 'VERSION_APPROVED':
         case 'VERSION_REJECTED':
-          query.tab = 'approval'
+          query.tab = 'verify'
           break
 
         case 'SECURITY_TAMPER_ALERT':

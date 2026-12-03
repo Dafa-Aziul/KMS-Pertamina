@@ -16,13 +16,13 @@ Approval progression must follow the sequential order:
 $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow \text{Tier 3: MANAGER} \longrightarrow \text{Tier 4: VP}$$
 
 - **Submission (`POST /api/v1/applications/:appId/versions/:versionId/submit`)**:
-  - Allowed callers: `ROLE_SUPER_ADMIN`, Application `pic_id`, assigned Application Members (`user_applications`), or Project `team_leader_id`. (Guarded by `authGuard` + `requireResourceAccess('application')` + `VersionService.submitForReview`, with no `requirePermission(VERSION_SUBMIT)` blocking app members).
+  - Allowed callers: `ROLE_SUPER_ADMIN`, Application `pic_id`, assigned Application Members (`user_applications`), or Project `pic_project_id`. (Guarded by `authGuard` + `requireResourceAccess('application')` + `VersionService.submitForReview`, with no `requirePermission(VERSION_SUBMIT)` blocking app members).
   - Validates 10-section completeness (`VersionHelper.verifyAllSectionsComplete`) AND approval-chain assignee completeness up to `approval_tier_target` (`ApprovalHelper.validateApprovalChainComplete` $\rightarrow$ throws HTTP `422 INCOMPLETE_APPROVAL_CHAIN` if any required slot is empty).
   - Sets `status = 'IN_REVIEW'` **without** auto-approving Tier 1 (`PIC`) and **without** auto-publishing. Tier 1 (`PIC`) must review and approve manually.
 - **Strict Assignment & Strict Audit (Hardcoded)**:
   - Tier authority (`ApprovalHelper.canUserApproveTier` / `verifyApproverAuthority`) is **hardcoded via explicit assignment only**:
     - `PIC` $\rightarrow$ `app.pic_id === user.userId`
-    - `TEAM_LEADER` $\rightarrow$ `app.project.team_leader_id === user.userId`
+    - `PIC_PROJECT` $\rightarrow$ `app.project.pic_project_id === user.userId`
     - `MANAGER` $\rightarrow$ `app.project.manager_id === user.userId`
     - `VP` $\rightarrow$ `app.project.vp_id === user.userId`
   - **No** `APPROVAL_ACTION_*` PBAC checks, **no** division/function role fallback, and **no `ROLE_SUPER_ADMIN` bypass** (Super Admin can monitor `IN_REVIEW` read-only in `GET /approvals/pending?mode=all_in_review`).
@@ -92,7 +92,7 @@ $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow
    ```
 
 5. **Post-Commit Real-Time Notification Dispatch (`NotificationHelper`)**:
-   - `NotificationHelper.resolveTierApproverUserIds` targets **only** the explicitly assigned user (`pic_id`, `team_leader_id`, `manager_id`, `vp_id`) with zero division-wide fallback broadcast.
+   - `NotificationHelper.resolveTierApproverUserIds` targets **only** the explicitly assigned user (`pic_id`, `pic_project_id`, `manager_id`, `vp_id`) with zero division-wide fallback broadcast.
    - After `prisma.$transaction` commits:
      - On `submitForReview`: Dispatches `APPROVAL_REQUIRED` (or `VERSION_RESUBMITTED` if previously `REJECTED`) to **Tier 1 (`PIC`)** and any prior rejector.
      - On `APPROVED` (intermediate tier): Dispatches `APPROVAL_REQUIRED` to the next tier approver + `VERSION_APPROVED` to the PIC & author.

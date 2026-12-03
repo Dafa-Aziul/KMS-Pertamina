@@ -22,7 +22,11 @@ export interface PaginatedResult<T> {
   meta: PaginationMeta;
 }
 
-export function parsePaginationParams(query: Record<string, any>, defaultSortBy = 'created_at'): PaginationParams {
+export function parsePaginationParams(
+  query: Record<string, any>,
+  defaultSortBy = 'created_at',
+  allowedSortFields?: readonly string[]
+): PaginationParams {
   const page = Math.max(1, parseInt(query.page as string, 10) || 1);
   const rawLimit = parseInt(query.limit as string, 10) || 10;
   // Enforce safe boundary: Minimum 1, Maximum 100 items per page
@@ -30,9 +34,14 @@ export function parsePaginationParams(query: Record<string, any>, defaultSortBy 
 
   const skip = (page - 1) * limit;
   const take = limit;
-  const sortBy = typeof query.sortBy === 'string' && query.sortBy.trim().length > 0
-    ? query.sortBy.trim()
-    : defaultSortBy;
+  const rawSortBy =
+    typeof query.sortBy === 'string' && query.sortBy.trim().length > 0
+      ? query.sortBy.trim()
+      : defaultSortBy;
+  const sortBy =
+    allowedSortFields && !allowedSortFields.includes(rawSortBy)
+      ? defaultSortBy
+      : rawSortBy;
   const sortOrder = (query.sortOrder as string)?.toLowerCase() === 'asc' ? 'asc' : 'desc';
   const search = typeof query.search === 'string' && query.search.trim().length > 0
     ? query.search.trim()

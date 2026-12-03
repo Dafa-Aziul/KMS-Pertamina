@@ -1,6 +1,6 @@
 ---
 title: "Panduan Fitur: Pengelolaan Dokumentasi 10 Seksi Aplikasi"
-allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "TEAM_LEADER", "DEVELOPER"]
+allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "PIC_PROJECT", "DEVELOPER"]
 target_route: "/applications"
 ---
 

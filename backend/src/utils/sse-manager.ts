@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 export class SseManager {
   private static clients = new Map<string, Set<Response>>();
   private static heartbeatTimer: NodeJS.Timeout | null = null;
+  private static readonly MAX_CONNECTIONS_PER_USER = 5;
 
   private static ensureHeartbeatRunning(): void {
     if (this.heartbeatTimer) return;
@@ -17,12 +18,12 @@ export class SseManager {
       }
 
       const timestamp = new Date().toISOString();
-      for (const [, userResponses] of this.clients.entries()) {
-        for (const res of userResponses) {
+      for (const [userId, userResponses] of this.clients.entries()) {
+        for (const res of Array.from(userResponses)) {
           try {
             res.write(`: keep-alive ${timestamp}\n\n`);
           } catch {
-            userResponses.delete(res);
+            this.removeClient(userId, res);
           }
         }
       }
@@ -40,7 +41,18 @@ export class SseManager {
     if (!this.clients.has(userId)) {
       this.clients.set(userId, new Set());
     }
-    this.clients.get(userId)!.add(res);
+    const userSet = this.clients.get(userId)!;
+    while (userSet.size >= this.MAX_CONNECTIONS_PER_USER) {
+      const oldestRes = userSet.values().next().value;
+      if (!oldestRes) break;
+      userSet.delete(oldestRes);
+      try {
+        oldestRes.end();
+      } catch {
+        // Ignore already closed socket
+      }
+    }
+    userSet.add(res);
     this.ensureHeartbeatRunning();
 
     // Send retry interval and initial connected event
@@ -91,6 +103,23 @@ export class SseManager {
     for (const uid of uniqueUserIds) {
       this.emitToUser(uid, eventName, payload);
     }
+  }
+
+  static closeAll(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    for (const [, userResponses] of this.clients.entries()) {
+      for (const res of userResponses) {
+        try {
+          res.end();
+        } catch {
+          // Ignore already closed socket
+        }
+      }
+    }
+    this.clients.clear();
   }
 
   static getActiveStats(): { online_users: number; total_connections: number } {

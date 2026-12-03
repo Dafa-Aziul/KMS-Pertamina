@@ -25,10 +25,10 @@ export const createApplicationSchema = z.object({
   approval_tier_target: z
     .nativeEnum(APPROVAL_TIER, {
       errorMap: () => ({
-        message: 'Target tier persetujuan tidak valid. Pilih: PIC, TEAM_LEADER, MANAGER, atau VP.'
+        message: 'Target tier persetujuan tidak valid. Pilih: PIC, PIC_PROJECT, MANAGER, atau VP.'
       })
     })
-    .default(APPROVAL_TIER.TEAM_LEADER),
+    .default(APPROVAL_TIER.PIC_PROJECT),
   development_status: z
     .nativeEnum(DEVELOPMENT_STATUS, {
       errorMap: () => ({

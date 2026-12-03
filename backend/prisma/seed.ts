@@ -64,7 +64,7 @@ const MASTER_ROLES = [
   { role_code: 'ROLE_SUPER_ADMIN', role_name: 'Super Administrator', description: 'Akses penuh dan bypass seluruh sistem', is_system: true },
   { role_code: 'ROLE_VP', role_name: 'Vice President', description: 'Pimpinan divisi tingkat enterprise (Tier 4 Approval)', is_system: true },
   { role_code: 'ROLE_MANAGER', role_name: 'Department Manager', description: 'Manajer divisi/departemen (Tier 3 Approval)', is_system: true },
-  { role_code: 'ROLE_TEAM_LEADER', role_name: 'Team Leader', description: 'Pimpinan tim / asisten manajer proyek (Tier 2 Approval)', is_system: true },
+  { role_code: 'ROLE_PIC_PROJECT', role_name: 'PIC Project', description: 'Penanggung jawab proyek / koordinator tim (Tier 2 Approval)', is_system: true },
   { role_code: 'ROLE_DEVELOPER', role_name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer yang dapat ditunjuk sebagai penanggung jawab (PIC) aplikasi atau anggota tim', is_system: true }
 ];
 
@@ -158,7 +158,7 @@ async function main() {
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',
         'DOC_SECTION_FILES_UPLOAD', 'DOC_SECTION_FILES_DELETE'
       ];
-    } else if (code === 'ROLE_TEAM_LEADER') {
+    } else if (code === 'ROLE_PIC_PROJECT') {
       allowedCodes = [
         'PROJECT_VIEW', 'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE',
         'APPLICATION_ASSIGN_USER', 'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',

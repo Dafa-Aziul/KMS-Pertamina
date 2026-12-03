@@ -16,8 +16,7 @@ interface TierLimiterConfig {
  * Extracts a normalized client IP address, stripping IPv6-mapped IPv4 prefixes.
  */
 function getClientIp(req: Request): string {
-  const forwarded = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim();
-  const rawIp = forwarded || req.ip || req.socket?.remoteAddress || 'unknown';
+  const rawIp = req.ip || req.socket?.remoteAddress || 'unknown';
   if (rawIp === '::1' || rawIp === '::ffff:127.0.0.1') {
     return '127.0.0.1';
   }

@@ -1,6 +1,10 @@
+import { closeGlobalSse } from '~/composables/useNotifications'
+import { destroyActiveTourInstance } from '~/composables/useProductTour'
+
 export const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1'
 
 let cachedApiBaseUrl: string | null = null
+let isHandlingSessionExpiry = false
 
 /**
  * Mendapatkan API Base URL secara dinamis dari Nuxt RuntimeConfig
@@ -40,6 +44,17 @@ export function assetUrl(path?: string | null): string | null {
   return `${origin}${path.startsWith('/') ? path : '/' + path}`
 }
 
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
 export interface ApiResponse<T = any> {
   success: boolean
   message: string
@@ -56,6 +71,19 @@ export interface ApiResponse<T = any> {
 }
 
 export function useApi() {
+  let authUser: Ref<any> | null = null
+  let authPermissions: Ref<string[]> | null = null
+  let sseConnected: Ref<boolean> | null = null
+  let pendingApprovalsCount: Ref<number> | null = null
+  try {
+    authUser = useState<any>('auth_user', () => null)
+    authPermissions = useState<string[]>('auth_permissions', () => [])
+    sseConnected = useState<boolean>('notifications_sse_connected', () => false)
+    pendingApprovalsCount = useState<number>('global_pending_approvals_count', () => 0)
+  } catch {
+    // Allow useApi() fallback if invoked outside Nuxt context
+  }
+
   const fetchApi = async <T = any>(
     path: string,
     opts: {
@@ -63,6 +91,7 @@ export function useApi() {
       body?: any
       query?: Record<string, any>
       headers?: Record<string, string>
+      signal?: AbortSignal
     } = {}
   ): Promise<ApiResponse<T>> => {
     const baseUrl = getApiBaseUrl()
@@ -87,14 +116,52 @@ export function useApi() {
         body: opts.body,
         query: opts.query,
         headers,
+        signal: opts.signal,
         credentials: 'include', // WAJIB untuk mengirim & menerima HttpOnly cookie kms_token
       })
 
       return response
     } catch (err: any) {
+      if (opts.signal?.aborted || err?.name === 'AbortError') {
+        throw err
+      }
+
       const isDev = import.meta.dev
       const errorData = err?.data || {}
       const status = err?.status || err?.statusCode || 0
+
+      // Handle mid-session 401 expiry or deactivation cleanly across all pages
+      const cleanPath = path.split('?')[0]
+      if (
+        import.meta.client &&
+        status === 401 &&
+        cleanPath !== '/auth/login' &&
+        cleanPath !== '/auth/me' &&
+        cleanPath !== '/auth/logout' &&
+        !isHandlingSessionExpiry
+      ) {
+        isHandlingSessionExpiry = true
+        closeGlobalSse()
+        destroyActiveTourInstance()
+        if (authUser) authUser.value = null
+        if (authPermissions) authPermissions.value = []
+        if (sseConnected) sseConnected.value = false
+        if (pendingApprovalsCount) pendingApprovalsCount.value = 0
+        try {
+          const toast = useToast()
+          const code = errorData.error
+          toast.warning(
+            code === 'ACCOUNT_DEACTIVATED' ? 'Akun Dinonaktifkan' : 'Sesi Berakhir',
+            code === 'ACCOUNT_DEACTIVATED'
+              ? 'Akun Anda telah dinonaktifkan oleh administrator.'
+              : 'Sesi login Anda telah berakhir. Silakan masuk kembali.'
+          )
+        } catch {}
+        navigateTo('/login', { replace: true })
+        setTimeout(() => {
+          isHandlingSessionExpiry = false
+        }, 2000)
+      }
 
       // Deteksi kegagalan koneksi jaringan / server backend offline (tidak ada response dari backend)
       const isNetworkError =
@@ -178,8 +245,35 @@ export function useApi() {
     }
   }
 
+  const downloadApiFile = async (pathOrUrl: string, filename: string): Promise<void> => {
+    const baseUrl = getApiBaseUrl()
+    const url = /^https?:\/\//.test(pathOrUrl)
+      ? pathOrUrl
+      : `${baseUrl}${pathOrUrl.startsWith('/') ? pathOrUrl : '/' + pathOrUrl}`
+    try {
+      const blob = await $fetch<Blob>(url, {
+        credentials: 'include',
+        responseType: 'blob',
+      })
+      triggerBlobDownload(blob, filename)
+    } catch (err: any) {
+      const status = err?.status || err?.statusCode || 0
+      const serverMsg = typeof err?.data?.message === 'string' ? err.data.message : ''
+      const rawMsg = typeof err?.message === 'string' ? err.message : ''
+      const safeRaw =
+        rawMsg && !rawMsg.includes('http://') && !rawMsg.includes('https://') && !rawMsg.includes('":')
+          ? rawMsg
+          : ''
+      throw {
+        status: status || 500,
+        message: serverMsg || safeRaw || 'Gagal mengunduh berkas dari server.',
+      }
+    }
+  }
+
   return {
     fetchApi,
+    downloadApiFile,
     getApiBaseUrl,
     API_BASE_URL,
   }

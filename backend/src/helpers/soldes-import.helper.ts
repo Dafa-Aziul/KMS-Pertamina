@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/config/database';
 import { AutoDocHelper } from '@/helpers/auto-doc.helper';
+import { syncAboutSection } from '@/helpers/section-sync.helper';
 import { calculateFileHash } from '@/utils/file-hash';
 import { SoldesImageMappingInput } from '@/validations/documentation.validation';
 
@@ -60,40 +61,7 @@ export class SoldesImportHelper {
     prefix: string,
     buffer: Buffer
   ): Promise<SavedPublicImageAsset | null> {
-    if (!buffer || buffer.length === 0) return null;
-
-    const destDir = path.join(
-      process.cwd(),
-      'storage',
-      'public',
-      'applications',
-      appId,
-      'versions',
-      versionId,
-      subFolder
-    );
-    if (!fs.existsSync(destDir)) {
-      fs.mkdirSync(destDir, { recursive: true });
-    }
-
-    const safePrefix =
-      prefix
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 48) || 'asset';
-    const diskFilename = `${Date.now()}-${crypto.randomUUID().substring(0, 8)}-${safePrefix}.png`;
-    const fullPath = path.join(destDir, diskFilename);
-
-    await fs.promises.writeFile(fullPath, buffer);
-    const fileHash = await calculateFileHash(fullPath);
-
-    return {
-      relativeUrl: `/storage/public/applications/${appId}/versions/${versionId}/${subFolder}/${diskFilename}`,
-      fileName: `${safePrefix}.png`,
-      fileSize: BigInt(buffer.length),
-      fileHash
-    };
+    return AutoDocHelper.savePublicImageBuffer(appId, versionId, subFolder, prefix, buffer, 'asset');
   }
 
   /**
@@ -203,48 +171,16 @@ export class SoldesImportHelper {
       // --- SECTION 1: ABOUT ---
       if (sectionSet.has(1) && parsedData?.section_1_about) {
         const sec1 = parsedData.section_1_about;
-        const overview = String(sec1.overview || '').trim();
-        const objective = String(sec1.objective || '').trim();
-        const targetUser = String(sec1.target_user || '').trim();
-
-        if (overview || objective || targetUser) {
-          const existing = await tx.application_about.findUnique({
-            where: { application_version_id: versionId }
-          });
-          if (!existing) {
-            await tx.application_about.create({
-              data: {
-                application_version_id: versionId,
-                overview: overview || objective || '-',
-                objective: objective || overview || '-',
-                target_user: targetUser || 'Pengguna Internal & Eksternal'
-              }
-            });
-            counts.about_updated = true;
-          } else if (isOverwrite) {
-            await tx.application_about.update({
-              where: { application_version_id: versionId },
-              data: {
-                overview: overview || existing.overview,
-                objective: objective || existing.objective,
-                target_user: targetUser || existing.target_user
-              }
-            });
-            counts.about_updated = true;
-          } else {
-            await tx.application_about.update({
-              where: { application_version_id: versionId },
-              data: {
-                overview: existing.overview?.trim() ? existing.overview : overview || existing.overview,
-                objective: existing.objective?.trim() ? existing.objective : objective || existing.objective,
-                target_user: existing.target_user?.trim()
-                  ? existing.target_user
-                  : targetUser || existing.target_user
-              }
-            });
-            counts.about_updated = true;
-          }
-        }
+        counts.about_updated = await syncAboutSection(
+          tx,
+          versionId,
+          {
+            overview: String(sec1.overview || '').trim(),
+            objective: String(sec1.objective || '').trim(),
+            targetUser: String(sec1.target_user || '').trim()
+          },
+          isOverwrite
+        );
       }
 
       // --- SECTION 2: INFORMATION ---
@@ -349,7 +285,11 @@ export class SoldesImportHelper {
 
         for (const r of rolesList) {
           const name = String(r.role_name || '').trim();
-          if (!name || existingRoleKeys.has(name.toLowerCase())) continue;
+          if (!name) continue;
+          const dupRole =
+            existingRoleKeys.has(name.toLowerCase()) ||
+            AutoDocHelper.findSimilarByName(name, Array.from(existingRoleKeys), (k) => k, 0.8);
+          if (dupRole) continue;
           await tx.application_roles.create({
             data: {
               application_version_id: versionId,
@@ -368,6 +308,13 @@ export class SoldesImportHelper {
           });
         }
         for (const img of savedRoleImages) {
+          const dupRoleImg = await tx.application_role_attachments.findFirst({
+            where: {
+              application_version_id: versionId,
+              OR: [{ file_hash: img.asset.fileHash }, { title: img.title }]
+            }
+          });
+          if (dupRoleImg) continue;
           await tx.application_role_attachments.create({
             data: {
               application_version_id: versionId,
@@ -410,7 +357,10 @@ export class SoldesImportHelper {
           if (!fName) continue;
           const key = fName.toLowerCase();
 
-          let featureId = featureMap.get(key)?.id;
+          const existingFeat =
+            featureMap.get(key) ||
+            AutoDocHelper.findSimilarByName(fName, Array.from(featureMap.values()), (f) => f.feature_name, 0.72);
+          let featureId = existingFeat?.id;
           if (!featureId) {
             const created = await tx.application_features.create({
               data: {
@@ -460,22 +410,35 @@ export class SoldesImportHelper {
           counts.features_added++;
         }
 
-        const resolveTargetFeature = (hint: string | null) => {
-          if (hint) {
+        const resolveTargetFeature = (
+          hint: string | null,
+          title: string,
+          description: string | null | undefined,
+          fallbackIdx: number
+        ) => {
+          if (allFeaturesList.length === 0) return null;
+          if (hint && hint.trim()) {
             const lowerHint = hint.trim().toLowerCase();
-            const exact = allFeaturesList.find((f) => f.feature_name.toLowerCase() === lowerHint);
+            const exact = allFeaturesList.find((f) => f.feature_name.trim().toLowerCase() === lowerHint);
             if (exact) return exact;
             const partial = allFeaturesList.find(
               (f) => f.feature_name.toLowerCase().includes(lowerHint) || lowerHint.includes(f.feature_name.toLowerCase())
             );
             if (partial) return partial;
+            return AutoDocHelper.findBestMatchingFeature(hint, allFeaturesList, fallbackIdx);
           }
-          return allFeaturesList[0];
+          const combinedQuery = [title, description].filter(Boolean).join(' ').trim();
+          return AutoDocHelper.findBestMatchingFeature(combinedQuery, allFeaturesList, fallbackIdx);
         };
 
-        for (const fl of savedFlowImages) {
-          const targetFeat = resolveTargetFeature(fl.featureName);
+        for (let i = 0; i < savedFlowImages.length; i++) {
+          const fl = savedFlowImages[i];
+          const targetFeat = resolveTargetFeature(fl.featureName, fl.title, fl.description, i);
           if (!targetFeat) continue;
+          const dupFlow = await tx.feature_flows.findFirst({
+            where: { feature_id: targetFeat.id, flow_name: fl.title }
+          });
+          if (dupFlow) continue;
           await tx.feature_flows.create({
             data: {
               feature_id: targetFeat.id,
@@ -488,9 +451,14 @@ export class SoldesImportHelper {
           counts.flows_added++;
         }
 
-        for (const scr of savedScreenImages) {
-          const targetFeat = resolveTargetFeature(scr.featureName);
+        for (let i = 0; i < savedScreenImages.length; i++) {
+          const scr = savedScreenImages[i];
+          const targetFeat = resolveTargetFeature(scr.featureName, scr.title, scr.description, i);
           if (!targetFeat) continue;
+          const dupScreen = await tx.feature_screens.findFirst({
+            where: { feature_id: targetFeat.id, screen_name: scr.title }
+          });
+          if (dupScreen) continue;
           await tx.feature_screens.create({
             data: {
               feature_id: targetFeat.id,
@@ -546,6 +514,14 @@ export class SoldesImportHelper {
           });
         }
         for (const diag of savedArchImages) {
+          const dupArch = await tx.application_architecture_diagrams.findFirst({
+            where: {
+              application_version_id: versionId,
+              diagram_type: diag.diagramType,
+              OR: [{ file_hash: diag.asset.fileHash }, { title: diag.title }]
+            }
+          });
+          if (dupArch) continue;
           await tx.application_architecture_diagrams.create({
             data: {
               application_version_id: versionId,
@@ -575,16 +551,22 @@ export class SoldesImportHelper {
         const existingTech = await tx.application_technology_stack.findMany({
           where: { application_version_id: versionId }
         });
-        const existingTechKeys = new Set(
-          existingTech.map((t) => `${t.category}:${t.technology_name}`.toLowerCase())
-        );
+        const existingTechList = existingTech.map((t) => ({
+          category: t.category,
+          technology_name: t.technology_name
+        }));
 
         for (const tech of techList) {
           const cat = clampStr(tech.category, 50) || 'BACKEND';
           const name = String(tech.technology_name || '').trim();
           if (!name) continue;
-          const key = `${cat}:${name}`.toLowerCase();
-          if (existingTechKeys.has(key)) continue;
+          const dupTech = AutoDocHelper.findSimilarByName(
+            name,
+            existingTechList.filter((t) => t.category.toUpperCase() === cat.toUpperCase()),
+            (t) => t.technology_name,
+            0.75
+          );
+          if (dupTech) continue;
 
           await tx.application_technology_stack.create({
             data: {
@@ -594,7 +576,7 @@ export class SoldesImportHelper {
               value: clampStr(tech.value, 100)
             }
           });
-          existingTechKeys.add(key);
+          existingTechList.push({ category: cat, technology_name: name });
           counts.tech_stacks_added++;
         }
       }
@@ -668,7 +650,7 @@ export class SoldesImportHelper {
       }
 
       return counts;
-    });
+    }, { timeout: 30000 });
 
     // --- SECTION 10: ATTACH ORIGINAL SOLDES DOCUMENT (SHA-256) ---
     let attachedDocument = null;

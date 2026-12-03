@@ -257,7 +257,7 @@ export function validateFile(
 }
 
 /**
- * Validates that non-empty values across multiple fields are distinct (e.g. team_leader_id, manager_id, vp_id).
+ * Validates that non-empty values across multiple fields are distinct (e.g. pic_project_id, manager_id, vp_id).
  * Returns a map of conflicting field keys to their inline error messages.
  */
 export function validateDistinctValues(

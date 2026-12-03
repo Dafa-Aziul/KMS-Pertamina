@@ -108,7 +108,7 @@ export class NotificationHelper {
       pic_id: string | null;
       project: {
         function_id: string;
-        team_leader_id: string | null;
+        pic_project_id: string | null;
         manager_id: string | null;
         vp_id: string | null;
       };
@@ -118,8 +118,8 @@ export class NotificationHelper {
       return app.pic_id ? [app.pic_id] : [];
     }
 
-    if (targetTier === APPROVAL_TIER.TEAM_LEADER) {
-      return app.project.team_leader_id ? [app.project.team_leader_id] : [];
+    if (targetTier === APPROVAL_TIER.PIC_PROJECT) {
+      return app.project.pic_project_id ? [app.project.pic_project_id] : [];
     }
 
     if (targetTier === APPROVAL_TIER.MANAGER) {
@@ -155,7 +155,17 @@ export class NotificationHelper {
       };
 
       const versionsInReview = await prisma.application_versions.findMany({
-        where: { status: VERSION_STATUS.IN_REVIEW },
+        where: {
+          status: VERSION_STATUS.IN_REVIEW,
+          application: {
+            OR: [
+              { pic_id: user.id },
+              { project: { pic_project_id: user.id } },
+              { project: { manager_id: user.id } },
+              { project: { vp_id: user.id } }
+            ]
+          }
+        },
         include: {
           author: { select: { id: true, name: true, job_title: true } },
           application: {
@@ -176,6 +186,18 @@ export class NotificationHelper {
         }
       });
 
+      if (versionsInReview.length === 0) return;
+
+      const existingNotifs = await prisma.notifications.findMany({
+        where: {
+          user_id: user.id,
+          type: NOTIFICATION_TYPES.APPROVAL_REQUIRED,
+          version_id: { in: versionsInReview.map((v) => v.id) }
+        },
+        select: { version_id: true }
+      });
+      const existingVersionIds = new Set(existingNotifs.map((n) => n.version_id));
+
       for (const v of versionsInReview) {
         const approvedTiers = ApprovalHelper.getCurrentCycleApprovedTiers(v.approval_logs);
         const pendingTier = ApprovalHelper.determineNextPendingTier(
@@ -188,16 +210,8 @@ export class NotificationHelper {
         const canAct = ApprovalHelper.canUserApproveTier(session, pendingTier, v.application);
         if (!canAct) continue;
 
-        // Check if a notification for this version & user already exists
-        const existing = await prisma.notifications.findFirst({
-          where: {
-            user_id: user.id,
-            type: NOTIFICATION_TYPES.APPROVAL_REQUIRED,
-            version_id: v.id
-          }
-        });
-
-        if (!existing) {
+        if (!existingVersionIds.has(v.id)) {
+          existingVersionIds.add(v.id);
           const appName = v.application.application_name;
           const verNum = v.version_number;
           const newNotif = await prisma.notifications.create({
@@ -474,7 +488,7 @@ export class NotificationHelper {
       const recipients = new Set<string>();
       if (version.application.pic_id) recipients.add(version.application.pic_id);
       if (version.created_by) recipients.add(version.created_by);
-      if (version.application.project.team_leader_id) recipients.add(version.application.project.team_leader_id);
+      if (version.application.project.pic_project_id) recipients.add(version.application.project.pic_project_id);
       if (version.application.project.manager_id) recipients.add(version.application.project.manager_id);
       if (version.application.project.vp_id) recipients.add(version.application.project.vp_id);
       for (const m of version.application.members) recipients.add(m.user_id);
@@ -569,7 +583,7 @@ export class NotificationHelper {
 
       const recipients = new Set<string>(superAdmins.map((sa) => sa.id));
       if (version.application.pic_id) recipients.add(version.application.pic_id);
-      if (version.application.project.team_leader_id) recipients.add(version.application.project.team_leader_id);
+      if (version.application.project.pic_project_id) recipients.add(version.application.project.pic_project_id);
       if (version.application.project.manager_id) recipients.add(version.application.project.manager_id);
       if (version.application.project.vp_id) recipients.add(version.application.project.vp_id);
 
@@ -615,7 +629,7 @@ export class NotificationHelper {
 
       const recipients = new Set<string>();
       if (version.application.pic_id) recipients.add(version.application.pic_id);
-      if (version.application.project.team_leader_id) recipients.add(version.application.project.team_leader_id);
+      if (version.application.project.pic_project_id) recipients.add(version.application.project.pic_project_id);
       for (const m of version.application.members) recipients.add(m.user_id);
 
       const appName = version.application.application_name;
@@ -728,7 +742,7 @@ export class NotificationHelper {
 
       const recipients = new Set<string>();
       if (app.pic_id) recipients.add(app.pic_id);
-      if (app.project.team_leader_id) recipients.add(app.project.team_leader_id);
+      if (app.project.pic_project_id) recipients.add(app.project.pic_project_id);
       if (app.project.manager_id) recipients.add(app.project.manager_id);
       if (app.project.vp_id) recipients.add(app.project.vp_id);
       for (const m of app.members) recipients.add(m.user_id);

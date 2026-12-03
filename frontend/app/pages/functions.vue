@@ -15,13 +15,13 @@ import {
   Eye,
   X,
   ExternalLink,
-  AlertTriangle,
   Calendar,
 } from 'lucide-vue-next'
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
 import { queryKeys } from '~/constants/queryKeys'
 import { formatDate } from '~/utils/format'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import ConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useFormValidation, validateMinMax } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
@@ -81,6 +81,19 @@ const {
 
 const functions = computed(() => functionsQueryData.value?.items || [])
 const meta = computed(() => functionsQueryData.value?.meta || null)
+
+const { triggerAutoTour } = useProductTour()
+let hasTriggeredAutoTour = false
+watch(
+  isLoading,
+  (loading) => {
+    if (!hasTriggeredAutoTour && !loading) {
+      hasTriggeredAutoTour = true
+      triggerAutoTour('functions')
+    }
+  },
+  { immediate: true }
+)
 
 // Modal State: Create Function
 const showCreateModal = ref(false)
@@ -285,6 +298,7 @@ watch(search, () => {
       <div class="flex items-center gap-2">
         <button
           v-if="isSuperAdmin || hasPermission('FUNCTION_CREATE')"
+          data-tour="functions-create-btn"
           @click="openCreateModal"
           class="button button-primary shadow-xs text-xs font-semibold"
         >
@@ -294,7 +308,7 @@ watch(search, () => {
 
         <button
           type="button"
-          @click="loadFunctions"
+          @click="() => loadFunctions()"
           :disabled="isLoading"
           class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-xs flex items-center justify-center cursor-pointer"
           title="Muat ulang data"
@@ -318,12 +332,12 @@ watch(search, () => {
       </div>
 
       <div class="text-xs font-semibold text-slate-500 self-end sm:self-center">
-        Total: <strong class="text-slate-800">{{ meta?.total ?? functions.length }}</strong> Divisi
+        Total: <strong class="text-slate-800">{{ meta?.total_items ?? functions.length }}</strong> Divisi
       </div>
     </div>
 
     <!-- Functions Table Card -->
-    <div class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] overflow-hidden">
+    <div data-tour="functions-table" class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] overflow-hidden">
       <!-- Loading Skeleton -->
       <div v-if="isLoading && !functions.length" class="p-6 space-y-4">
         <div v-for="i in 4" :key="i" class="h-12 bg-slate-100 animate-pulse rounded-xl"></div>
@@ -349,14 +363,14 @@ watch(search, () => {
               <th class="py-3 px-3 text-center whitespace-nowrap">Proyek Dinaungi</th>
               <th class="py-3 px-3 text-center whitespace-nowrap">Pengguna Terdaftar</th>
               <th class="py-3 px-3 hidden lg:table-cell whitespace-nowrap">Tanggal Dibuat</th>
-              <th class="py-3 px-4 text-right sticky right-0 z-10 bg-slate-50 border-l border-slate-100">Aksi</th>
+              <th class="py-3 px-4 text-center sticky right-0 z-10 border-l border-slate-100">Aksi</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
             <tr
               v-for="fn in functions"
               :key="fn.id"
-              class="hover:bg-slate-50/80 transition bg-white"
+              class="transition"
             >
               <!-- Name & Description -->
               <td class="py-3 px-4">
@@ -400,13 +414,13 @@ watch(search, () => {
                 {{ formatDate(fn.created_at) }}
               </td>
 
-              <!-- Actions (Sticky Right) -->
-              <td class="py-3 px-4 text-right whitespace-nowrap sticky right-0 z-10 bg-white border-l border-slate-100 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
-                <div class="flex items-center justify-end gap-1.5">
+              <!-- Actions (Sticky Right, Centered, Inherits Exact Row Background) -->
+              <td class="py-3 px-4 text-center whitespace-nowrap sticky right-0 z-10 bg-inherit border-l border-slate-100 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
+                <div class="flex items-center justify-center gap-1.5">
                   <!-- Detail Button -->
                   <button
                     @click="openDetailModal(fn)"
-                    class="p-1.5 rounded-lg text-slate-500 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                    class="h-7 w-7 rounded-lg border border-slate-200/90 bg-slate-100/80 text-slate-600 hover:border-[#0066b3] hover:text-[#0066b3] hover:bg-blue-50 flex items-center justify-center transition shadow-2xs cursor-pointer"
                     title="Periksa Rincian & Daftar Proyek"
                     aria-label="Periksa Rincian Divisi"
                   >
@@ -417,7 +431,7 @@ watch(search, () => {
                   <button
                     v-if="isSuperAdmin || hasPermission('FUNCTION_UPDATE')"
                     @click="openEditModal(fn)"
-                    class="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition cursor-pointer"
+                    class="h-7 w-7 rounded-lg border border-blue-200 bg-blue-50/60 text-[#0066b3] hover:bg-blue-100/80 flex items-center justify-center transition shadow-2xs cursor-pointer"
                     title="Ubah Data Divisi"
                     aria-label="Ubah Data Divisi"
                   >
@@ -429,10 +443,10 @@ watch(search, () => {
                     v-if="isSuperAdmin || hasPermission('FUNCTION_DELETE')"
                     @click="openDeleteModal(fn)"
                     :disabled="fn.projects_count > 0 || fn.users_count > 0"
-                    class="p-1.5 rounded-lg transition"
+                    class="h-7 w-7 rounded-lg border flex items-center justify-center transition shadow-2xs"
                     :class="fn.projects_count > 0 || fn.users_count > 0
-                      ? 'text-slate-300 cursor-not-allowed opacity-50'
-                      : 'text-slate-500 hover:text-red-600 hover:bg-red-50'"
+                      ? 'border-slate-200 bg-slate-100 text-slate-300 cursor-not-allowed opacity-60'
+                      : 'border-red-200 bg-red-50/60 text-red-600 hover:bg-red-100/80 cursor-pointer'"
                     :title="fn.projects_count > 0 || fn.users_count > 0
                       ? `Divisi '${fn.name}' tidak dapat dihapus karena masih menaungi ${fn.projects_count} proyek dan ${fn.users_count} pengguna.`
                       : 'Hapus Divisi'"
@@ -482,7 +496,7 @@ watch(search, () => {
         class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500"
       >
         <span>
-          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total }} divisi)
+          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total_items }} divisi)
         </span>
 
         <div class="flex items-center gap-2">
@@ -688,55 +702,21 @@ watch(search, () => {
     <!-- ============================================================= -->
     <!-- MODAL: KONFIRMASI HAPUS DIVISI                               -->
     <!-- ============================================================= -->
-    <Transition name="kms-modal">
-      <div
-        v-if="showDeleteModal"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
-        @click.self="showDeleteModal = false"
-      >
-        <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
-        <div class="flex items-center gap-3 mb-3">
-          <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-            <AlertTriangle class="w-5 h-5" />
-          </div>
-          <div>
-            <h3 class="font-bold text-slate-800 text-sm">Hapus Divisi</h3>
-            <p class="text-xs text-slate-500">Tindakan ini bersifat permanen.</p>
-          </div>
-        </div>
-
-        <div
-          v-if="deleteError"
-          class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs"
-        >
-          {{ deleteError }}
-        </div>
-
-        <p class="text-xs text-slate-600 leading-relaxed mb-4">
-          Apakah Anda yakin ingin menghapus divisi <strong>{{ deletingFunction?.name }}</strong>? Pastikan divisi ini tidak lagi memiliki relasi aktif pada sistem.
-        </p>
-
-        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-          <button
-            type="button"
-            class="button button-secondary text-xs"
-            @click="showDeleteModal = false"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            :disabled="isDeleting"
-            @click="confirmDeleteFunction"
-            class="button button-danger text-xs font-semibold"
-          >
-            <RefreshCw v-if="isDeleting" class="w-3.5 h-3.5 animate-spin" />
-            <span>{{ isDeleting ? 'Menghapus...' : 'Ya, Hapus Divisi' }}</span>
-          </button>
-        </div>
-        </div>
-      </div>
-    </Transition>
+    <ConfirmModal
+      :open="showDeleteModal"
+      title="Hapus Divisi"
+      subtitle="Tindakan ini bersifat permanen."
+      confirm-label="Ya, Hapus Divisi"
+      loading-label="Menghapus..."
+      :loading="isDeleting"
+      :error="deleteError"
+      @close="showDeleteModal = false"
+      @confirm="confirmDeleteFunction"
+    >
+      <p>
+        Apakah Anda yakin ingin menghapus divisi <strong>{{ deletingFunction?.name }}</strong>? Pastikan divisi ini tidak lagi memiliki relasi aktif pada sistem.
+      </p>
+    </ConfirmModal>
 
     <!-- ============================================================= -->
     <!-- MODAL: DETAIL & DAFTAR PROYEK                                -->

@@ -47,6 +47,9 @@ const {
   refetch: loadPending,
 } = usePendingApprovals(mode, { enabled: canAccessApprovalInbox })
 
+const { useAutoTourOnReady } = useProductTour()
+useAutoTourOnReady('approvals', () => canAccessApprovalInbox.value && !isLoading.value)
+
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadPending)
 
 const toast = useToast()
@@ -85,6 +88,14 @@ const showActionModal = ref(false)
 const modalError = ref('')
 
 const {
+  isCheckingIntegrity,
+  tamperWarning,
+  resetIntegrityCheck,
+  checkIntegrityForTier,
+  setTamperWarningFromError,
+} = useApprovalIntegrityCheck()
+
+const {
   errors: actionFieldErrors,
   setFieldError: setActionFieldError,
   clearFieldError: clearActionFieldError,
@@ -109,6 +120,11 @@ const openActionModal = (item: any, type: 'APPROVED' | 'REJECTED') => {
   modalError.value = ''
   clearActionErrors()
   showActionModal.value = true
+  if (type === 'APPROVED') {
+    checkIntegrityForTier(item?.version_id, item?.approval_progress?.current_pending_tier)
+  } else {
+    resetIntegrityCheck()
+  }
 }
 
 const openDetailModal = async (item: any) => {
@@ -160,12 +176,17 @@ const submitAction = async () => {
     showActionModal.value = false
     if (showDetailModal.value) showDetailModal.value = false
   } catch (err: any) {
-    modalError.value = applyActionServerErrors(err)
-    toast.error('Gagal Memproses Aksi', modalError.value)
+    if (actionType.value === 'APPROVED' && setTamperWarningFromError(err)) {
+      modalError.value = ''
+      toast.error('Peringatan Keamanan', 'Terdeteksi perubahan data (TAMPER_DETECTED).')
+    } else {
+      modalError.value = applyActionServerErrors(err)
+      toast.error('Gagal Memproses Aksi', modalError.value)
+    }
   }
 }
 
-const ALL_TIERS = ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP']
+const ALL_TIERS = ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP']
 
 // Only display tiers up to the application's configured target tier
 const getApplicableTiers = (targetTier?: string) => {
@@ -185,7 +206,7 @@ const getTierStatus = (item: any, tier: string): 'COMPLETED' | 'CURRENT' | 'REJE
 
 const getTierAssignedName = (item: any, tier: string): string | null => {
   if (tier === 'PIC') return item.application?.pic_name || null
-  if (tier === 'TEAM_LEADER') return item.application?.team_leader_name || null
+  if (tier === 'PIC_PROJECT') return item.application?.pic_project_name || null
   if (tier === 'MANAGER') return item.application?.manager_name || null
   if (tier === 'VP') return item.application?.vp_name || null
   return null
@@ -215,7 +236,7 @@ const canUserActOnItem = (item: any): boolean => {
 
   // Strict explicit assignment verification (no role/Super Admin bypass)
   if (currentTier === 'PIC') return item.application?.pic_id === user.value?.id
-  if (currentTier === 'TEAM_LEADER') return item.application?.team_leader_id === user.value?.id
+  if (currentTier === 'PIC_PROJECT') return item.application?.pic_project_id === user.value?.id
   if (currentTier === 'MANAGER') return item.application?.manager_id === user.value?.id
   if (currentTier === 'VP') return item.application?.vp_id === user.value?.id
 
@@ -272,7 +293,7 @@ const canUserActOnItem = (item: any): boolean => {
 
     <template v-else>
       <!-- Mode Filter Tabs (Compact & Responsive) -->
-      <div class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
+      <div data-tour="approvals-mode-tabs" class="mb-6 flex flex-wrap gap-2.5 border-b border-slate-100 pb-3.5">
       <button
         @click="mode = 'my_turn'"
         class="flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition cursor-pointer"
@@ -308,6 +329,7 @@ const canUserActOnItem = (item: any): boolean => {
     <!-- Empty Inbox -->
     <div
       v-else-if="!isLoading && !pendingItems.length"
+      data-tour="approvals-list"
       class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
     >
       <EmptyState
@@ -317,12 +339,12 @@ const canUserActOnItem = (item: any): boolean => {
           ? 'Bagus sekali! Semua dokumen yang memerlukan tanda tangan persetujuan Anda telah selesai ditinjau.'
           : (isSuperAdmin
             ? 'Seluruh versi aplikasi dalam sistem telah terpublikasi atau masih dalam tahap draf.'
-            : 'Tidak ada dokumen dalam proses review di mana Anda tercatat sebagai PIC, Team Leader, Manager, atau VP.')"
+            : 'Tidak ada dokumen dalam proses review di mana Anda tercatat sebagai PIC, PIC Project, Manager, atau VP.')"
       />
     </div>
 
     <!-- Approval List Cards (Accordion + TanStack Query Smooth Transition) -->
-    <div v-else class="space-y-4 transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
+    <div v-else data-tour="approvals-list" class="space-y-4 transition-opacity duration-150" :class="{ 'opacity-60 pointer-events-none': isFetching }">
       <div
         v-for="item in pendingItems"
         :key="item.version_id"
@@ -801,6 +823,28 @@ const canUserActOnItem = (item: any): boolean => {
             </div>
           </div>
 
+          <!-- Integrity Pre-Check & Tamper Warning -->
+          <div
+            v-if="actionType === 'APPROVED' && isCheckingIntegrity"
+            class="mb-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-[#0066b3] flex items-center gap-2"
+          >
+            <RefreshCw class="w-4 h-4 animate-spin shrink-0" />
+            <span>Memeriksa integritas kriptografi snapshot &amp; berkas dokumen...</span>
+          </div>
+          <div
+            v-else-if="actionType === 'APPROVED' && tamperWarning"
+            class="mb-3 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-1"
+          >
+            <div class="flex items-center gap-2 font-bold text-red-900">
+              <ShieldAlert class="w-4 h-4 text-red-600 shrink-0" />
+              <span>Terdeteksi Perubahan Data (Tamper Warning)</span>
+            </div>
+            <p class="leading-relaxed">{{ tamperWarning.message }}</p>
+            <p class="text-[11px] text-red-700 font-medium">
+              Snapshot DB: {{ tamperWarning.snapshotMatch ? 'Cocok' : 'Berubah' }} • Berkas Fisik: {{ tamperWarning.allFilesIntact ? 'Utuh' : 'Berubah / Hilang' }}
+            </p>
+          </div>
+
           <!-- Inline Modal Error Alert -->
           <div
             v-if="modalError"
@@ -842,8 +886,8 @@ const canUserActOnItem = (item: any): boolean => {
               </button>
               <button
                 type="submit"
-                :disabled="isActing"
-                class="button text-xs font-bold text-white flex items-center gap-1.5"
+                :disabled="isActing || (actionType === 'APPROVED' && (isCheckingIntegrity || Boolean(tamperWarning)))"
+                class="button text-xs font-bold text-white flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 :class="actionType === 'APPROVED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'"
               >
                 <CheckCircle2 v-if="actionType === 'APPROVED'" class="w-3.5 h-3.5" />

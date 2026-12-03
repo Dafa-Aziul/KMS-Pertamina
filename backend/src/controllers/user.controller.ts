@@ -26,7 +26,14 @@ export class UserController {
 
   static async list(req: Request, res: Response, next: NextFunction) {
     try {
-      const pagination = parsePaginationParams(req.query);
+      const pagination = parsePaginationParams(req.query, 'created_at', [
+        'created_at',
+        'updated_at',
+        'name',
+        'email',
+        'status',
+        'job_title'
+      ]);
       const filters = {
         roleId: req.query.role_id as string | undefined,
         functionId: req.query.function_id as string | undefined,

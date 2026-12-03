@@ -4,7 +4,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: process.env.NUXT_DEVTOOLS === 'true' },
   modules: ['@nuxtjs/tailwindcss'],
-  css: ['~/assets/css/main.css'],
+  css: ['driver.js/dist/driver.css', '~/assets/css/main.css'],
   postcss: {
     plugins: {
       'tailwindcss/nesting': false,

@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
-import { AppError } from '@/utils/app-error';
+import { AppError, assertFound } from '@/utils/app-error';
 import { VERSION_STATUS, APPROVAL_ACTION, APPROVAL_TIER, ApprovalTier, SYSTEM_ROLES } from '@/constants/status';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { computeVersionSnapshotIntegrity } from '@/utils/crypto-integrity';
@@ -22,7 +22,7 @@ export class ApprovalService {
     return {
       OR: [
         { pic_id: userId },
-        { project: { team_leader_id: userId } },
+        { project: { pic_project_id: userId } },
         { project: { manager_id: userId } },
         { project: { vp_id: userId } }
       ]
@@ -37,19 +37,18 @@ export class ApprovalService {
     const mode = options?.mode === 'all_in_review' ? 'all_in_review' : 'my_turn';
     const isSuperAdminMonitor = user.roleCode === SYSTEM_ROLES.SUPER_ADMIN && mode === 'all_in_review';
 
-    const where: any = { status: VERSION_STATUS.IN_REVIEW };
-    if (!isSuperAdminMonitor) {
-      where.application = this.buildApprovalChainWhere(user.userId);
-    }
-    if (options?.applicationId) where.application_id = options.applicationId;
-
-    if (pagination.search) {
-      where.OR = [
-        { version_number: { contains: pagination.search } },
-        { change_note: { contains: pagination.search } },
-        { application: { application_name: { contains: pagination.search } } }
-      ];
-    }
+    const where: Prisma.application_versionsWhereInput = {
+      status: VERSION_STATUS.IN_REVIEW,
+      ...(!isSuperAdminMonitor && { application: this.buildApprovalChainWhere(user.userId) }),
+      ...(options?.applicationId && { application_id: options.applicationId }),
+      ...(pagination.search && {
+        OR: [
+          { version_number: { contains: pagination.search } },
+          { change_note: { contains: pagination.search } },
+          { application: { application_name: { contains: pagination.search } } }
+        ]
+      })
+    };
 
     const versionsInReview = await prisma.application_versions.findMany({
       where,
@@ -62,7 +61,7 @@ export class ApprovalService {
             project: {
               include: {
                 function: { select: { id: true, name: true } },
-                team_leader: { select: { id: true, name: true } },
+                pic_project: { select: { id: true, name: true } },
                 vp: { select: { id: true, name: true, role_id: true, role: { select: { role_code: true } } } },
                 manager: { select: { id: true, name: true, role_id: true, role: { select: { role_code: true } } } }
               }
@@ -138,7 +137,7 @@ export class ApprovalService {
             project: {
               select: {
                 function_id: true,
-                team_leader_id: true,
+                pic_project_id: true,
                 manager_id: true,
                 vp_id: true,
                 vp: { select: { id: true, role_id: true, role: { select: { role_code: true } } } },
@@ -175,26 +174,28 @@ export class ApprovalService {
     pagination: PaginationParams,
     filters?: { tierLevel?: string; action?: string; versionId?: string; applicationId?: string }
   ) {
-    const where: any = {};
-
     const appScope = ResourceScopeHelper.buildApplicationScopeWhere(user);
-    if (Object.keys(appScope).length > 0) {
-      where.version = { application: appScope };
-    }
+    const hasAppScope = Object.keys(appScope).length > 0;
+    const versionFilter: Prisma.application_versionsWhereInput | undefined =
+      hasAppScope || filters?.applicationId
+        ? {
+            ...(hasAppScope ? { application: appScope as Prisma.applicationsWhereInput } : {}),
+            ...(filters?.applicationId ? { application_id: filters.applicationId } : {})
+          }
+        : undefined;
 
-    if (filters?.tierLevel) where.tier_level = filters.tierLevel;
-    if (filters?.action) where.action = filters.action;
-    if (filters?.versionId) where.application_version_id = filters.versionId;
-    if (filters?.applicationId) {
-      where.version = { ...(where.version || {}), application_id: filters.applicationId };
-    }
-
-    if (pagination.search) {
-      where.OR = [
-        { approval_code: { contains: pagination.search } },
-        { comments: { contains: pagination.search } }
-      ];
-    }
+    const where: Prisma.version_approval_logsWhereInput = {
+      ...(versionFilter && { version: versionFilter }),
+      ...(filters?.tierLevel && { tier_level: filters.tierLevel }),
+      ...(filters?.action && { action: filters.action }),
+      ...(filters?.versionId && { application_version_id: filters.versionId }),
+      ...(pagination.search && {
+        OR: [
+          { approval_code: { contains: pagination.search } },
+          { comments: { contains: pagination.search } }
+        ]
+      })
+    };
 
     const [rows, total] = await Promise.all([
       prisma.version_approval_logs.findMany({
@@ -275,6 +276,7 @@ export class ApprovalService {
     let txResult;
     try {
       txResult = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM application_versions WHERE id = ${versionId} FOR UPDATE`;
         const version = await tx.application_versions.findUnique({
           where: { id: versionId },
           include: {
@@ -294,9 +296,7 @@ export class ApprovalService {
           }
         });
 
-        if (!version) {
-          throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
-        }
+        assertFound(version, 'VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
 
         if (version.status !== VERSION_STATUS.IN_REVIEW) {
           throw AppError.unprocessable(
@@ -462,9 +462,16 @@ export class ApprovalService {
 
   // Verify cryptographic integrity
 
-  static async verifyVersionIntegrity(versionId: string, actor?: UserSession) {
-    const version = await prisma.application_versions.findUnique({
-      where: { id: versionId },
+  static async verifyVersionIntegrity(
+    versionId: string,
+    actor?: UserSession,
+    options?: { notifyOnTamper?: boolean }
+  ) {
+    const version = await prisma.application_versions.findFirst({
+      where: {
+        id: versionId,
+        ...(actor ? { application: ResourceScopeHelper.buildApplicationScopeWhere(actor) } : {})
+      },
       include: {
         application: { select: { id: true, application_name: true, approval_tier_target: true } },
         documents: true,
@@ -477,9 +484,7 @@ export class ApprovalService {
       }
     });
 
-    if (!version) {
-      throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
-    }
+    assertFound(version, 'VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
 
     const liveIntegrity = await computeVersionSnapshotIntegrity(prisma, versionId);
 
@@ -500,7 +505,7 @@ export class ApprovalService {
     const isVerified = isSnapshotIntact && allFilesIntact;
 
     // Trigger security alert if tampering is detected
-    if (!isVerified) {
+    if (!isVerified && (options?.notifyOnTamper ?? true)) {
       await NotificationHelper.notifySecurityTamperAlert(versionId, actor);
     }
 

@@ -100,7 +100,8 @@ export class SoldesImportService {
     try {
       resp = await fetch(`${baseUrl}/documents/parse-soldes`, {
         method: 'POST',
-        body: formData
+        body: formData,
+        signal: AbortSignal.timeout(30_000)
       });
     } catch {
       this.safeUnlink(file.path);
@@ -145,17 +146,19 @@ export class SoldesImportService {
     await VersionHelper.verifyEditableVersion(appId, versionId);
 
     const meta = this.parseStore.get(jobId);
-    if (meta && (meta.appId !== appId || meta.versionId !== versionId)) {
+    if (!meta || meta.appId !== appId || meta.versionId !== versionId) {
       throw AppError.notFound(
         'SOLDES_PARSE_JOB_NOT_FOUND',
-        'Job parsing SolDes tidak cocok dengan versi ini.'
+        'Job parsing SolDes tidak ditemukan untuk versi aplikasi ini.'
       );
     }
 
     const baseUrl = this.getSidecarBaseUrl();
     let resp: Response;
     try {
-      resp = await fetch(`${baseUrl}/documents/parse-soldes/${encodeURIComponent(jobId)}`);
+      resp = await fetch(`${baseUrl}/documents/parse-soldes/${encodeURIComponent(jobId)}`, {
+        signal: AbortSignal.timeout(30_000)
+      });
     } catch {
       throw AppError.badRequest(
         'AUTO_DOC_SIDECAR_UNREACHABLE',
@@ -199,7 +202,7 @@ export class SoldesImportService {
 
     const jobId = input.parse_job_id;
     const meta = this.parseStore.get(jobId);
-    if (meta && (meta.appId !== appId || meta.versionId !== versionId)) {
+    if (!meta || meta.appId !== appId || meta.versionId !== versionId) {
       throw AppError.notFound(
         'SOLDES_PARSE_JOB_NOT_FOUND',
         'Job parsing SolDes tidak valid untuk versi ini.'
@@ -215,7 +218,9 @@ export class SoldesImportService {
     this.applyingJobs.add(jobId);
     try {
       const baseUrl = this.getSidecarBaseUrl();
-      const statusResp = await fetch(`${baseUrl}/documents/parse-soldes/${encodeURIComponent(jobId)}`);
+      const statusResp = await fetch(`${baseUrl}/documents/parse-soldes/${encodeURIComponent(jobId)}`, {
+        signal: AbortSignal.timeout(30_000)
+      });
       const statusBody: any = await statusResp.json().catch(() => ({}));
       if (!statusResp.ok || statusBody.status !== 'done' || !statusBody.parsed_data) {
         throw AppError.badRequest(
@@ -229,7 +234,8 @@ export class SoldesImportService {
         if (mapping.category === 'SKIP') continue;
         try {
           const imgResp = await fetch(
-            `${baseUrl}/documents/parse-soldes/${encodeURIComponent(jobId)}/images/${encodeURIComponent(mapping.image_id)}`
+            `${baseUrl}/documents/parse-soldes/${encodeURIComponent(jobId)}/images/${encodeURIComponent(mapping.image_id)}`,
+            { signal: AbortSignal.timeout(30_000) }
           );
           if (imgResp.ok) {
             const buf = Buffer.from(await imgResp.arrayBuffer());

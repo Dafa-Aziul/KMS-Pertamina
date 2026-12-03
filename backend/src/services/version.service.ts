@@ -2,26 +2,29 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { SYSTEM_ROLES, VERSION_STATUS } from '@/constants/status';
-import { AppError } from '@/utils/app-error';
+import { AppError, assertFound } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { CreateVersionInput } from '@/validations/application.validation';
 import { copyVersionFiles, deleteDirectorySafe } from '@/utils/file-hash';
 import { ApplicationMapper } from '@/mappers';
 import { VersionHelper } from '@/helpers/version.helper';
+import { VersionDiffHelper } from '@/helpers/version-diff.helper';
 import { ApprovalHelper } from '@/helpers/approval.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
+import { DocumentationService } from '@/services/documentation.service';
 
 export class VersionService {
   static async listVersions(appId: string, pagination: PaginationParams, statusFilter?: string) {
-    const where: any = { application_id: appId };
-    if (statusFilter) where.status = statusFilter;
-
-    if (pagination.search) {
-      where.OR = [
-        { version_number: { contains: pagination.search } },
-        { change_note: { contains: pagination.search } }
-      ];
-    }
+    const where: Prisma.application_versionsWhereInput = {
+      application_id: appId,
+      ...(statusFilter && { status: statusFilter }),
+      ...(pagination.search && {
+        OR: [
+          { version_number: { contains: pagination.search } },
+          { change_note: { contains: pagination.search } }
+        ]
+      })
+    };
 
     const [rows, total] = await Promise.all([
       prisma.application_versions.findMany({
@@ -56,9 +59,7 @@ export class VersionService {
       }
     });
 
-    if (!item) {
-      throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
-    }
+    assertFound(item, 'VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
 
     return {
       ...ApplicationMapper.toVersionDto(item),
@@ -76,19 +77,41 @@ export class VersionService {
     };
   }
 
+  static async compareVersions(appId: string, baseVersionId: string, targetVersionId: string) {
+    if (!baseVersionId || !targetVersionId) {
+      throw AppError.badRequest(
+        'MISSING_VERSION_PARAMS',
+        'Parameter query base dan target wajib diisi untuk membandingkan versi.'
+      );
+    }
+
+    if (baseVersionId === targetVersionId) {
+      throw AppError.badRequest(
+        'SAME_VERSION_COMPARE',
+        'Versi pembanding (base) dan versi target harus berbeda.'
+      );
+    }
+
+    const [baseData, targetData] = await Promise.all([
+      DocumentationService.getAllSections(appId, baseVersionId),
+      DocumentationService.getAllSections(appId, targetVersionId)
+    ]);
+
+    return VersionDiffHelper.computeDiff(baseData, targetData);
+  }
+
   static async addVersion(appId: string, input: CreateVersionInput, user: UserSession) {
     let sourceVersionIdToCopy: string | null = null;
 
     const createdVersion = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM applications WHERE id = ${appId} FOR UPDATE`;
       const app = await tx.applications.findUnique({ where: { id: appId } });
-      if (!app) {
-        throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-      }
+      assertFound(app, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
 
       const activePipeline = await tx.application_versions.findFirst({
         where: {
           application_id: appId,
-          status: { in: [VERSION_STATUS.DRAFT, VERSION_STATUS.IN_REVIEW] }
+          status: { in: [VERSION_STATUS.DRAFT, VERSION_STATUS.IN_REVIEW, VERSION_STATUS.REJECTED] }
         }
       });
 
@@ -190,7 +213,7 @@ export class VersionService {
           approval_tier_target: true,
           project: {
             select: {
-              team_leader_id: true,
+              pic_project_id: true,
               manager_id: true,
               vp_id: true
             }
@@ -202,19 +225,17 @@ export class VersionService {
         }
       });
 
-      if (!app) {
-        throw AppError.notFound('APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-      }
+      assertFound(app, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
 
       if (
         user.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
         app.pic_id !== user.userId &&
-        app.project.team_leader_id !== user.userId &&
+        app.project.pic_project_id !== user.userId &&
         app.members.length === 0
       ) {
         throw AppError.forbidden(
           'FORBIDDEN',
-          'Hanya PIC Utama, anggota pengembang aplikasi, Team Leader proyek, atau Super Admin yang berwenang mengajukan versi dokumen ke tahap peninjauan (review).'
+          'Hanya PIC Utama, anggota pengembang aplikasi, PIC Project, atau Super Admin yang berwenang mengajukan versi dokumen ke tahap peninjauan (review).'
         );
       }
 
@@ -222,9 +243,7 @@ export class VersionService {
         where: { id: versionId, application_id: appId }
       });
 
-      if (!version) {
-        throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
-      }
+      assertFound(version, 'VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
 
       if (version.status !== VERSION_STATUS.DRAFT && version.status !== VERSION_STATUS.REJECTED) {
         throw AppError.badRequest(
@@ -266,9 +285,7 @@ export class VersionService {
       where: { id: versionId, application_id: appId }
     });
 
-    if (!version) {
-      throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
-    }
+    assertFound(version, 'VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
 
     if (version.status === VERSION_STATUS.PUBLISHED) {
       throw AppError.badRequest(
@@ -284,7 +301,19 @@ export class VersionService {
       );
     }
 
-    await prisma.application_versions.delete({ where: { id: versionId } });
+    const deleted = await prisma.application_versions.deleteMany({
+      where: {
+        id: versionId,
+        application_id: appId,
+        status: { in: [VERSION_STATUS.DRAFT, VERSION_STATUS.REJECTED] }
+      }
+    });
+    if (deleted.count === 0) {
+      throw AppError.conflict(
+        'VERSION_STATE_CHANGED',
+        'Status versi berubah sebelum penghapusan selesai. Muat ulang halaman dan coba lagi.'
+      );
+    }
     deleteDirectorySafe(`storage/public/applications/${appId}/versions/${versionId}`);
     deleteDirectorySafe(`storage/private/applications/${appId}/versions/${versionId}`);
 

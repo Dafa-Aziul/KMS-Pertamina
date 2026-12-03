@@ -28,7 +28,7 @@ model projects {
   id              String             @id @default(uuid()) @db.VarChar(36)
   project_name    String             @db.VarChar(150)
   function_id     String             @db.VarChar(36)
-  team_leader_id  String?            @db.VarChar(36)
+  pic_project_id  String?            @db.VarChar(36)
   manager_id      String?            @db.VarChar(36)
   vp_id           String?            @db.VarChar(36)
   description     String?            @db.Text
@@ -37,7 +37,7 @@ model projects {
   updated_at      DateTime           @updatedAt
 
   function        functions          @relation(fields: [function_id], references: [id], onDelete: Restrict)
-  team_leader     users?             @relation("ProjectTeamLeader", fields: [team_leader_id], references: [id], onDelete: SetNull)
+  pic_project     users?             @relation("ProjectPicProject", fields: [pic_project_id], references: [id], onDelete: SetNull)
   manager         users?             @relation("ProjectManager", fields: [manager_id], references: [id], onDelete: SetNull)
   vp              users?             @relation("ProjectVp", fields: [vp_id], references: [id], onDelete: SetNull)
 
@@ -96,15 +96,16 @@ model users {
   name        String   @db.VarChar(150)
   email       String   @unique @db.VarChar(150)
   password    String   @db.VarChar(255)
-  job_title   String?  @db.VarChar(100)
-  status      String   @default("ACTIVE") @db.VarChar(20)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+  job_title       String?  @db.VarChar(100)
+  status          String   @default("ACTIVE") @db.VarChar(20)
+  completed_tours Json?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
   function    functions @relation(fields: [function_id], references: [id], onDelete: Restrict)
   role        roles     @relation(fields: [role_id], references: [id], onDelete: Restrict)
 
-  managed_lead_projects projects[]          @relation("ProjectTeamLeader")
+  managed_pic_projects  projects[]          @relation("ProjectPicProject")
   managed_mgr_projects  projects[]          @relation("ProjectManager")
   managed_vp_projects   projects[]          @relation("ProjectVp")
   pic_applications      applications[]      @relation("AppPic")
@@ -140,7 +141,7 @@ model applications {
   application_name     String                 @db.VarChar(150)
   application_type     String                 @db.VarChar(50)
   pic_id               String?                @db.VarChar(36)
-  approval_tier_target String                 @default("TEAM_LEADER") @db.VarChar(30)
+  approval_tier_target String                 @default("PIC_PROJECT") @db.VarChar(30)
   description          String?                @db.Text
   development_status   String                 @default("DEVELOPMENT") @db.VarChar(30)
   image_url            String?                @db.VarChar(255)

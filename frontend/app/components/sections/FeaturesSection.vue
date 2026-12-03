@@ -9,12 +9,13 @@ import {
   Plus,
   Trash2,
   Pencil,
-  X,
   Maximize2,
 } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import ImageLightbox from '~/components/ui/ImageLightbox.vue'
 import { assetUrl } from '~/composables/useApi'
 import { formatDate } from '~/utils/format'
+import { safeExternalUrl } from '~/utils/sanitize'
 
 const props = defineProps<{
   features: any[]
@@ -30,9 +31,14 @@ const emit = defineEmits<{
   (e: 'delete-screen', payload: { feature: any; screen: any }): void
 }>()
 
-const expanded = ref<string | null>(null)
+const expandedIds = ref<string[]>([])
+const isExpanded = (id: string) => expandedIds.value.includes(id)
 const toggle = (id: string) => {
-  expanded.value = expanded.value === id ? null : id
+  if (isExpanded(id)) {
+    expandedIds.value = expandedIds.value.filter((item) => item !== id)
+  } else {
+    expandedIds.value = [...expandedIds.value, id]
+  }
 }
 
 // In-app Lightbox Preview
@@ -53,7 +59,7 @@ const closeLightbox = () => {
     v-if="!features.length"
     :icon="Zap"
     title="Belum ada fitur"
-    description="Fitur aplikasi beserta diagram alur dan mockup layarnya belum didokumentasikan."
+    description="Fitur aplikasi beserta Activity Diagram dan mockup layarnya belum didokumentasikan."
   />
   <div v-else class="space-y-3.5 p-6">
     <div
@@ -66,7 +72,7 @@ const closeLightbox = () => {
         <button
           type="button"
           class="flex flex-1 items-start gap-3.5 text-left cursor-pointer min-w-0"
-          :aria-expanded="expanded === feature.id"
+          :aria-expanded="isExpanded(feature.id)"
           @click="toggle(feature.id)"
         >
           <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0066b3] border border-blue-100 shadow-2xs">
@@ -115,18 +121,18 @@ const closeLightbox = () => {
             @click="toggle(feature.id)"
             class="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
           >
-            <ChevronDown class="h-4 w-4 transition" :class="{ 'rotate-180': expanded === feature.id }" />
+            <ChevronDown class="h-4 w-4 transition" :class="{ 'rotate-180': isExpanded(feature.id) }" />
           </button>
         </div>
       </div>
 
       <!-- Expanded Feature Details: Flows & Screens -->
-      <div v-if="expanded === feature.id" class="space-y-6 border-t border-slate-200/80 bg-slate-50/40 p-5">
+      <div v-if="isExpanded(feature.id)" class="space-y-6 border-t border-slate-200/80 bg-slate-50/40 p-5">
         <!-- 1. PROCESS FLOWS -->
         <div>
           <div class="mb-3 flex items-center justify-between">
             <p class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-              <Workflow class="h-4 w-4 text-[#0066b3]" /> Diagram Alur Proses ({{ feature.flows?.length || 0 }})
+              <Workflow class="h-4 w-4 text-[#0066b3]" /> Activity Diagram ({{ feature.flows?.length || 0 }})
             </p>
             <button
               v-if="editable"
@@ -140,7 +146,7 @@ const closeLightbox = () => {
           </div>
 
           <p v-if="!feature.flows?.length" class="text-xs text-slate-400 py-2">
-            Belum ada diagram alur proses untuk fitur ini.
+            Belum ada Activity Diagram untuk fitur ini.
           </p>
 
           <div v-else class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -151,7 +157,7 @@ const closeLightbox = () => {
             >
               <div
                 v-if="flow.preview_url"
-                class="relative h-32 w-full bg-slate-100 cursor-pointer overflow-hidden"
+                class="relative h-32 w-full bg-white cursor-pointer overflow-hidden"
                 @click="openLightbox(flow.preview_url, flow.flow_name, flow.flow_type)"
               >
                 <img
@@ -188,9 +194,9 @@ const closeLightbox = () => {
                   {{ flow.description }}
                 </p>
 
-                <div v-if="flow.source_url" class="mt-2 pt-2 border-t border-slate-100">
+                <div v-if="safeExternalUrl(flow.source_url)" class="mt-2 pt-2 border-t border-slate-100">
                   <a
-                    :href="flow.source_url"
+                    :href="safeExternalUrl(flow.source_url)!"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="inline-flex items-center gap-1 text-xs font-semibold text-[#0066b3] hover:underline"
@@ -232,7 +238,7 @@ const closeLightbox = () => {
             >
               <div
                 v-if="screen.image_url"
-                class="relative h-32 w-full bg-slate-100 cursor-pointer overflow-hidden"
+                class="relative h-32 w-full bg-white cursor-pointer overflow-hidden"
                 @click="openLightbox(screen.image_url, screen.screen_name, screen.description)"
               >
                 <img
@@ -270,54 +276,6 @@ const closeLightbox = () => {
     </div>
 
     <!-- In-App Image Lightbox Modal -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="lightboxImage"
-          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
-          @click.self="closeLightbox"
-        >
-          <div class="kms-modal-panel relative max-h-[92vh] max-w-4xl w-full rounded-2xl bg-white overflow-hidden shadow-2xl flex flex-col">
-          <!-- Lightbox Header -->
-          <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-white">
-            <div class="min-w-0 pr-4">
-              <h3 class="text-sm font-bold text-slate-900 truncate">{{ lightboxImage.title }}</h3>
-              <p v-if="lightboxImage.subtitle" class="text-xs text-slate-400 truncate">{{ lightboxImage.subtitle }}</p>
-            </div>
-            <button
-              type="button"
-              @click="closeLightbox"
-              class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-              title="Tutup pratinjau"
-            >
-              <X class="w-5 h-5" />
-            </button>
-          </div>
-
-          <!-- Lightbox Image View -->
-          <div class="p-4 bg-slate-900 flex items-center justify-center max-h-[75vh] overflow-auto">
-            <img
-              :src="lightboxImage.url"
-              :alt="lightboxImage.title"
-              class="max-h-[70vh] max-w-full object-contain rounded-lg shadow-lg"
-            />
-          </div>
-
-          <!-- Lightbox Footer -->
-          <div class="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Klik luar atau tombol silang untuk menutup</span>
-            <a
-              :href="lightboxImage.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 text-[#0066b3] font-semibold hover:underline"
-            >
-              Buka Ukuran Asli <ExternalLink class="w-3.5 h-3.5" />
-            </a>
-          </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <ImageLightbox :image="lightboxImage" @close="closeLightbox" />
   </div>
 </template>

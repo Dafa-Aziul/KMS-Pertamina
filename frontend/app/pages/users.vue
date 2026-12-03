@@ -16,10 +16,10 @@ import {
   Sparkles,
   Check,
   Loader2,
-  AlertTriangle,
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import ConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useFormValidation, validateRequired, validateMinMax, validateEmail } from '~/composables/useFormValidation'
 
 const { fetchApi } = useApi()
@@ -49,6 +49,7 @@ watch(errorMessage, (msg) => {
 
 // Filters
 const search = ref('')
+const debouncedSearch = ref('')
 const selectedRole = ref('')
 const selectedFunction = ref('')
 const page = ref(1)
@@ -62,7 +63,7 @@ const {
 } = useQuery({
   queryKey: computed(() => queryKeys.admin.users({
     page: page.value,
-    search: search.value,
+    search: debouncedSearch.value,
     roleId: selectedRole.value,
     functionId: selectedFunction.value,
   })),
@@ -71,7 +72,7 @@ const {
       query: {
         page: page.value,
         limit: 10,
-        search: search.value.trim() || undefined,
+        search: debouncedSearch.value.trim() || undefined,
         role_id: selectedRole.value || undefined,
         function_id: selectedFunction.value || undefined,
       },
@@ -86,6 +87,9 @@ const {
 
 const usersList = computed(() => usersQueryData.value?.items || [])
 const meta = computed(() => usersQueryData.value?.meta || null)
+
+const { useAutoTourOnReady } = useProductTour()
+useAutoTourOnReady('users', () => !isLoading.value)
 
 // Create User Modal
 const showCreateModal = ref(false)
@@ -325,18 +329,21 @@ const loadOptions = async () => {
   } catch {}
 }
 
-let searchTimer: any = null
-watch(search, () => {
-  clearTimeout(searchTimer)
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+watch(search, (val) => {
+  if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
+    debouncedSearch.value = val
     page.value = 1
-    loadUsers()
   }, 300)
 })
 
 watch([selectedRole, selectedFunction], () => {
   page.value = 1
-  loadUsers()
+})
+
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
 })
 
 // Status Confirmation Modal
@@ -440,7 +447,6 @@ const handleCreateUser = async () => {
 }
 
 onMounted(() => {
-  loadUsers()
   loadOptions()
 })
 </script>
@@ -467,6 +473,7 @@ onMounted(() => {
           <span>{{ isReindexingAllAi ? 'Menyinkronkan AI...' : 'Sinkronkan Semua AI' }}</span>
         </button>
         <button
+          data-tour="users-create-btn"
           @click="openCreateModal"
           class="button button-primary text-xs shadow-sm"
         >
@@ -477,7 +484,7 @@ onMounted(() => {
     </div>
 
     <!-- Search & Filter Toolbar -->
-    <div class="mb-5 flex flex-col sm:flex-row gap-3">
+    <div data-tour="users-filters" class="mb-5 flex flex-col sm:flex-row gap-3">
       <label class="flex h-11 flex-1 items-center gap-3 rounded-xl border border-[#eaf1f6] bg-white px-4 shadow-[0_6px_22px_rgba(23,70,111,0.07)] focus-within:border-[#8bbbe8]">
         <Search class="h-4 w-4 shrink-0 text-[#0066b3]" />
         <input
@@ -519,6 +526,7 @@ onMounted(() => {
     <!-- Empty State -->
     <div
       v-else-if="!usersList.length"
+      data-tour="users-table"
       class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
     >
       <EmptyState
@@ -531,26 +539,26 @@ onMounted(() => {
     <!-- Users Table (Retains DOM smoothly during background filter / search) -->
     <div
       v-else
+      data-tour="users-table"
       class="overflow-hidden rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)] transition-opacity duration-150"
       :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >
       <div class="hidden md:block overflow-x-auto">
         <table class="w-full text-left text-xs text-slate-800">
           <thead>
-            <tr class="border-b border-slate-200 bg-white text-xs font-semibold text-slate-900">
+            <tr class="border-b border-slate-200 text-xs font-semibold text-slate-900">
               <th class="px-4 py-3">Karyawan</th>
               <th class="px-3 py-3">Peran (Role)</th>
               <th class="px-3 py-3 hidden lg:table-cell">Divisi / Function</th>
               <th class="px-3 py-3">Status Akun</th>
-              <th class="px-4 py-3 text-right sticky right-0 z-10 bg-white border-l border-slate-100">Aksi</th>
+              <th class="px-4 py-3 text-center sticky right-0 z-10 border-l border-slate-100">Aksi</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
             <tr
-              v-for="(u, idx) in usersList"
+              v-for="u in usersList"
               :key="u.id"
               class="transition"
-              :class="idx % 2 === 0 ? 'bg-slate-50/60 hover:bg-blue-50/40' : 'bg-white hover:bg-blue-50/40'"
             >
               <td class="px-4 py-3 max-w-[260px]">
                 <div class="flex items-center gap-3 min-w-0">
@@ -587,14 +595,11 @@ onMounted(() => {
                 </span>
               </td>
 
-              <td
-                class="px-4 py-3 text-right whitespace-nowrap sticky right-0 z-10 border-l border-slate-100 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]"
-                :class="idx % 2 === 0 ? 'bg-slate-50' : 'bg-white'"
-              >
-                <div class="inline-flex items-center gap-1.5">
+              <td class="px-4 py-3 text-center whitespace-nowrap sticky right-0 z-10 bg-inherit border-l border-slate-100 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
+                <div class="flex items-center justify-center gap-1.5">
                   <button
                     @click="openManageUserApps(u)"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs cursor-pointer"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200/90 bg-slate-100/80 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] hover:bg-blue-50 transition shadow-2xs cursor-pointer"
                     title="Kelola Penugasan Aplikasi Pengguna"
                   >
                     <Layers class="h-3 w-3 text-[#0066b3]" />
@@ -602,7 +607,7 @@ onMounted(() => {
                   </button>
                   <button
                     @click="openEditUser(u)"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0066b3] hover:text-[#0066b3] transition shadow-2xs cursor-pointer"
+                    class="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/60 px-2 py-1 text-[11px] font-semibold text-[#0066b3] hover:bg-blue-100/80 transition shadow-2xs cursor-pointer"
                     title="Edit Profil & Scoping"
                   >
                     <Edit2 class="h-3 w-3" />
@@ -666,14 +671,14 @@ onMounted(() => {
           <button
             :disabled="!meta.has_prev"
             class="button button-secondary text-xs"
-            @click="page--; loadUsers()"
+            @click="page--"
           >
             <ChevronLeft class="h-3 w-3" /> Sebelumnya
           </button>
           <button
             :disabled="!meta.has_next"
             class="button button-secondary text-xs"
-            @click="page++; loadUsers()"
+            @click="page++"
           >
             Berikutnya <ChevronRight class="h-3 w-3" />
           </button>
@@ -1110,86 +1115,34 @@ onMounted(() => {
     </Teleport>
 
     <!-- User Status Confirmation Modal -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="showStatusModal"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="closeStatusModal"
-        >
-          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
-          <div class="flex items-center gap-3 mb-3">
-            <div
-              class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-              :class="statusTargetNext === 'INACTIVE' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'"
-            >
-              <AlertTriangle v-if="statusTargetNext === 'INACTIVE'" class="w-5 h-5" />
-              <CheckCircle2 v-else class="w-5 h-5" />
-            </div>
-            <div>
-              <h3 class="font-bold text-slate-800 text-sm">
-                {{ statusTargetNext === 'INACTIVE' ? 'Nonaktifkan Pengguna' : 'Aktifkan Pengguna' }}
-              </h3>
-              <p class="text-xs text-slate-500">
-                {{
-                  statusTargetNext === 'INACTIVE'
-                    ? 'Pengguna tidak dapat mengakses sistem hingga diaktifkan kembali.'
-                    : 'Pengguna akan kembali memiliki akses masuk ke sistem.'
-                }}
-              </p>
-            </div>
-          </div>
-
-          <div
-            v-if="statusModalError"
-            class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs"
-          >
-            {{ statusModalError }}
-          </div>
-
-          <p class="text-xs text-slate-600 leading-relaxed mb-4">
-            <template v-if="statusTargetNext === 'INACTIVE'">
-              Apakah Anda yakin ingin menonaktifkan akun <strong>{{ statusTargetUser?.name }}</strong>
-              <span v-if="statusTargetUser?.email" class="text-slate-500">({{ statusTargetUser.email }})</span>?
-              Sesi aktif pengguna ini akan langsung dihentikan.
-            </template>
-            <template v-else>
-              Apakah Anda yakin ingin mengaktifkan kembali akun <strong>{{ statusTargetUser?.name }}</strong>
-              <span v-if="statusTargetUser?.email" class="text-slate-500">({{ statusTargetUser.email }})</span>?
-            </template>
-          </p>
-
-          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              :disabled="isUpdatingStatus"
-              class="button button-secondary text-xs cursor-pointer"
-              @click="closeStatusModal"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              :disabled="isUpdatingStatus"
-              :class="statusTargetNext === 'INACTIVE' ? 'button button-danger text-xs font-semibold cursor-pointer' : 'button button-primary text-xs font-semibold cursor-pointer'"
-              @click="confirmToggleUserStatus"
-            >
-              <RefreshCw v-if="isUpdatingStatus" class="w-3.5 h-3.5 animate-spin" />
-              <span>
-                {{
-                  isUpdatingStatus
-                    ? 'Memproses...'
-                    : statusTargetNext === 'INACTIVE'
-                      ? 'Ya, Nonaktifkan'
-                      : 'Ya, Aktifkan'
-                }}
-              </span>
-            </button>
-          </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <ConfirmModal
+      :open="showStatusModal"
+      :variant="statusTargetNext === 'INACTIVE' ? 'danger' : 'primary'"
+      :title="statusTargetNext === 'INACTIVE' ? 'Nonaktifkan Pengguna' : 'Aktifkan Pengguna'"
+      :subtitle="
+        statusTargetNext === 'INACTIVE'
+          ? 'Pengguna tidak dapat mengakses sistem hingga diaktifkan kembali.'
+          : 'Pengguna akan kembali memiliki akses masuk ke sistem.'
+      "
+      :confirm-label="statusTargetNext === 'INACTIVE' ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan'"
+      loading-label="Memproses..."
+      :loading="isUpdatingStatus"
+      :error="statusModalError"
+      @close="closeStatusModal"
+      @confirm="confirmToggleUserStatus"
+    >
+      <p>
+        <template v-if="statusTargetNext === 'INACTIVE'">
+          Apakah Anda yakin ingin menonaktifkan akun <strong>{{ statusTargetUser?.name }}</strong>
+          <span v-if="statusTargetUser?.email" class="text-slate-500">({{ statusTargetUser.email }})</span>?
+          Sesi aktif pengguna ini akan langsung dihentikan.
+        </template>
+        <template v-else>
+          Apakah Anda yakin ingin mengaktifkan kembali akun <strong>{{ statusTargetUser?.name }}</strong>
+          <span v-if="statusTargetUser?.email" class="text-slate-500">({{ statusTargetUser.email }})</span>?
+        </template>
+      </p>
+    </ConfirmModal>
   </div>
 </template>
 

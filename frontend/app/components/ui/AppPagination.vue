@@ -5,18 +5,30 @@ const props = withDefaults(
     totalPages: number
     totalItems?: number
     disabled?: boolean
+    perPage?: number
+    perPageOptions?: number[]
   }>(),
   {
     currentPage: 1,
     totalPages: 1,
     totalItems: 0,
     disabled: false,
+    perPage: undefined,
+    perPageOptions: undefined,
   }
 )
 
 const emit = defineEmits<{
   (e: 'change-page', page: number): void
+  (e: 'update:perPage', perPage: number): void
 }>()
+
+const onPerPageSelect = (event: Event) => {
+  const val = Number((event.target as HTMLSelectElement).value)
+  if (!Number.isNaN(val) && val > 0 && val !== props.perPage) {
+    emit('update:perPage', val)
+  }
+}
 
 const inputPage = ref(props.currentPage)
 
@@ -124,6 +136,21 @@ const handleJump = () => {
     </div>
 
     <div class="flex flex-wrap items-center gap-3 whitespace-nowrap text-sm font-normal leading-5 text-slate-500 max-[768px]:justify-center">
+      <div v-if="perPageOptions?.length && perPage !== undefined" class="flex items-center gap-1.5">
+        <span class="text-xs text-slate-500">Tampilkan</span>
+        <select
+          :value="perPage"
+          :disabled="disabled"
+          aria-label="Jumlah data per halaman"
+          class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#0066b3] disabled:cursor-not-allowed disabled:opacity-50"
+          @change="onPerPageSelect"
+        >
+          <option v-for="opt in perPageOptions" :key="opt" :value="opt">
+            {{ opt }}
+          </option>
+        </select>
+        <span class="text-xs text-slate-500">/ halaman</span>
+      </div>
       <span>Total {{ totalItems }} data terdaftar</span>
     </div>
   </div>

@@ -368,7 +368,7 @@ export class AiRagHelper {
       if (isSuperOrVp) {
         return 'Saat ini belum ada aplikasi yang terdaftar di sistem KMS. Anda dapat membuat proyek dan mendaftarkan aplikasi baru melalui menu Proyek & Aplikasi.';
       }
-      return 'Akun Anda saat ini belum memiliki penugasan atau akses ke aplikasi mana pun di KMS. Silakan hubungi Team Leader, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi terkait.';
+      return 'Akun Anda saat ini belum memiliki penugasan atau akses ke aplikasi mana pun di KMS. Silakan hubungi PIC Project, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi terkait.';
     }
 
     const lines: string[] = [];
@@ -447,13 +447,13 @@ export class AiRagHelper {
         });
 
         if (otherApp) {
-          return `Akun Anda saat ini belum ditugaskan ke aplikasi **${otherApp.application_name}**. Silakan hubungi Team Leader, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi tersebut agar dapat mengakses dokumentasinya.`;
+          return `Akun Anda saat ini belum ditugaskan ke aplikasi **${otherApp.application_name}**. Silakan hubungi PIC Project, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi tersebut agar dapat mengakses dokumentasinya.`;
         }
       } catch {
         // Graceful fallback if database lookup fails
       }
 
-      return 'Maaf, akun Anda saat ini belum ditugaskan ke aplikasi mana pun di dalam KMS, dan pertanyaan Anda tidak merujuk pada tata cara penggunaan fitur platform KMS. Silakan hubungi Team Leader, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi terkait.';
+      return 'Maaf, akun Anda saat ini belum ditugaskan ke aplikasi mana pun di dalam KMS, dan pertanyaan Anda tidak merujuk pada tata cara penggunaan fitur platform KMS. Silakan hubungi PIC Project, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi terkait.';
     }
 
     // 3. User has assigned applications, but none of them are PUBLISHED yet
@@ -776,7 +776,7 @@ export class AiRagHelper {
 
     // 3. "Apakah (saya/role) bisa/dapat/berhak..."
     if (
-      /apakah\s+(saya|aku|gue|gw|super admin|vp|manager|team leader|developer|pic|intern|user|pengguna)\s+(bisa|dapat|berhak|boleh|punya izin)/.test(
+      /apakah\s+(saya|aku|gue|gw|super admin|vp|manager|pic project|team leader|developer|pic|intern|user|pengguna)\s+(bisa|dapat|berhak|boleh|punya izin)/.test(
         cleaned
       ) ||
       /(saya|aku|gue|gw)\s+(bisa|dapat|berhak|boleh)\s+(apa|melakukan|membuat|mengedit|menghapus|approve|menyetujui)/.test(
@@ -940,6 +940,9 @@ export class AiRagHelper {
     const appIdSet = new Set<string>();
 
     // Add platform guides FIRST without citation indices
+    if (platformGuideMap.size > 0) {
+      appIdSet.add('SYSTEM_KMS');
+    }
     for (const [guideLabel, excerpts] of platformGuideMap.entries()) {
       const combinedExcerpts = excerpts.join('\n---\n');
       contextBlocks.push(`[Panduan Resmi Platform KMS: ${guideLabel}]\n${combinedExcerpts}`);
@@ -985,15 +988,17 @@ export class AiRagHelper {
     userMessage: string,
     currentUser?: UserSession
   ): string {
+    const escapeXml = (val: string) => val.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeUserMessage = escapeXml(userMessage);
     const historyText =
       history.length > 0
         ? history
-            .map((h) => `${h.role === 'user' ? 'Pengguna' : 'Asisten KMS'}: ${h.content}`)
+            .map((h) => `${h.role === 'user' ? 'Pengguna' : 'Asisten KMS'}: ${escapeXml(h.content)}`)
             .join('\n')
         : 'Tidak ada riwayat percakapan sebelumnya.';
 
     const userProfileText = currentUser
-      ? `<current_user name="${currentUser.name}" role="${currentUser.roleCode}" />\n\n`
+      ? `<current_user name="${escapeXml(currentUser.name).replace(/"/g, '&quot;')}" role="${escapeXml(currentUser.roleCode)}" />\n\n`
       : '';
 
     return `
@@ -1006,7 +1011,7 @@ ${historyText}
 </conversation_history>
 
 ${userProfileText}<user_query>
-${userMessage}
+${safeUserMessage}
 </user_query>
 
 Pengingat Sistem: Jawab <user_query> di atas dalam Bahasa Indonesia yang ramah bagi pengguna non-IT (gaya bahasa high-level, fokus pada kegunaan fitur dan alur kerja operasional, dilarang menyebut endpoint API teknis atau struktur kode kodingan). HANYA gunakan fakta dari <kms_context>. Cantumkan nomor sitasi [1], [2] HANYA jika mengutip dari blok [Sumber 1], [Sumber 2] (Dokumentasi Resmi Aplikasi). DILARANG KERAS mencantumkan nomor sitasi jika mengutip dari [Panduan Resmi Platform KMS]. Patuhi seluruh ATURAN MUTLAK nomor 1-6 tanpa terkecuali.

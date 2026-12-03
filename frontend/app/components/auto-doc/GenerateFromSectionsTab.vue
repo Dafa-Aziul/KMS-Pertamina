@@ -11,7 +11,6 @@ import {
   FileText,
   Zap,
 } from 'lucide-vue-next'
-import { getApiBaseUrl } from '~/composables/useApi'
 
 const props = defineProps<{
   appId: string
@@ -30,7 +29,7 @@ const emit = defineEmits<{
   (e: 'jump-to-tab', tabId: string): void
 }>()
 
-const { fetchApi } = useApi()
+const { fetchApi, downloadApiFile } = useApi()
 const toast = useToast()
 
 const documentType = ref<'BOTH' | 'SDD' | 'UAT'>('BOTH')
@@ -75,6 +74,11 @@ const nineSectionsReadiness = computed(() => {
 const allNineSectionsOk = computed(() => nineSectionsReadiness.value.every((sec) => sec.ok))
 const canStartGenerate = computed(() => allNineSectionsOk.value && props.allHardGatesOk && !isRunning.value)
 
+const exportPoller = useJobPoller()
+watch(exportPoller.elapsedSeconds, (sec) => {
+  elapsedSec.value = sec
+})
+
 const handleStartExport = async () => {
   if (!canStartGenerate.value) return
   errorMessage.value = ''
@@ -82,11 +86,6 @@ const handleStartExport = async () => {
   isRunning.value = true
   progressText.value = 'Mengumpulkan 10 Section & aset diagram asli dari database KMS...'
   elapsedSec.value = 0
-
-  const startedAt = Date.now()
-  const timer = setInterval(() => {
-    elapsedSec.value = Math.round((Date.now() - startedAt) / 1000)
-  }, 1000)
 
   const basePath = `/applications/${props.appId}/versions/${props.versionId}`
   try {
@@ -104,18 +103,21 @@ const handleStartExport = async () => {
     const jobId = startRes.data?.job_id
     if (!jobId) throw new Error('Tidak menerima ID job dari server.')
 
-    while (isRunning.value) {
-      await new Promise((r) => setTimeout(r, 2500))
-      const pollRes = await fetchApi<any>(`${basePath}/documents/generate-from-sections/${jobId}`)
-      const job = pollRes.data || {}
-
-      if (job.progress) progressText.value = job.progress
-
-      if (job.status === 'failed') {
-        throw new Error(job.error || 'Gagal men-generate dokumen dari 10 Section KMS.')
-      }
-
-      if (job.status === 'done') {
+    await exportPoller.start({
+      intervalMs: 2500,
+      poll: async (signal) => {
+        const pollRes = await fetchApi<any>(`${basePath}/documents/generate-from-sections/${jobId}`, { signal })
+        const job = pollRes.data || {}
+        if (job.status === 'failed') {
+          throw new Error(job.error || 'Gagal men-generate dokumen dari 10 Section KMS.')
+        }
+        return job
+      },
+      isFinished: (job) => job.status === 'done',
+      onProgress: (job) => {
+        if (job.progress) progressText.value = job.progress
+      },
+      onComplete: (job) => {
         exportResult.value = job
         if (!job.read_only_export) {
           emit('generated')
@@ -126,13 +128,15 @@ const handleStartExport = async () => {
         } else {
           toast.success('Dokumen Siap Diunduh', 'Export Read-Only selesai tanpa mengubah versi.')
         }
-        break
-      }
-    }
+      },
+      onError: (err) => {
+        errorMessage.value = err?.data?.message || err?.message || 'Gagal menjalankan generate dokumen.'
+      },
+    })
   } catch (err: any) {
     errorMessage.value = err?.data?.message || err?.message || 'Gagal menjalankan generate dokumen.'
   } finally {
-    clearInterval(timer)
+    exportPoller.stop()
     isRunning.value = false
   }
 }
@@ -140,21 +144,8 @@ const handleStartExport = async () => {
 const downloadExportFile = async (docType: 'SDD' | 'UAT', relativeUrl: string) => {
   isDownloading.value = docType
   try {
-    const baseUrl = getApiBaseUrl()
-    const fullUrl = relativeUrl.startsWith('http') ? relativeUrl : `${baseUrl}${relativeUrl}`
-    const blob = await $fetch<Blob>(fullUrl, {
-      credentials: 'include',
-      responseType: 'blob',
-    })
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
     const slug = props.applicationName.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'KMS_App'
-    a.download = `${docType}_${slug}_v${props.versionNumber}.docx`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.URL.revokeObjectURL(url)
+    await downloadApiFile(relativeUrl, `${docType}_${slug}_v${props.versionNumber}.docx`)
   } catch (err: any) {
     errorMessage.value = err?.message || `Gagal mengunduh berkas ${docType}.docx.`
   } finally {
@@ -253,15 +244,15 @@ const downloadExportFile = async (docType: 'SDD' | 'UAT', relativeUrl: string) =
         <div class="space-y-2 text-xs">
           <label class="flex items-center gap-2.5 cursor-pointer">
             <input v-model="documentType" type="radio" value="BOTH" :disabled="isRunning || engineMode === 'DIRECT_EXPORT'" />
-            <span class="font-semibold text-slate-800">SDD &amp; UAT (1x AI)</span>
+            <span class="font-semibold text-slate-800">SDD &amp; UAT</span>
           </label>
           <label class="flex items-center gap-2.5 cursor-pointer">
             <input v-model="documentType" type="radio" value="SDD" :disabled="isRunning" />
-            <span class="font-semibold text-slate-800">SDD Saja</span>
+            <span class="font-semibold text-slate-800">SDD</span>
           </label>
           <label class="flex items-center gap-2.5 cursor-pointer">
             <input v-model="documentType" type="radio" value="UAT" :disabled="isRunning || engineMode === 'DIRECT_EXPORT'" />
-            <span class="font-semibold text-slate-800">UAT Saja</span>
+            <span class="font-semibold text-slate-800">UAT</span>
           </label>
         </div>
       </div>

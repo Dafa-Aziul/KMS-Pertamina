@@ -25,17 +25,25 @@ const canAccessAudit = computed(() => {
   return hasPermission('APPROVAL_VIEW_LOGS') || hasPermission('APPROVAL_VERIFY_INTEGRITY')
 })
 
-onMounted(async () => {
-  if (!user.value) return
-  try {
-    const res = await fetchApi<any>('/approvals/pending?mode=my_turn')
-    if (res.success && res.data) {
-      pendingApprovalsCount.value = Array.isArray(res.data) ? res.data.length : (res.data.items?.length || 0)
+watch(
+  () => user.value?.id,
+  async (uid) => {
+    if (!import.meta.client) return
+    if (!uid) {
+      pendingApprovalsCount.value = 0
+      return
     }
-  } catch (err) {
-    // silently catch fallback
-  }
-})
+    try {
+      const res = await fetchApi<any>('/approvals/pending?mode=my_turn')
+      if (res.success && res.data) {
+        pendingApprovalsCount.value = Array.isArray(res.data) ? res.data.length : (res.data.items?.length || 0)
+      }
+    } catch {
+      // silently catch fallback
+    }
+  },
+  { immediate: true }
+)
 
 const isActive = (path: string) => {
   if (path === '/') {
@@ -53,6 +61,7 @@ const isActive = (path: string) => {
 
 <template>
   <aside
+    data-tour="sidebar-nav"
     class="sidebar"
     :class="{
       'is-collapsed': isCollapsed,
@@ -132,6 +141,7 @@ const isActive = (path: string) => {
           <NuxtLink
             v-if="canAccessApprovalInbox"
             to="/approvals"
+            data-tour="nav-approvals"
             class="nav-item"
             :class="{ active: isActive('/approvals') }"
             :title="isCollapsed ? (`Approval Inbox${pendingApprovalsCount > 0 ? ' (' + pendingApprovalsCount + ')' : ''}`) : undefined"
@@ -148,6 +158,7 @@ const isActive = (path: string) => {
           <NuxtLink
             v-if="canAccessAudit"
             to="/approvals/audit"
+            data-tour="nav-audit"
             class="nav-item"
             :class="{ active: isActive('/approvals/audit') }"
             :title="isCollapsed ? 'Audit & Verifikasi' : undefined"
@@ -161,7 +172,7 @@ const isActive = (path: string) => {
       </div>
 
       <!-- Group 3: Administrasi Sistem (PBAC Protected) -->
-      <div v-if="isSuperAdmin || hasPermission('manage_roles') || hasPermission('manage_users') || hasPermission('FUNCTION_VIEW')" class="nav-group">
+      <div v-if="isSuperAdmin || hasPermission('manage_roles') || hasPermission('manage_users') || hasPermission('FUNCTION_VIEW')" data-tour="nav-admin" class="nav-group">
         <p v-show="!isCollapsed" class="nav-group-label">Administrasi</p>
         <div class="space-y-1">
           <NuxtLink

@@ -18,7 +18,7 @@ The KMS platform mandates 5 default system roles in `roles`:
 1. `ROLE_SUPER_ADMIN`: Global system superuser. Programmatic master-key bypass for all permissions and resources. Sole authority by default over User and Role Management, with full power to dynamically delegate any permission to any role at runtime.
 2. `ROLE_VP`: Vice President. Cross-functional enterprise visibility and Tier 4 (Executive) Approver. No user/role management by default.
 3. `ROLE_MANAGER`: Department/Division Manager. Unlocks all projects and applications in their assigned division (`function_id`). Tier 3 Approver. No user/role management by default (delegatable by Super Admin).
-4. `ROLE_TEAM_LEADER`: Team Leader / Asst. Manager. Appointed on `projects.team_leader_id`, unlocking the project and all applications in it. Tier 2 Approver. Has `PROJECT_VIEW` (View-Only on projects; cannot create/delete projects).
+4. `ROLE_PIC_PROJECT`: PIC Project / Asst. Manager. Appointed on `projects.pic_project_id`, unlocking the project and all applications in it. Tier 2 Approver. Has `PROJECT_VIEW` (View-Only on projects; cannot create/delete projects).
 5. `ROLE_DEVELOPER`: Developer / Pegawai Teknis. Assigned to specific applications via `user_applications` or appointed as `applications.pic_id`. When appointed as `applications.pic_id` on an application, the Contextual PIC Engine automatically grants full PIC authority on that application; on other applications where they are only in `user_applications`, they act as regular team members.
 
 ---
@@ -44,7 +44,7 @@ All operations across all modules are governed by 43 granular permissions in the
 | **APPLICATION** | `APPLICATION_ASSIGN_USER` | Assign PIC/developers to application (`user_applications`) |
 | **VERSION** | `VERSION_VIEW` | View versions list and metadata |
 | **VERSION** | `VERSION_CREATE` | Create draft version / trigger `addVersion` deep-clone |
-| **VERSION** | `VERSION_SUBMIT` | Legacy permission constant (submit route is guarded by `requireResourceAccess` + PIC/Member/TL check) |
+| **VERSION** | `VERSION_SUBMIT` | Legacy permission constant (submit route is guarded by `requireResourceAccess` + PIC/Member/PIC Project check) |
 | **VERSION** | `VERSION_DELETE` | Delete unapproved draft version |
 | **APPROVAL** | `APPROVAL_VIEW_LOGS` | View sequential approval audit logs (`/approvals/audit`) |
 | **APPROVAL** | `APPROVAL_VERIFY_INTEGRITY` | On-demand cryptographic SHA-256 verification |
@@ -78,7 +78,7 @@ All operations across all modules are governed by 43 granular permissions in the
 - **`ROLE_SUPER_ADMIN`**: All 39 active permissions.
 - **`ROLE_VP`**: `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`. *(Zero administrative USER/ROLE access by default; approval authority on Tier 4 VP is determined strictly by `projects.vp_id === userId`)*.
 - **`ROLE_MANAGER`**: Division-level project/app governance, version submit, and all 10 doc section edits. *(Approval authority on Tier 3 Manager is determined strictly by `projects.manager_id === userId`)*.
-- **`ROLE_TEAM_LEADER`**: `PROJECT_VIEW` (View-Only on projects), application management, and doc section edits. *(Approval authority on Tier 2 Team Leader is determined strictly by `projects.team_leader_id === userId`)*.
+- **`ROLE_PIC_PROJECT`**: `PROJECT_VIEW` (View-Only on projects), application management, and doc section edits. *(Approval authority on Tier 2 PIC Project is determined strictly by `projects.pic_project_id === userId`)*.
 - **`ROLE_DEVELOPER`**: `PROJECT_VIEW` (View-Only on projects), `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, and doc section edits. *(Contextual PIC permissions `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_CREATE`, and `VERSION_DELETE` are granted dynamically per application when `applications.pic_id === user.userId`; both PIC and assigned `user_applications` members can submit versions for review, and Tier 1 approval is strictly checked via `applications.pic_id === user.userId`)*.
 
 ### Dynamic Runtime Delegation
@@ -155,7 +155,7 @@ const MASTER_ROLES = [
   { role_code: 'ROLE_SUPER_ADMIN', name: 'Super Administrator', description: 'Akses penuh dan bypass seluruh sistem' },
   { role_code: 'ROLE_VP', name: 'Vice President', description: 'Pimpinan divisi tingkat enterprise (Tier 4 Approval)' },
   { role_code: 'ROLE_MANAGER', name: 'Department Manager', description: 'Manajer divisi/departemen (Tier 3 Approval)' },
-  { role_code: 'ROLE_TEAM_LEADER', name: 'Team Leader', description: 'Pimpinan tim / asisten manajer proyek (Tier 2 Approval)' },
+  { role_code: 'ROLE_PIC_PROJECT', name: 'PIC Project', description: 'Pimpinan tim / asisten manajer proyek (Tier 2 Approval)' },
   { role_code: 'ROLE_DEVELOPER', name: 'Developer / Pegawai Teknis', description: 'Pegawai teknis / developer aplikasi (otomatis mendapat hak PIC penuh pada aplikasi tempat ia ditunjuk sebagai pic_id)' }
 ];
 
@@ -240,7 +240,7 @@ async function main() {
         'DOC_SECTION_TECH_EDIT', 'DOC_SECTION_HISTORY_EDIT', 'DOC_SECTION_TEAM_EDIT',
         'DOC_SECTION_FILES_UPLOAD', 'DOC_SECTION_FILES_DELETE'
       ];
-    } else if (code === 'ROLE_TEAM_LEADER') {
+    } else if (code === 'ROLE_PIC_PROJECT') {
       allowedCodes = [
         'PROJECT_VIEW', 'APPLICATION_VIEW', 'APPLICATION_CREATE', 'APPLICATION_UPDATE',
         'APPLICATION_ASSIGN_USER', 'VERSION_VIEW', 'VERSION_CREATE', 'VERSION_SUBMIT',

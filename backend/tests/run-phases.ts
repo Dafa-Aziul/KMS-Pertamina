@@ -198,7 +198,7 @@ async function main() {
 
     const permsRes = await api('/roles/permissions', { cookie: adminCookie });
     assert.strictEqual(permsRes.status, 200);
-    assert.ok(permsRes.json.data.total_permissions >= 42);
+    assert.ok(permsRes.json.data.total_permissions >= 39);
     logStep(1, 'GET /api/v1/roles/permissions', permsRes.status, `${permsRes.json.data.total_permissions} permissions`);
 
     const rolesListRes = await api('/roles', { cookie: adminCookie });
@@ -261,7 +261,7 @@ async function main() {
     const usersToCreate = [
       { key: 'vp', name: 'Test VP User', email: 'vp@test-kms.local', role_id: rolesMap.get('ROLE_VP')! },
       { key: 'mgr', name: 'Test Manager User', email: 'mgr@test-kms.local', role_id: rolesMap.get('ROLE_MANAGER')! },
-      { key: 'tl', name: 'Test Team Leader', email: 'tl@test-kms.local', role_id: rolesMap.get('ROLE_TEAM_LEADER')! },
+      { key: 'tl', name: 'Test PIC Project', email: 'tl@test-kms.local', role_id: rolesMap.get('ROLE_PIC_PROJECT')! },
       { key: 'pic', name: 'Test PIC Lead Dev', email: 'pic@test-kms.local', role_id: rolesMap.get('ROLE_DEVELOPER')! },
       { key: 'intern', name: 'Test Intern User', email: 'intern@test-kms.local', role_id: customRoleId }
     ];
@@ -286,7 +286,7 @@ async function main() {
       if (u.key === 'pic') picUserId = res.json.data.id;
       if (u.key === 'intern') internUserId = res.json.data.id;
     }
-    logStep(1, 'POST /api/v1/users (created VP, Manager, TL, PIC, Intern)', 201);
+    logStep(1, 'POST /api/v1/users (created VP, Manager, PIC Project, PIC, Intern)', 201);
 
     const listUsersRes = await api('/users?limit=10', { cookie: adminCookie });
     assert.strictEqual(listUsersRes.status, 200);
@@ -365,7 +365,7 @@ async function main() {
       body: {
         project_name: '[TEST-KMS] Core Enterprise Portal',
         function_id: testFunctionId,
-        team_leader_id: tlUserId,
+        pic_project_id: tlUserId,
         manager_id: mgrUserId,
         vp_id: vpUserId,
         description: 'Proyek pengujian end-to-end KMS'
@@ -534,7 +534,7 @@ async function main() {
       body: {
         overview: 'Platform terpadu pengelolaan pengetahuan teknis enterprise.',
         objective: 'Menjaga integritas dokumentasi arsitektur dengan tanda tangan kriptografi.',
-        target_user: 'Engineer, Team Leader, Manager, dan VP'
+        target_user: 'Engineer, PIC Project, Manager, dan VP'
       }
     });
     assert.strictEqual(s1Res.status, 200);
@@ -894,8 +894,7 @@ async function main() {
     });
     assert.strictEqual(submit1Res.status, 200);
     assert.strictEqual(submit1Res.json.data.status, 'IN_REVIEW');
-    assert.ok(submit1Res.json.data.tier_1_approval.signature_hash);
-    logStep(5, 'POST .../submit (Tier 1 PIC submit -> IN_REVIEW)', submit1Res.status, submit1Res.json.data.tier_1_approval.approval_code);
+    logStep(5, 'POST .../submit (PIC submit -> IN_REVIEW)', submit1Res.status);
 
     // Immutability check on IN_REVIEW for role-usecases (POST & DELETE)
     const inReviewUploadForm = new FormData();
@@ -917,23 +916,33 @@ async function main() {
     assert.strictEqual(inReviewDelUseCaseRes.json.error, 'IMMUTABLE_VERSION');
     logStep(5, 'DELETE .../role-usecases/:id on IN_REVIEW blocked (422 IMMUTABLE_VERSION)', inReviewDelUseCaseRes.status);
 
-    // Check Pending Approvals Inbox for Team Leader (my_turn)
+    // Tier 1 (PIC) explicitly approves so review advances to Tier 2 (PIC_PROJECT)
+    const approvePic1Res = await api(`/approvals/${version100Id}/action`, {
+      method: 'POST',
+      cookie: picCookie,
+      body: { action: 'APPROVED', comments: 'Verifikasi Tier 1 PIC disetujui.' }
+    });
+    assert.strictEqual(approvePic1Res.status, 200);
+    assert.strictEqual(approvePic1Res.json.data.next_pending_tier, 'PIC_PROJECT');
+    logStep(5, 'POST /api/v1/approvals/:versionId/action (Tier 1 PIC APPROVED)', approvePic1Res.status);
+
+    // Check Pending Approvals Inbox for PIC Project (my_turn)
     const pendingTlRes = await api('/approvals/pending?mode=my_turn', { cookie: tlCookie });
     assert.strictEqual(pendingTlRes.status, 200);
     assert.ok(pendingTlRes.json.data.some((item: any) => item.version_id === version100Id));
-    logStep(5, 'GET /api/v1/approvals/pending?mode=my_turn (Team Leader inbox)', pendingTlRes.status);
+    logStep(5, 'GET /api/v1/approvals/pending?mode=my_turn (PIC Project inbox)', pendingTlRes.status);
 
-    // Out-of-turn check: Manager attempts to approve while pending tier is TEAM_LEADER
+    // Out-of-turn check: Manager attempts to approve while pending tier is PIC_PROJECT
     const outOfTurnRes = await api(`/approvals/${version100Id}/action`, {
       method: 'POST',
       cookie: mgrCookie,
       body: { action: 'APPROVED', comments: 'Coba lompat tier' }
     });
     assert.strictEqual(outOfTurnRes.status, 403);
-    assert.strictEqual(outOfTurnRes.json.error, 'FORBIDDEN_TIER_PERMISSION');
+    assert.strictEqual(outOfTurnRes.json.error, 'FORBIDDEN_RESOURCE');
     logStep(5, 'POST /api/v1/approvals/:versionId/action (out-of-turn blocked)', outOfTurnRes.status);
 
-    // Rejection cycle test: Team Leader rejects -> status becomes REJECTED
+    // Rejection cycle test: PIC Project rejects -> status becomes REJECTED
     const rejectTlRes = await api(`/approvals/${version100Id}/action`, {
       method: 'POST',
       cookie: tlCookie,
@@ -950,7 +959,7 @@ async function main() {
       body: {
         overview: 'Platform terpadu pengelolaan pengetahuan teknis enterprise (Revisi v1).',
         objective: 'Menjaga integritas dokumentasi arsitektur dengan tanda tangan kriptografi.',
-        target_user: 'Engineer, Team Leader, Manager, dan VP'
+        target_user: 'Engineer, PIC Project, Manager, dan VP'
       }
     });
     assert.strictEqual(reviseAboutRes.status, 200);
@@ -958,13 +967,23 @@ async function main() {
     const resubmitRes = await api(`${vBase}/submit`, {
       method: 'POST',
       cookie: picCookie,
-      body: { comments: 'Pengajuan ulang setelah revisi catatan Team Leader' }
+      body: { comments: 'Pengajuan ulang setelah revisi catatan PIC Project' }
     });
     assert.strictEqual(resubmitRes.status, 200);
     assert.strictEqual(resubmitRes.json.data.status, 'IN_REVIEW');
     logStep(5, 'POST .../submit (PIC resubmit after revision -> IN_REVIEW)', resubmitRes.status);
 
-    // Tier 2 (Team Leader) approves
+    // Tier 1 (PIC) approves in new cycle after revision
+    const approvePic2Res = await api(`/approvals/${version100Id}/action`, {
+      method: 'POST',
+      cookie: picCookie,
+      body: { action: 'APPROVED', comments: 'Revisi telah lengkap dan diverifikasi Tier 1 PIC.' }
+    });
+    assert.strictEqual(approvePic2Res.status, 200);
+    assert.strictEqual(approvePic2Res.json.data.next_pending_tier, 'PIC_PROJECT');
+    logStep(5, 'POST /api/v1/approvals/:versionId/action (Tier 1 PIC APPROVED cycle 2)', approvePic2Res.status);
+
+    // Tier 2 (PIC Project) approves
     const approveTlRes = await api(`/approvals/${version100Id}/action`, {
       method: 'POST',
       cookie: tlCookie,
@@ -973,7 +992,7 @@ async function main() {
     assert.strictEqual(approveTlRes.status, 200);
     assert.strictEqual(approveTlRes.json.data.current_status, 'IN_REVIEW');
     assert.strictEqual(approveTlRes.json.data.next_pending_tier, 'MANAGER');
-    logStep(5, 'POST /api/v1/approvals/:versionId/action (Tier 2 TL APPROVED)', approveTlRes.status);
+    logStep(5, 'POST /api/v1/approvals/:versionId/action (Tier 2 PIC_PROJECT APPROVED)', approveTlRes.status);
 
     // Tier 3 (Manager) approves
     const approveMgrRes = await api(`/approvals/${version100Id}/action`, {

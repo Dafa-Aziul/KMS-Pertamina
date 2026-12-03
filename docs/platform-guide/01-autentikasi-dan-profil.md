@@ -28,7 +28,7 @@ Untuk masuk ke dalam platform KMS:
 ## 4. Melihat Profil dan Peran Pengguna
 Setelah berhasil masuk, Anda dapat melihat informasi akun Anda:
 1. Perhatikan sudut kanan atas bilah navigasi (Header) aplikasi KMS.
-2. Anda akan melihat nama lengkap, foto avatar/inisial, serta label peran utama Anda (misalnya: *Super Admin*, *VP*, *Manager*, *Team Leader*, atau *Developer*).
+2. Anda akan melihat nama lengkap, foto avatar/inisial, serta label peran utama Anda (misalnya: *Super Admin*, *VP*, *Manager*, *PIC Project*, atau *Developer*).
 3. Klik pada menu profil atau avatar untuk melihat rincian informasi akun, alamat email korporat, NIK, dan daftar hak akses fungsional yang Anda miliki.
 
 ## 5. Tata Cara Keluar (Logout)

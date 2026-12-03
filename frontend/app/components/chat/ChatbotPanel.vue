@@ -8,8 +8,13 @@ import {
   RotateCcw,
   Download,
   AlertCircle,
+  BookOpen,
+  FileText,
+  Layers,
+  ExternalLink,
 } from 'lucide-vue-next'
 import ChatMessageItem from '~/components/chat/ChatMessageItem.vue'
+import type { AiCitationDto } from '~/types/chat'
 
 const props = defineProps<{
   isOpen: boolean
@@ -36,7 +41,21 @@ const messagesContainerRef = ref<HTMLDivElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const isUserScrolledUp = ref(false)
 const elapsedSeconds = ref(0)
+const activeSourcesDrawer = ref<AiCitationDto[] | null>(null)
 let elapsedTimer: ReturnType<typeof setInterval> | null = null
+
+const openSourcesDrawer = (citations: AiCitationDto[]) => {
+  activeSourcesDrawer.value = citations
+}
+
+const closeSourcesDrawer = () => {
+  activeSourcesDrawer.value = null
+}
+
+const handleDrawerCitationClick = (cite: AiCitationDto) => {
+  closeSourcesDrawer()
+  handleCitationClick(cite)
+}
 
 watch(isGenerating, (generating) => {
   if (elapsedTimer) {
@@ -124,6 +143,8 @@ watch(
         scrollToBottom(false)
         textareaRef.value?.focus()
       })
+    } else {
+      closeSourcesDrawer()
     }
   }
 )
@@ -170,6 +191,7 @@ const handleQuickPrompt = (prompt: string) => {
     <!-- FLOATING COMPACT PANEL: 380px wide, bottom/right 20px, height 72vh (max 760px, min 480px) -->
     <div
       v-if="isOpen"
+      data-tour="ai-chatbot-panel"
       class="fixed z-50 inset-x-4 bottom-4 h-[75vh] max-h-[760px] min-h-[440px] sm:inset-auto sm:right-5 sm:bottom-5 sm:w-[380px] sm:max-w-[calc(100vw-32px)] sm:h-[72vh] sm:max-h-[760px] sm:min-h-[480px] bg-white rounded-2xl shadow-[0_10px_36px_rgba(0,0,0,0.12)] border border-[#E5EAF0] flex flex-col overflow-hidden font-sans"
     >
       <!-- 1. COMPACT HEADER (Height ~54px) -->
@@ -244,7 +266,8 @@ const handleQuickPrompt = (prompt: string) => {
         </button>
       </div>
 
-      <!-- 2. CONVERSATION AREA (Independent Scrolling, Padding 14-16px) -->
+      <!-- 2. CONVERSATION AREA + BOTTOM SHEET SOURCES POOL (Above Input) -->
+      <div class="relative flex-1 min-h-0 flex flex-col overflow-hidden">
       <div
         ref="messagesContainerRef"
         @scroll="handleScroll"
@@ -283,7 +306,65 @@ const handleQuickPrompt = (prompt: string) => {
           :key="msg.id"
           :message="msg"
           @citation-click="handleCitationClick"
+          @open-sources="openSourcesDrawer"
         />
+      </div>
+
+      <!-- BOTTOM-UP SOURCES POOL POPUP WITH BACKDROP (Starts right above input) -->
+      <Transition name="kms-bottom-sheet">
+        <div
+          v-if="activeSourcesDrawer && activeSourcesDrawer.length > 0"
+          @click.self="closeSourcesDrawer"
+          class="absolute inset-0 z-20 flex flex-col justify-end bg-slate-900/40 backdrop-blur-[1px]"
+        >
+          <div class="kms-bottom-sheet-panel w-full max-h-[82%] rounded-t-2xl bg-white shadow-[0_-8px_28px_rgba(15,23,42,0.16)] border-t border-slate-200 flex flex-col overflow-hidden">
+            <div class="h-[48px] px-3.5 border-b border-[#E5EAF0] flex items-center justify-between shrink-0 bg-[#F8FAFC]">
+              <div class="flex items-center gap-2 min-w-0">
+                <BookOpen class="w-4 h-4 text-[#0066B3] shrink-0" />
+                <h4 class="text-[13px] font-bold text-[#172B45] truncate">
+                  Sumber Knowledge ({{ activeSourcesDrawer.length }})
+                </h4>
+              </div>
+              <button
+                type="button"
+                @click="closeSourcesDrawer"
+                class="p-1.5 rounded-md text-[#718096] hover:text-[#172B45] hover:bg-white transition cursor-pointer"
+                title="Tutup daftar sumber"
+                aria-label="Tutup daftar sumber"
+              >
+                <X class="w-4 h-4" />
+              </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-3.5 space-y-2">
+              <button
+                v-for="cite in activeSourcesDrawer"
+                :key="cite.index"
+                type="button"
+                @click="handleDrawerCitationClick(cite)"
+                class="w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-[#E5EAF0] bg-[#F8FAFC] hover:bg-white hover:border-[#0066B3] text-left transition group cursor-pointer"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-5 h-5 rounded-md bg-[#0066B3]/10 text-[#0066B3] text-[11px] font-bold flex items-center justify-center shrink-0 group-hover:bg-[#0066B3] group-hover:text-white transition">
+                    {{ cite.index }}
+                  </span>
+                  <FileText v-if="cite.reference_type === 'DOCUMENT'" class="w-3.5 h-3.5 text-[#718096] group-hover:text-[#0066B3] shrink-0 transition" />
+                  <Layers v-else class="w-3.5 h-3.5 text-[#718096] group-hover:text-[#0066B3] shrink-0 transition" />
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-[#172B45] truncate group-hover:text-[#0066B3] transition">
+                      {{ cite.label }}
+                    </p>
+                    <p class="text-[10.5px] text-[#718096] truncate">
+                      {{ cite.application_name }} • Tab {{ cite.section_tab }}
+                    </p>
+                  </div>
+                </div>
+                <ExternalLink class="w-3.5 h-3.5 text-[#718096] group-hover:text-[#0066B3] shrink-0 transition" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </Transition>
       </div>
 
       <!-- 3. COMPACT INPUT AREA (Height ~55-65px) -->
@@ -343,3 +424,34 @@ const handleQuickPrompt = (prompt: string) => {
     </div>
   </Transition>
 </template>
+
+<style scoped>
+.kms-bottom-sheet-enter-active {
+  transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.kms-bottom-sheet-leave-active {
+  transition: opacity 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.kms-bottom-sheet-enter-from,
+.kms-bottom-sheet-leave-to {
+  opacity: 0;
+}
+.kms-bottom-sheet-enter-active .kms-bottom-sheet-panel {
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.kms-bottom-sheet-leave-active .kms-bottom-sheet-panel {
+  transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.kms-bottom-sheet-enter-from .kms-bottom-sheet-panel,
+.kms-bottom-sheet-leave-to .kms-bottom-sheet-panel {
+  transform: translateY(100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kms-bottom-sheet-enter-active,
+  .kms-bottom-sheet-leave-active,
+  .kms-bottom-sheet-enter-active .kms-bottom-sheet-panel,
+  .kms-bottom-sheet-leave-active .kms-bottom-sheet-panel {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>

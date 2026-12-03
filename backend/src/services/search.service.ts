@@ -3,6 +3,7 @@ import { UserSession } from '@/middlewares/auth.middleware';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { PermissionCache } from '@/utils/permission-cache';
 import { SYSTEM_ROLES, VERSION_STATUS } from '@/constants/status';
+import { PERMISSIONS } from '@/constants/permissions';
 
 export class SearchService {
   static async globalSearch(user: UserSession, rawQuery?: string, rawLimit?: string | number) {
@@ -29,8 +30,8 @@ export class SearchService {
     const appScope = ResourceScopeHelper.buildApplicationScopeWhere(user);
     const projectScope = ResourceScopeHelper.buildProjectScopeWhere(user);
     const isSuperAdmin = user.roleCode === SYSTEM_ROLES.SUPER_ADMIN;
-    const canViewRoles = isSuperAdmin || PermissionCache.hasPermission(user.roleId, 'manage_roles');
-    const canViewUsers = isSuperAdmin || PermissionCache.hasPermission(user.roleId, 'manage_users');
+    const canViewRoles = isSuperAdmin || PermissionCache.hasPermission(user.roleId, PERMISSIONS.ROLE_VIEW);
+    const canViewUsers = isSuperAdmin || PermissionCache.hasPermission(user.roleId, PERMISSIONS.USER_VIEW);
 
     // Filter active version (or latest draft if unpublished) for features & documents
     const representativeVersionFilter = {

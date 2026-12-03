@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link2, ExternalLink, Trash2, Pencil } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
+import { safeExternalUrl } from '~/utils/sanitize'
 
 defineProps<{
   links: any[]
@@ -28,8 +29,8 @@ const emit = defineEmits<{
     >
       <div class="flex items-start justify-between gap-3">
         <a
-          :href="link.url"
-          target="_blank"
+          :href="safeExternalUrl(link.url) || undefined"
+          :target="safeExternalUrl(link.url) ? '_blank' : undefined"
           rel="noopener noreferrer"
           class="min-w-0 flex-1 group/title"
         >
@@ -69,8 +70,8 @@ const emit = defineEmits<{
 
       <div class="pt-1">
         <a
-          :href="link.url"
-          target="_blank"
+          :href="safeExternalUrl(link.url) || undefined"
+          :target="safeExternalUrl(link.url) ? '_blank' : undefined"
           rel="noopener noreferrer"
           class="inline-block max-w-full"
         >

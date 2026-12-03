@@ -1,12 +1,13 @@
-import { resolveNotificationRoute } from '~/utils/notification-resolver'
+import { resolveNotificationRoute, type ResolvedNotificationRoute } from '~/utils/notification-resolver'
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info'
+export type ToastActionRoute = string | ResolvedNotificationRoute
 
 export interface ToastOptions {
   id?: string
   duration?: number
   actionLabel?: string
-  actionRoute?: string
+  actionRoute?: ToastActionRoute
   onAction?: () => void
 }
 
@@ -17,7 +18,7 @@ export interface ToastItem {
   message?: string
   duration: number
   actionLabel?: string
-  actionRoute?: string
+  actionRoute?: ToastActionRoute
   onAction?: () => void
   createdAt: number
 }

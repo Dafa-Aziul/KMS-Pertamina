@@ -73,7 +73,7 @@ export const swaggerSpec = {
     description:
       'Dokumentasi Interaktif Backend API Knowledge Management System (KMS).\n\n' +
       '### Cara Menggunakan "Try it out" di Browser:\n' +
-      '1. Buka bagian **1. Authentication** di bawah, jalankan **`POST /auth/login`** dengan akun Super Admin (`admin@kms.local` / `AdminPassword123!`).\n' +
+      '1. Buka bagian **1. Authentication** di bawah, jalankan **`POST /auth/login`** dengan akun KMS Anda.\n' +
       '2. Browser Anda akan otomatis menyimpan **HttpOnly Cookie (`kms_token`)**.\n' +
       '3. Sekarang Anda dapat langsung menekan **"Try it out" -> "Execute"** pada seluruh endpoint lainnya.\n\n' +
       '### Kebijakan Rate Limiting (Per-Domain & Berbasis User):\n' +
@@ -103,7 +103,7 @@ export const swaggerSpec = {
     { name: '1. Authentication', description: 'Login HttpOnly Cookie, Logout, & Session Sinkronisasi RBAC (/auth/me)' },
     { name: '2. Dashboard & Search', description: 'Executive Summary Dashboard, Real-Time SSE Notifications, & Global Omnibox Search' },
     { name: '3. Functions (Divisi)', description: 'Manajemen Master Divisi / Fungsi Organisasi' },
-    { name: '4. Projects', description: 'Manajemen Proyek, Kepemimpinan (VP, Manager, Team Leader), & Anggota Proyek' },
+    { name: '4. Projects', description: 'Manajemen Proyek, Kepemimpinan (VP, Manager, PIC Project), & Anggota Proyek' },
     { name: '5. Applications', description: 'Manajemen Entitas Aplikasi, Logo, PIC Lead Developer, & Tim Aplikasi' },
     { name: '6. Versions & Deep-Clone', description: 'Siklus Versi Aplikasi (Draft -> In Review -> Published), Deep-Cloning, & Virtual Mindmap' },
     { name: '7. 10 Documentation Sections', description: 'Bulk Read & Granular POST/PUT/DELETE untuk 10 Seksi Dokumentasi + Streaming SHA-256 Document Upload' },
@@ -250,7 +250,7 @@ export const swaggerSpec = {
               applications_by_approval_tier_target: {
                 type: 'object',
                 additionalProperties: { type: 'integer' },
-                example: { PIC: 2, TEAM_LEADER: 6, MANAGER: 10, VP: 10 }
+                example: { PIC: 2, PIC_PROJECT: 6, MANAGER: 10, VP: 10 }
               },
               applications_by_type: {
                 type: 'object',
@@ -296,7 +296,7 @@ export const swaggerSpec = {
           id: { type: 'string', format: 'uuid' },
           user_id: { type: 'string', format: 'uuid' },
           type: { type: 'string', example: 'APPROVAL_REQUIRED' },
-          title: { type: 'string', example: 'Menunggu Persetujuan Tier TEAM_LEADER: KMS Core API v1.0.0' },
+          title: { type: 'string', example: 'Menunggu Persetujuan Tier PIC_PROJECT: KMS Core API v1.0.0' },
           message: { type: 'string', example: 'PIC mengajukan Versi 1.0.0 aplikasi KMS Core API ke tahap peninjauan.' },
           reference_type: { type: 'string', enum: ['PROJECT', 'APPLICATION', 'VERSION'], nullable: true, example: 'VERSION' },
           reference_id: { type: 'string', format: 'uuid', nullable: true },
@@ -376,7 +376,7 @@ export const swaggerSpec = {
         properties: {
           project_name: { type: 'string', minLength: 3, maxLength: 150, example: 'Transformasi Core ERP 2026' },
           function_id: { type: 'string', format: 'uuid' },
-          team_leader_id: { type: 'string', format: 'uuid', nullable: true },
+          pic_project_id: { type: 'string', format: 'uuid', nullable: true },
           manager_id: { type: 'string', format: 'uuid', nullable: true },
           vp_id: { type: 'string', format: 'uuid', nullable: true },
           description: { type: 'string', nullable: true, example: 'Proyek modernisasi sistem ERP terpadu' },
@@ -388,7 +388,7 @@ export const swaggerSpec = {
         properties: {
           project_name: { type: 'string', minLength: 3, maxLength: 150, example: 'Transformasi Core ERP 2026 Phase 2' },
           function_id: { type: 'string', format: 'uuid' },
-          team_leader_id: { type: 'string', format: 'uuid', nullable: true },
+          pic_project_id: { type: 'string', format: 'uuid', nullable: true },
           manager_id: { type: 'string', format: 'uuid', nullable: true },
           vp_id: { type: 'string', format: 'uuid', nullable: true },
           description: { type: 'string', nullable: true },
@@ -424,7 +424,7 @@ export const swaggerSpec = {
           division: { type: 'string', example: 'IT Digital Development' },
           description: { type: 'string', nullable: true },
           image_url: { type: 'string', nullable: true, example: '/storage/public/projects/uuid/images/banner.png' },
-          team_leader: { $ref: '#/components/schemas/UserSummaryDto' },
+          pic_project: { $ref: '#/components/schemas/UserSummaryDto' },
           manager: { $ref: '#/components/schemas/UserSummaryDto' },
           vp: { $ref: '#/components/schemas/UserSummaryDto' },
           applications_count: { type: 'integer', example: 3 },
@@ -459,8 +459,8 @@ export const swaggerSpec = {
           pic_id: { type: 'string', format: 'uuid' },
           approval_tier_target: {
             type: 'string',
-            enum: ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP'],
-            default: 'TEAM_LEADER',
+            enum: ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP'],
+            default: 'PIC_PROJECT',
             example: 'VP'
           },
           development_status: {
@@ -491,7 +491,7 @@ export const swaggerSpec = {
             enum: ['WEB_APPLICATION', 'MOBILE_APPLICATION', 'BACKEND_SERVICE', 'INTEGRATION_SYSTEM']
           },
           pic_id: { type: 'string', format: 'uuid' },
-          approval_tier_target: { type: 'string', enum: ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP'] },
+          approval_tier_target: { type: 'string', enum: ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP'] },
           development_status: { type: 'string', enum: ['DEVELOPMENT', 'PRODUCTION', 'MAINTENANCE', 'DEPRECATED'] },
           description: { type: 'string', nullable: true },
           icon: { type: 'string', format: 'binary', description: 'Opsional: File ikon/logo aplikasi baru saat edit (JPEG, PNG, WEBP, SVG maks 10MB)' }
@@ -526,11 +526,11 @@ export const swaggerSpec = {
             description: 'Konteks akses & kapabilitas dinamis pengguna yang sedang login terhadap aplikasi ini (Contextual PIC vs Member)',
             properties: {
               is_pic: { type: 'boolean', example: true },
-              is_team_leader: { type: 'boolean', example: false },
+              is_pic_project: { type: 'boolean', example: false },
               is_member: { type: 'boolean', example: true },
               effective_role_in_app: {
                 type: 'string',
-                enum: ['SUPER_ADMIN', 'VP', 'MANAGER', 'TEAM_LEADER', 'PIC', 'MEMBER', 'VIEWER'],
+                enum: ['SUPER_ADMIN', 'VP', 'MANAGER', 'PIC_PROJECT', 'PIC', 'MEMBER', 'VIEWER'],
                 example: 'PIC'
               },
               can_update_application: { type: 'boolean', example: true },
@@ -560,7 +560,7 @@ export const swaggerSpec = {
       SubmitVersionRequest: {
         type: 'object',
         properties: {
-          comments: { type: 'string', example: 'Pengajuan versi siap ditinjau oleh Team Leader.' }
+          comments: { type: 'string', example: 'Pengajuan versi siap ditinjau oleh PIC Project.' }
         }
       },
       VersionItemDto: {
@@ -621,7 +621,7 @@ export const swaggerSpec = {
         properties: {
           overview: { type: 'string', minLength: 5, example: 'Platform terpadu pengelolaan pengetahuan teknis enterprise.' },
           objective: { type: 'string', minLength: 5, example: 'Menjaga integritas dokumentasi arsitektur dengan tanda tangan kriptografi.' },
-          target_user: { type: 'string', minLength: 3, example: 'Engineer, Team Leader, Manager, dan VP' }
+          target_user: { type: 'string', minLength: 3, example: 'Engineer, PIC Project, Manager, dan VP' }
         }
       },
       AboutSectionDto: {
@@ -735,7 +735,7 @@ export const swaggerSpec = {
           source_url: { type: 'string', nullable: true, example: 'https://mermaid.live/kms' },
           preview_url: { type: 'string' },
           description: { type: 'string', nullable: true },
-          image: { type: 'string', format: 'binary', description: 'File gambar diagram alur' }
+          image: { type: 'string', format: 'binary', description: 'File gambar Activity Diagram' }
         }
       },
       CreateFeatureScreenRequest: {
@@ -921,7 +921,7 @@ export const swaggerSpec = {
           version_number: { type: 'string', default: '1.0.0', example: '1.0.0' },
           summary: { type: 'string', nullable: true, example: 'Spesifikasi teknis arsitektur KMS' },
           total_pages: { type: 'integer', nullable: true, example: 24 },
-          file: { type: 'string', format: 'binary', description: 'Berkas dokumen fisik (PDF, DOCX, XLSX, ZIP, PNG, JPEG maks 25MB)' }
+          file: { type: 'string', format: 'binary', description: 'Berkas dokumen fisik (PDF, DOCX, XLSX, ZIP, PNG, JPEG)' }
         }
       },
       ApplySoldesImportRequest: {
@@ -1038,7 +1038,7 @@ export const swaggerSpec = {
           application_name: { type: 'string', example: 'KMS Enterprise Portal' },
           project_name: { type: 'string', example: 'Transformasi Core ERP 2026' },
           division: { type: 'string', example: 'IT Digital Development' },
-          tier_level: { type: 'string', enum: ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP'], example: 'TEAM_LEADER' },
+          tier_level: { type: 'string', enum: ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP'], example: 'PIC_PROJECT' },
           action: { type: 'string', enum: ['APPROVED', 'REJECTED'], example: 'APPROVED' },
           comments: { type: 'string', nullable: true },
           content_hash: { type: 'string', example: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' },
@@ -1083,7 +1083,7 @@ export const swaggerSpec = {
             properties: {
               approval_tier_target: { type: 'string', example: 'VP' },
               completed_tiers: { type: 'array', items: { type: 'string' }, example: ['PIC'] },
-              current_pending_tier: { type: 'string', nullable: true, example: 'TEAM_LEADER' },
+              current_pending_tier: { type: 'string', nullable: true, example: 'PIC_PROJECT' },
               can_act_now: { type: 'boolean', example: true }
             }
           },
@@ -1861,7 +1861,7 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/submit': {
       post: {
         tags: ['6. Versions & Deep-Clone'],
-        summary: '[Izin: PIC / Member / Team Leader / Super Admin] Submit Versi DRAFT/REJECTED ke IN_REVIEW (Menunggu Persetujuan Tier 1 PIC)',
+        summary: '[Izin: PIC / Member / PIC Project / Super Admin] Submit Versi DRAFT/REJECTED ke IN_REVIEW (Menunggu Persetujuan Tier 1 PIC)',
         parameters: appVersionParams,
         requestBody: {
           required: false,
@@ -2087,7 +2087,7 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/features/{featureId}/flows': {
       post: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Tambah Diagram Alur Fitur (multipart field: image, Max 10MB)',
+        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Tambah Activity Diagram Fitur (multipart field: image, Max 10MB)',
         parameters: [
           ...appVersionParams,
           { name: 'featureId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
@@ -2097,7 +2097,7 @@ export const swaggerSpec = {
           content: { 'multipart/form-data': { schema: refSchema('CreateFeatureFlowRequest') } }
         },
         responses: {
-          201: okResponse('Diagram alur proses fitur berhasil ditambahkan.', refSchema('FeatureFlowDto')),
+          201: okResponse('Activity Diagram fitur berhasil ditambahkan.', refSchema('FeatureFlowDto')),
           400: commonErrorResponses[400],
           422: commonErrorResponses[422]
         }
@@ -2106,14 +2106,14 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/features/{featureId}/flows/{flowId}': {
       delete: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Hapus Diagram Alur Fitur',
+        summary: '[Izin: DOC_SECTION_FEATURES_EDIT] Seksi 5 (Flows): Hapus Activity Diagram Fitur',
         parameters: [
           ...appVersionParams,
           { name: 'featureId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
           { name: 'flowId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
         ],
         responses: {
-          200: okResponse('Diagram alur proses fitur berhasil dihapus.', { type: 'object', nullable: true, example: null }),
+          200: okResponse('Activity Diagram fitur berhasil dihapus.', { type: 'object', nullable: true, example: null }),
           404: commonErrorResponses[404],
           422: commonErrorResponses[422]
         }
@@ -2339,7 +2339,7 @@ export const swaggerSpec = {
       },
       post: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Seksi 10 (Documents): Unggah Berkas Dokumen Fisik (multipart field: file, Max 25MB, SHA-256 Otomatis)',
+        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Seksi 10 (Documents): Unggah Berkas Dokumen Fisik (multipart field: file, SHA-256 Otomatis)',
         parameters: appVersionParams,
         requestBody: {
           required: true,
@@ -2387,7 +2387,7 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/soldes/parse': {
       post: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Flow 1: Unggah SolDes (.docx / .pdf, Max 25MB) untuk Ekstraksi ke 10 Section KMS',
+        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Flow 1: Unggah SolDes (.docx / .pdf) untuk Ekstraksi ke 10 Section KMS',
         parameters: appVersionParams,
         requestBody: {
           required: true,
@@ -2519,7 +2519,7 @@ export const swaggerSpec = {
           { name: 'limit', in: 'query', schema: { type: 'integer', default: 10 } },
           { name: 'version_id', in: 'query', schema: { type: 'string', format: 'uuid' } },
           { name: 'application_id', in: 'query', schema: { type: 'string', format: 'uuid' } },
-          { name: 'tier_level', in: 'query', schema: { type: 'string', enum: ['PIC', 'TEAM_LEADER', 'MANAGER', 'VP'] } },
+          { name: 'tier_level', in: 'query', schema: { type: 'string', enum: ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP'] } },
           { name: 'action', in: 'query', schema: { type: 'string', enum: ['APPROVED', 'REJECTED'] } }
         ],
         responses: {
@@ -2532,7 +2532,7 @@ export const swaggerSpec = {
     '/approvals/{versionId}/action': {
       post: {
         tags: ['8. Multi-Tier Approvals'],
-        summary: '[Strict Assignment: PIC | TEAM_LEADER | MANAGER | VP] Eksekusi Persetujuan Berjenjang + Tanda Tangan Kriptografi',
+        summary: '[Strict Assignment: PIC | PIC_PROJECT | MANAGER | VP] Eksekusi Persetujuan Berjenjang + Tanda Tangan Kriptografi',
         parameters: [{ name: 'versionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         requestBody: {
           required: true,
@@ -2572,7 +2572,7 @@ export const swaggerSpec = {
     '/users/options': {
       get: {
         tags: ['9. Users & Assignments'],
-        summary: '[Auth Guard] Dropdown opsi personel aktif (untuk pemilihan PIC Aplikasi, Team Leader, Manager, atau VP)',
+        summary: '[Auth Guard] Dropdown opsi personel aktif (untuk pemilihan PIC Aplikasi, PIC Project, Manager, atau VP)',
         parameters: [
           { name: 'search', in: 'query', schema: { type: 'string' } },
           { name: 'function_id', in: 'query', schema: { type: 'string', format: 'uuid' } },

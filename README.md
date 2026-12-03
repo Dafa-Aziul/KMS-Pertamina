@@ -37,7 +37,7 @@ KMS mengelola aset digital melalui 4 tingkatan hierarki organisasi yang ketat:
 FUNCTION (Divisi: misal IT Digital, Finance, Human Capital)
    │
    ▼ (1:N)
-PROJECT (Wadah container aplikasi; di-assign ke Team Leader, Manager, VP)
+PROJECT (Wadah container aplikasi; di-assign ke PIC Project, Manager, VP)
    │
    ▼ (1:N)
 APPLICATION (Entitas teknis aplikasi; di-assign ke Lead Developer / PIC)
@@ -69,9 +69,9 @@ APPLICATION VERSION (Snapshot container: DRAFT -> IN_REVIEW -> PUBLISHED)
    - Endpoint terpadu (*Unified All-in-One*): Mutasi nama, deskripsi, dan daftar izin role dalam satu transaksi atomik (`PUT /roles/:roleId` & `POST /roles`).
 
 2. **Mesin Approval Berjenjang (Strict Assignment) & Integritas Kriptografis**
-   - Alur persetujuan terstruktur: **DRAFT** ➔ **IN_REVIEW** (`PIC` → `Team Leader` → `Manager` → `VP` s/d `approval_tier_target`) ➔ **PUBLISHED**.
-   - Pengajuan (*Submit for Review*) dapat dilakukan oleh PIC, Member aplikasi, Team Leader, atau Super Admin tanpa auto-approve PIC, disertai validasi kelengkapan pejabat rantai persetujuan (`422 INCOMPLETE_APPROVAL_CHAIN`).
-   - Wewenang approve/reject per tier bersifat **Strict Assignment & Strict Audit** (berdasarkan `pic_id`, `team_leader_id`, `manager_id`, `vp_id` tanpa bypass `SUPER_ADMIN` dan tanpa permission `APPROVAL_ACTION_*` di Role Management). Menu **Approval Inbox** selalu tersedia bagi semua pengguna yang login dan otomatis menampilkan antrean terkait.
+   - Alur persetujuan terstruktur: **DRAFT** ➔ **IN_REVIEW** (`PIC` → `PIC Project` → `Manager` → `VP` s/d `approval_tier_target`) ➔ **PUBLISHED**.
+   - Pengajuan (*Submit for Review*) dapat dilakukan oleh PIC, Member aplikasi, PIC Project, atau Super Admin tanpa auto-approve PIC, disertai validasi kelengkapan pejabat rantai persetujuan (`422 INCOMPLETE_APPROVAL_CHAIN`).
+   - Wewenang approve/reject per tier bersifat **Strict Assignment & Strict Audit** (berdasarkan `pic_id`, `pic_project_id`, `manager_id`, `vp_id` tanpa bypass `SUPER_ADMIN` dan tanpa permission `APPROVAL_ACTION_*` di Role Management). Menu **Approval Inbox** selalu tersedia bagi semua pengguna yang login dan otomatis menampilkan antrean terkait.
    - Audit trail anti-pemalsuan: Menghasilkan tanda tangan digital HMAC-SHA256 dari *Canonical JSON* data versi pada setiap aksi approval.
    - Begitu berstatus **PUBLISHED**, seluruh 10 seksi dokumentasi bersifat permanen (*read-only*).
 

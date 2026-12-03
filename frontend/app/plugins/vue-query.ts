@@ -9,7 +9,8 @@ export default defineNuxtPlugin((nuxtApp) => {
         refetchOnWindowFocus: false, // Calm enterprise intranet behavior
         retry: (failureCount, error: any) => {
           // Do not retry on client errors (401, 403, 404, 422)
-          if (error?.statusCode && error.statusCode < 500) return false
+          const status = error?.status ?? error?.statusCode
+          if (status && status < 500) return false
           return failureCount < 1
         },
       },

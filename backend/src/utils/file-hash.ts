@@ -44,10 +44,20 @@ export async function copyVersionFiles(
   await copyDir(srcPrivate, destPrivate);
 }
 
+export function resolveSafeStoragePath(
+  relativePath?: string | null,
+  subRoot: 'storage' | 'storage/public' | 'storage/private' = 'storage'
+): string | null {
+  if (!relativePath || !relativePath.trim()) return null;
+  const baseDir = path.resolve(process.cwd(), subRoot);
+  const normalized = relativePath.trim().replace(/^\/+/, '');
+  const resolved = path.resolve(process.cwd(), normalized);
+  return resolved.startsWith(baseDir + path.sep) ? resolved : null;
+}
+
 export function deleteFileSafe(relativePath?: string | null): void {
-  if (!relativePath) return;
-  const normalized = relativePath.replace(/^\/+/, '');
-  const fullPath = path.join(process.cwd(), normalized);
+  const fullPath = resolveSafeStoragePath(relativePath, 'storage');
+  if (!fullPath) return;
   if (fs.existsSync(fullPath)) {
     try {
       fs.unlinkSync(fullPath);
@@ -58,14 +68,38 @@ export function deleteFileSafe(relativePath?: string | null): void {
 }
 
 export function deleteDirectorySafe(relativeDirPath: string): void {
-  if (!relativeDirPath) return;
-  const normalized = relativeDirPath.replace(/^\/+/, '');
-  const fullPath = path.join(process.cwd(), normalized);
+  const fullPath = resolveSafeStoragePath(relativeDirPath, 'storage');
+  if (!fullPath) return;
   if (fs.existsSync(fullPath)) {
     try {
       fs.rmSync(fullPath, { recursive: true, force: true });
     } catch {
       // Ignore if directory is locked by OS
+    }
+  }
+}
+
+export function cleanupUploadedFiles(req: {
+  file?: { path?: string };
+  files?: unknown;
+}): void {
+  const filesList: unknown[] = [];
+  if (req.file) filesList.push(req.file);
+  if (Array.isArray(req.files)) {
+    filesList.push(...req.files);
+  } else if (req.files && typeof req.files === 'object') {
+    for (const val of Object.values(req.files as Record<string, unknown>)) {
+      if (Array.isArray(val)) filesList.push(...val);
+    }
+  }
+  for (const f of filesList) {
+    const filePath = f && typeof f === 'object' && 'path' in f ? (f as { path?: unknown }).path : undefined;
+    if (typeof filePath === 'string' && fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {
+        // Ignore unlink errors
+      }
     }
   }
 }

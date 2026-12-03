@@ -12,6 +12,7 @@ export interface AuthUserDto {
   job_title: string | null;
   status: string;
   is_active: boolean;
+  completed_tours: string[];
 }
 
 export interface AuthResponseDto {
@@ -56,7 +57,10 @@ export class RbacMapper {
         function_id: user.function_id,
         job_title: user.job_title ?? null,
         status: user.status,
-        is_active: user.status === 'ACTIVE'
+        is_active: user.status === 'ACTIVE',
+        completed_tours: Array.isArray(user.completed_tours)
+          ? user.completed_tours.filter((v: unknown): v is string => typeof v === 'string')
+          : []
       },
       permissions
     };

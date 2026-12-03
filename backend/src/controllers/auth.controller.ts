@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '@/services/auth.service';
-import { loginSchema, changePasswordSchema } from '@/validations/auth.validation';
+import { loginSchema, changePasswordSchema, updateTourProgressSchema } from '@/validations/auth.validation';
 import { ApiResponse } from '@/utils/api-response';
 import { env } from '@/config/env';
 
@@ -36,11 +36,7 @@ export class AuthController {
         },
         200
       );
-    } catch (err: any) {
-      if (err.statusCode && err.errorConstant) {
-        ApiResponse.error(res, err.message, err.errorConstant, err.statusCode);
-        return;
-      }
+    } catch (err) {
       next(err);
     }
   }
@@ -61,11 +57,7 @@ export class AuthController {
       const profile = await AuthService.getProfile(userId);
 
       ApiResponse.success(res, 'Profil sesi pengguna berhasil diambil.', profile, 200);
-    } catch (err: any) {
-      if (err.statusCode && err.errorConstant) {
-        ApiResponse.error(res, err.message, err.errorConstant, err.statusCode);
-        return;
-      }
+    } catch (err) {
       next(err);
     }
   }
@@ -78,11 +70,26 @@ export class AuthController {
       await AuthService.changePassword(userId, validatedInput);
 
       ApiResponse.success(res, 'Password berhasil diperbarui.', null, 200);
-    } catch (err: any) {
-      if (err.statusCode && err.errorConstant) {
-        ApiResponse.error(res, err.message, err.errorConstant, err.statusCode);
-        return;
-      }
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updateTourProgress(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const validatedInput = updateTourProgressSchema.parse(req.body);
+      const completedTours = await AuthService.updateTourProgress(userId, validatedInput);
+
+      ApiResponse.success(
+        res,
+        validatedInput.action === 'reset'
+          ? 'Status panduan berhasil diatur ulang.'
+          : 'Status panduan berhasil disimpan.',
+        { completed_tours: completedTours },
+        200
+      );
+    } catch (err) {
       next(err);
     }
   }

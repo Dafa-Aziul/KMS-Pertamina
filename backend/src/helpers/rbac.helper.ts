@@ -5,9 +5,9 @@ import { PermissionCache } from '@/utils/permission-cache';
 
 export interface UserApplicationAccessDto {
   is_pic: boolean;
-  is_team_leader: boolean;
+  is_pic_project: boolean;
   is_member: boolean;
-  effective_role_in_app: 'SUPER_ADMIN' | 'VP' | 'MANAGER' | 'TEAM_LEADER' | 'PIC' | 'MEMBER' | 'VIEWER';
+  effective_role_in_app: 'SUPER_ADMIN' | 'VP' | 'MANAGER' | 'PIC_PROJECT' | 'PIC' | 'MEMBER' | 'VIEWER';
   can_update_application: boolean;
   can_manage_members: boolean;
   can_create_version: boolean;
@@ -77,7 +77,7 @@ export class RbacHelper {
   static hasFullProjectScope(
     project: {
       function_id: string;
-      team_leader?: { id: string } | null;
+      pic_project?: { id: string } | null;
     },
     user?: UserSession
   ): boolean {
@@ -88,13 +88,13 @@ export class RbacHelper {
     if (user.roleCode === SYSTEM_ROLES.MANAGER && project.function_id === user.functionId) {
       return true;
     }
-    if (project.team_leader?.id === user.userId) {
+    if (project.pic_project?.id === user.userId) {
       return true;
     }
     // Custom Roles (e.g. ROLE_INTERN, Auditor, Viewer, Staff): Division-level project view access
     if (
       user.roleCode !== SYSTEM_ROLES.DEVELOPER &&
-      user.roleCode !== SYSTEM_ROLES.TEAM_LEADER &&
+      user.roleCode !== SYSTEM_ROLES.PIC_PROJECT &&
       project.function_id === user.functionId
     ) {
       return true;
@@ -108,7 +108,7 @@ export class RbacHelper {
       pic?: { id: string } | null;
       project?: {
         function_id?: string;
-        team_leader_id?: string | null;
+        pic_project_id?: string | null;
         manager_id?: string | null;
         vp_id?: string | null;
         function?: { id: string } | null;
@@ -120,7 +120,7 @@ export class RbacHelper {
     if (!user) {
       return {
         is_pic: false,
-        is_team_leader: false,
+        is_pic_project: false,
         is_member: false,
         effective_role_in_app: 'VIEWER',
         can_update_application: false,
@@ -134,7 +134,7 @@ export class RbacHelper {
 
     const picId = app.pic_id ?? app.pic?.id ?? null;
     const projectFunctionId = app.project?.function_id ?? app.project?.function?.id ?? null;
-    const teamLeaderId = app.project?.team_leader_id ?? null;
+    const picProjectId = app.project?.pic_project_id ?? null;
     const managerId = app.project?.manager_id ?? null;
     const vpId = app.project?.vp_id ?? null;
 
@@ -143,36 +143,38 @@ export class RbacHelper {
     const isManager =
       (user.roleCode === SYSTEM_ROLES.MANAGER && projectFunctionId === user.functionId) ||
       managerId === user.userId;
-    const isTeamLeader = teamLeaderId === user.userId;
+    const isPicProject = picProjectId === user.userId;
     const isPic = picId === user.userId;
     const isMember =
       isPic ||
       (Array.isArray(app.members) &&
         app.members.some((m) => (m.user_id ?? m.user?.id) === user.userId));
 
-    let effectiveRole: UserApplicationAccessDto['effective_role_in_app'] = 'VIEWER';
-    if (isSuperAdmin) effectiveRole = 'SUPER_ADMIN';
-    else if (isVp) effectiveRole = 'VP';
-    else if (isManager) effectiveRole = 'MANAGER';
-    else if (isTeamLeader) effectiveRole = 'TEAM_LEADER';
-    else if (isPic) effectiveRole = 'PIC';
-    else if (isMember) effectiveRole = 'MEMBER';
+    const rolePriority: Array<[boolean, UserApplicationAccessDto['effective_role_in_app']]> = [
+      [isSuperAdmin, 'SUPER_ADMIN'],
+      [isVp, 'VP'],
+      [isManager, 'MANAGER'],
+      [isPicProject, 'PIC_PROJECT'],
+      [isPic, 'PIC'],
+      [isMember, 'MEMBER']
+    ];
+    const effectiveRole = rolePriority.find(([match]) => match)?.[1] ?? 'VIEWER';
 
-    const hasAppLeadership = isSuperAdmin || isManager || isTeamLeader || isPic;
+    const hasAppLeadership = isSuperAdmin || isManager || isPicProject || isPic;
     const hasAnyDocEditPerm = DOC_EDIT_PERMISSIONS.some((code) =>
       PermissionCache.hasPermission(user.roleId, code)
     );
 
     return {
       is_pic: isPic,
-      is_team_leader: isTeamLeader,
+      is_pic_project: isPicProject,
       is_member: isMember,
       effective_role_in_app: effectiveRole,
       can_update_application: hasAppLeadership,
       can_manage_members: hasAppLeadership,
       can_create_version: hasAppLeadership,
       can_delete_version: hasAppLeadership,
-      can_submit_version: isSuperAdmin || isTeamLeader || isPic || isMember,
+      can_submit_version: isSuperAdmin || isPicProject || isPic || isMember,
       can_edit_sections: hasAppLeadership || (isMember && hasAnyDocEditPerm)
     };
   }

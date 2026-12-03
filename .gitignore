@@ -23,6 +23,8 @@ out/
 !**/storage/private/.gitkeep
 **/storage/vectors/*
 !**/storage/vectors/.gitkeep
+**/storage/logs/*
+**/storage/test_vectors/*
 
 # Logs
 logs/

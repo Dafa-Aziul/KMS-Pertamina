@@ -15,6 +15,7 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 
 const { fetchApi } = useApi()
 const { isSuperAdmin, hasPermission } = useAuth()
+const toast = useToast()
 
 import { useApprovalQueries } from '~/composables/useApprovalQueries'
 import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
@@ -36,9 +37,12 @@ const {
   refetch: loadLogs,
 } = useApprovalLogs(actionFilter, { enabled: canViewAudit })
 
+const { useAutoTourOnReady } = useProductTour()
+useAutoTourOnReady('audit', () => canViewAudit.value && !isLoading.value)
+
 const { isRefreshing, triggerRefresh: handleRefresh } = useSmoothRefresh(loadLogs)
 
-const auditLogs = computed(() => auditLogsData.value || [])
+const auditLogs = computed<any[]>(() => (Array.isArray(auditLogsData.value) ? auditLogsData.value : []))
 const errorMessage = computed(() => auditError.value ? (auditError.value as any).message || 'Gagal memuat log audit kriptografi.' : '')
 
 // Verification State
@@ -89,7 +93,7 @@ const runVerification = async (versionId: string) => {
     verifyResult.value = res.data
     showVerifyModal.value = true
   } catch (err: any) {
-    alert(err.message || 'Gagal memverifikasi keaslian kriptografi versi.')
+    toast.error('Verifikasi Gagal', err.message || 'Gagal memverifikasi keaslian kriptografi versi.')
   } finally {
     isVerifying.value = null
   }
@@ -144,7 +148,7 @@ const runVerification = async (versionId: string) => {
 
     <template v-else>
       <!-- Filter Action Buttons (Uniform h-9) -->
-      <div class="mb-5 flex flex-wrap gap-2 border-b border-slate-100 pb-3.5">
+      <div data-tour="audit-filter-tabs" class="mb-5 flex flex-wrap gap-2 border-b border-slate-100 pb-3.5">
       <button
         @click="actionFilter = 'ALL'"
         class="h-9 px-4 rounded-xl text-xs font-semibold transition cursor-pointer"
@@ -190,6 +194,7 @@ const runVerification = async (versionId: string) => {
     <!-- Empty State -->
     <div
       v-else-if="!isLoading && !auditLogs.length"
+      data-tour="audit-table"
       class="rounded-2xl border border-[#eaf1f6] bg-white shadow-[0_6px_22px_rgba(23,70,111,0.07)]"
     >
       <EmptyState
@@ -202,6 +207,7 @@ const runVerification = async (versionId: string) => {
     <!-- Audit Logs Table (Zebra-Striped & PREMCO Scale) -->
     <div
       v-else
+      data-tour="audit-table"
       class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs transition-opacity duration-150"
       :class="{ 'opacity-60 pointer-events-none': isFetching }"
     >

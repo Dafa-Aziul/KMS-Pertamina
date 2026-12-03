@@ -20,11 +20,23 @@ interface ActiveAutoDocJobMeta {
   includeDrawioBundle: boolean;
   finalized: boolean;
   finalizedResult?: any;
+  createdAt?: number;
 }
 
 export class AutoDocService {
   private static jobMetaStore = new Map<string, ActiveAutoDocJobMeta>();
   private static finalizingJobs = new Set<string>();
+  private static readonly JOB_TTL_MS = 60 * 60 * 1000;
+  private static readonly SIDECAR_TIMEOUT_MS = 30_000;
+
+  private static pruneExpiredJobs(): void {
+    const cutoff = Date.now() - this.JOB_TTL_MS;
+    for (const [id, meta] of this.jobMetaStore.entries()) {
+      if ((meta.createdAt ?? 0) < cutoff) {
+        this.jobMetaStore.delete(id);
+      }
+    }
+  }
 
   private static getSidecarBaseUrl(): string {
     return env.AUTO_DOC_SERVICE_URL.replace(/\/+$/, '');
@@ -109,7 +121,8 @@ export class AutoDocService {
       response = await fetch(sidecarUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sidecarPayload)
+        body: JSON.stringify(sidecarPayload),
+        signal: AbortSignal.timeout(this.SIDECAR_TIMEOUT_MS)
       });
     } catch {
       throw AppError.badRequest(
@@ -137,7 +150,8 @@ export class AutoDocService {
       autoFillSections: input.auto_fill_sections,
       mergeMode: input.merge_mode,
       includeDrawioBundle: input.include_drawio_bundle,
-      finalized: false
+      finalized: false,
+      createdAt: Date.now()
     });
 
     return {
@@ -162,15 +176,24 @@ export class AutoDocService {
   ) {
     await VersionHelper.verifyEditableVersion(appId, versionId);
 
+    this.pruneExpiredJobs();
     const existingMeta = this.jobMetaStore.get(jobId);
-    if (existingMeta?.finalized && existingMeta.finalizedResult) {
+    if (!existingMeta || existingMeta.appId !== appId || existingMeta.versionId !== versionId) {
+      throw AppError.notFound(
+        'AUTO_DOC_JOB_NOT_FOUND',
+        `Job generate dokumen '${jobId}' tidak ditemukan untuk versi aplikasi ini.`
+      );
+    }
+    if (existingMeta.finalized && existingMeta.finalizedResult) {
       return existingMeta.finalizedResult;
     }
 
     const baseUrl = this.getSidecarBaseUrl();
     let statusResp: Response;
     try {
-      statusResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}`);
+      statusResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}`, {
+        signal: AbortSignal.timeout(this.SIDECAR_TIMEOUT_MS)
+      });
     } catch {
       throw AppError.badRequest(
         'AUTO_DOC_SIDECAR_UNREACHABLE',
@@ -222,7 +245,9 @@ export class AutoDocService {
 
       let contractPayload: any = null;
       try {
-        const contentResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/content`);
+        const contentResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/content`, {
+          signal: AbortSignal.timeout(this.SIDECAR_TIMEOUT_MS)
+        });
         if (contentResp.ok) {
           contractPayload = await contentResp.json();
         }
@@ -235,67 +260,21 @@ export class AutoDocService {
       const appSummary = (contractB?.app_description || '').trim() || null;
 
       // Parallel Path 1: Download & Save Formal Documents (.docx + optional .drawio.zip) to Section 10
-      const savedDocuments: any[] = [];
-      const cleanAppSlug = meta.applicationName.replace(/[^a-zA-Z0-9_-]+/g, '_');
-
-      if (meta.documentType === 'SDD' || meta.documentType === 'BOTH') {
-        const sddResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/download?doc_type=SDD`);
-        if (sddResp.ok) {
-          const buf = Buffer.from(await sddResp.arrayBuffer());
-          const sddDoc = await AutoDocHelper.saveBufferAsSection10Document({
-            appId,
-            versionId,
-            versionNumber: meta.versionNumber,
-            documentName: `Solution Design Document (SDD) - ${meta.applicationName}`.slice(0, 150),
-            category: 'FSD',
-            originalFileName: `SDD_${cleanAppSlug}_v${meta.versionNumber}.docx`,
-            summary: appSummary,
-            buffer: buf
-          });
-          savedDocuments.push(sddDoc);
-        }
-      }
-
-      if (meta.documentType === 'UAT' || meta.documentType === 'BOTH') {
-        const uatQuery = meta.documentType === 'BOTH' ? '?doc_type=UAT' : '';
-        const uatResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/download${uatQuery}`);
-        if (uatResp.ok) {
-          const buf = Buffer.from(await uatResp.arrayBuffer());
-          const uatDoc = await AutoDocHelper.saveBufferAsSection10Document({
-            appId,
-            versionId,
-            versionNumber: meta.versionNumber,
-            documentName: `Dokumen User Acceptance Testing (UAT) - ${meta.applicationName}`.slice(0, 150),
-            category: 'UAT',
-            originalFileName: `UAT_${cleanAppSlug}_v${meta.versionNumber}.docx`,
-            summary: appSummary ? `Skenario pengujian UAT — ${appSummary}` : null,
-            buffer: buf
-          });
-          savedDocuments.push(uatDoc);
-        }
-      }
-
-      if (meta.includeDrawioBundle && jobData.diagrams_url) {
-        try {
-          const drawioResp = await fetch(`${baseUrl}/documents/jobs/${encodeURIComponent(jobId)}/diagrams`);
-          if (drawioResp.ok) {
-            const buf = Buffer.from(await drawioResp.arrayBuffer());
-            const drawioDoc = await AutoDocHelper.saveBufferAsSection10Document({
-              appId,
-              versionId,
-              versionNumber: meta.versionNumber,
-              documentName: `Paket Editable Activity Diagrams (.drawio) - ${meta.applicationName}`.slice(0, 150),
-              category: 'ARCHITECTURE',
-              originalFileName: `Activity_Diagrams_${cleanAppSlug}_v${meta.versionNumber}.zip`,
-              summary: 'Bundel file .drawio Activity Diagram yang dapat disunting langsung di aplikasi draw.io.',
-              buffer: buf
-            });
-            savedDocuments.push(drawioDoc);
-          }
-        } catch {
-          // Optional bonus bundle
-        }
-      }
+      const savedDocuments = await AutoDocHelper.downloadAndSaveSidecarArtifacts({
+        baseUrl,
+        jobId,
+        appId,
+        versionId,
+        versionNumber: meta.versionNumber,
+        applicationName: meta.applicationName,
+        documentType: meta.documentType,
+        includeDrawioBundle: meta.includeDrawioBundle,
+        diagramsUrl: jobData.diagrams_url,
+        appSummary,
+        drawioSummary:
+          'Bundel file .drawio Activity Diagram yang dapat disunting langsung di aplikasi draw.io.',
+        timeoutMs: this.SIDECAR_TIMEOUT_MS
+      });
 
       // Parallel Path 2: Auto-Fill KMS Database Sections (1, 3, 4, 5, 6 [+ERD], 7)
       let sectionsSummary = null;

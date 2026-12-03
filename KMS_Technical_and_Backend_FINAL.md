@@ -104,7 +104,7 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 | `application_name` | `VARCHAR(150)` | NOT NULL | Official application name |
 | `application_type` | `VARCHAR(50)` | NOT NULL | `WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM` |
 | `pic_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Single Responsible Lead Developer / Submitter |
-| `approval_tier_target` | `VARCHAR(30)` | NOT NULL, DEFAULT 'TEAM_LEADER' | Publishing target: `PIC`, `TEAM_LEADER`, `MANAGER`, `VP` |
+| `approval_tier_target` | `VARCHAR(30)` | NOT NULL, DEFAULT 'PIC_PROJECT' | Publishing target: `PIC`, `PIC_PROJECT`, `MANAGER`, `VP` |
 | `description` | `TEXT` | NULL | High-level application summary |
 | `development_status` | `VARCHAR(30)` | NOT NULL, DEFAULT 'DEVELOPMENT' | `DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED` |
 | `image_url` | `VARCHAR(255)` | NULL | Relative path to uploaded application icon |
@@ -133,7 +133,7 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `name` | `VARCHAR(100)` | NOT NULL | Role display name |
-| `role_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Unique code: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER` |
+| `role_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Unique code: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_PIC_PROJECT`, `ROLE_DEVELOPER` |
 | `description` | `TEXT` | NULL | Role scope explanation |
 | `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 | `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
@@ -187,7 +187,7 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Target version |
 | `approver_id` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | User performing action |
-| `approval_tier` | `VARCHAR(50)` | NOT NULL | `PIC`, `TEAM_LEADER`, `MANAGER`, `VP` |
+| `approval_tier` | `VARCHAR(50)` | NOT NULL | `PIC`, `PIC_PROJECT`, `MANAGER`, `VP` |
 | `action` | `VARCHAR(50)` | NOT NULL | `APPROVED`, `REJECTED` |
 | `approval_code` | `VARCHAR(100)` | NOT NULL, UNIQUE | Generated audit code: `APV-YYYYMMDD-UUID` |
 | `content_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 hash of canonical snapshot |
@@ -370,7 +370,7 @@ enum VersionStatus {
 
 enum ApprovalTier {
   PIC
-  TEAM_LEADER
+  PIC_PROJECT
   MANAGER
   VP
 }
@@ -1043,7 +1043,7 @@ export function requirePermission(permissionCode: string) {
 ```
 
 ### 7.3. Guard 3: Resource Access Guard (`src/middlewares/resource.middleware.ts`)
-Enforces 4-Tier Hierarchical Resource Scoping: VP $\rightarrow$ Manager $\rightarrow$ Team Leader $\rightarrow$ PIC.
+Enforces 4-Tier Hierarchical Resource Scoping: VP $\rightarrow$ Manager $\rightarrow$ PIC Project $\rightarrow$ PIC.
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
@@ -1081,8 +1081,8 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         return ApiResponse.error(res, 'Application does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
       }
 
-      // 3. Project Structural Leaders (Team Leader / Manager / VP of parent project)
-      if (app.project.team_leader_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) return next();
+      // 3. Project Structural Leaders (PIC Project / Manager / VP of parent project)
+      if (app.project.pic_project_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) return next();
 
       // 4. Contextual PIC or Application Member Rule
       if (app.pic_id === userId) return next();
@@ -1103,7 +1103,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
       const project = await prisma.projects.findUnique({
         where: { id: projectId },
-        select: { id: true, function_id: true, team_leader_id: true, manager_id: true, vp_id: true }
+        select: { id: true, function_id: true, pic_project_id: true, manager_id: true, vp_id: true }
       });
 
       if (!project) return ApiResponse.error(res, 'Project not found.', 'NOT_FOUND', 404);
@@ -1115,7 +1115,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
       }
 
       // 3. Project Structural Leader Rule
-      if (project.team_leader_id === userId || project.manager_id === userId || project.vp_id === userId) return next();
+      if (project.pic_project_id === userId || project.manager_id === userId || project.vp_id === userId) return next();
 
       // 4. Application PIC / Member Rule (automatic parent project visibility)
       const hasAppInProject = await prisma.applications.findFirst({
@@ -1137,9 +1137,9 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 To ensure total architectural clarity across the engineering team:
 1. **Hierarchical Scoping Scope:** Guard 3 (`requireResourceAccess`) is attached **ONLY** to endpoints that operate on specific Projects (`/projects/:projectId/...`) or Applications (`/applications/:appId/...`) and their child version/documentation trees.
 2. **Global Administrative Modules:** Modules such as User Management (`/api/v1/users`), Role Management (`/api/v1/roles`), and Division Master (`/api/v1/functions`) have NO concept of project/application ownership. They are protected strictly by **Guard 1 (`authGuard`)** and **Guard 2 (`requirePermission`)**.
-3. **Default Role Lockdown:** By default, User and Role Management permissions (`USER_*`, `ROLE_*`) are granted exclusively to `ROLE_SUPER_ADMIN`. VP, Manager, Team Leader, and PIC cannot access User or Role Management.
+3. **Default Role Lockdown:** By default, User and Role Management permissions (`USER_*`, `ROLE_*`) are granted exclusively to `ROLE_SUPER_ADMIN`. VP, Manager, PIC Project, and PIC cannot access User or Role Management.
 4. **Dynamic Super Admin Delegation:** Super Admin can dynamically delegate any administrative or operational permission (such as `USER_VIEW`, `USER_CREATE`, `ROLE_VIEW`, `PROJECT_CREATE`) to any role at runtime via `PUT /api/v1/roles/:roleId/permissions`. When saved, `PermissionCache.refresh()` invalidates the in-memory cache instantly with 0 ms DB latency and zero server restart.
-5. **Project View-Only vs Management:** Team Leader and PIC by default hold `PROJECT_VIEW` (View-Only). In the frontend, they can browse the projects catalog, but the `[+ Create Project]` button is omitted. Any direct HTTP request to `POST /api/v1/projects` is rejected with `403 FORBIDDEN` by Guard 2 (`requirePermission('PROJECT_CREATE')`).
+5. **Project View-Only vs Management:** PIC Project and PIC by default hold `PROJECT_VIEW` (View-Only). In the frontend, they can browse the projects catalog, but the `[+ Create Project]` button is omitted. Any direct HTTP request to `POST /api/v1/projects` is rejected with `403 FORBIDDEN` by Guard 2 (`requirePermission('PROJECT_CREATE')`).
 6. **Frontend Synchronization Contract:** The frontend calls `GET /api/v1/auth/me` upon login to retrieve user info and their flat `permissions: string[]` list. All sidebar menus, page guards, and buttons render conditionally based on `permissions.includes(...)`.
 
 ---
@@ -1214,7 +1214,7 @@ The standard database seed maps initial permissions across the 5 system roles as
 | **`ROLE_SUPER_ADMIN`** | All 39 active permissions | Programmatic master-key bypass for PBAC modules (excluding 4-tier approval actions, which require explicit assignment). Sole default manager of Users and Roles. |
 | **`ROLE_VP`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY` | Executive Cross-Function Visibility & Tier 4 Approver (when assigned to `projects.vp_id`). Zero access to `/users` or `/roles` by default. |
 | **`ROLE_MANAGER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `PROJECT_CREATE`, `PROJECT_UPDATE`, `APPLICATION_*`, `VERSION_*`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | Strict division-level management of Projects and Applications (`AND`-combined filters prevent `?function_id=` bypass). Tier 3 Approver (when assigned to `projects.manager_id`). Zero access to `/users` or `/roles` by default. |
-| **`ROLE_TEAM_LEADER`** | `PROJECT_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_*`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects or move outside own division. Manages child applications under assigned projects. Tier 2 Approver (when assigned to `projects.team_leader_id`). |
+| **`ROLE_PIC_PROJECT`** | `PROJECT_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_*`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects or move outside own division. Manages child applications under assigned projects. Tier 2 Approver (when assigned to `projects.pic_project_id`). |
 | **`ROLE_DEVELOPER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Application technical contributor. Assigned members & `applications.pic_id` can submit for review (`can_submit_version`); Tier 1 Approver when `applications.pic_id === userId`. |
 
 ---
@@ -1533,7 +1533,7 @@ import { CryptoService } from './crypto.service';
 
 const TIER_ORDER: Record<string, number> = {
   PIC: 1,
-  TEAM_LEADER: 2,
+  PIC_PROJECT: 2,
   MANAGER: 3,
   VP: 4
 };
@@ -1541,7 +1541,7 @@ const TIER_ORDER: Record<string, number> = {
 export async function processApprovalAction(
   versionId: string,
   approverId: string,
-  userTier: 'PIC' | 'TEAM_LEADER' | 'MANAGER' | 'VP',
+  userTier: 'PIC' | 'PIC_PROJECT' | 'MANAGER' | 'VP',
   action: 'APPROVED' | 'REJECTED',
   notes: string | undefined,
   ipAddress: string,
@@ -1977,11 +1977,11 @@ Mounted at base URL `/api/v1`:
 | `GET` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | `?page=1&limit=10&status=&search=` | List versions for application |
 | `GET` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | None | Get single version metadata & status |
 | `POST` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_CREATE')`, `requireResourceAccess('application')` | None | **Add Version** (Manual SemVer + change note; atomic deep-clone; rejected if existing draft/review active) |
-| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard`, `requireResourceAccess('application')` | None | Submit draft to `IN_REVIEW` (PIC, Member, TL, or Super Admin; validates 10 sections + approval chain; does NOT auto-approve PIC) |
+| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard`, `requireResourceAccess('application')` | None | Submit draft to `IN_REVIEW` (PIC, Member, PIC Project, or Super Admin; validates 10 sections + approval chain; does NOT auto-approve PIC) |
 | `DELETE` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_DELETE')`, `requireResourceAccess('application')` | None | Delete DRAFT version (PUBLISHED versions permanently locked) |
 | `GET` | `/approvals/pending` | `authGuard` (chain-scoped) | `?mode=my_turn\|all_in_review&page=1&limit=10` | Approval Inbox (`my_turn` or `Terkait Saya`; Super Admin monitors all `IN_REVIEW` read-only) |
 | `GET` | `/approvals` | `authGuard`, `requirePermission('APPROVAL_VIEW_LOGS')` | `?page=1&limit=10&approval_tier=&action=` | View approval audit logs |
-| `POST` | `/approvals/:versionId/action` | `authGuard`, `ApprovalHelper.verifyApproverAuthority` | None | Approve or Reject via Strict Assignment (`pic_id` / `team_leader_id` / `manager_id` / `vp_id`; no Super Admin bypass) |
+| `POST` | `/approvals/:versionId/action` | `authGuard`, `ApprovalHelper.verifyApproverAuthority` | None | Approve or Reject via Strict Assignment (`pic_id` / `pic_project_id` / `manager_id` / `vp_id`; no Super Admin bypass) |
 | `GET` | `/approvals/:versionId/verify` | `authGuard`, `requirePermission('APPROVAL_VERIFY_INTEGRITY')` | None | **On-Demand** Cryptographic Verification |
 | `GET` | `/applications/:appId/versions/:versionId/mindmap` | `authGuard`, `requirePermission('APPLICATION_VIEW')`, `requireResourceAccess('application')` | None | Derived 4-branch Virtual Mindmap |
 

@@ -7,7 +7,11 @@ import { createFunctionSchema, updateFunctionSchema } from '@/validations/functi
 export class FunctionController {
   static async list(req: Request, res: Response, next: NextFunction) {
     try {
-      const pagination = parsePaginationParams(req.query);
+      const pagination = parsePaginationParams(req.query, 'created_at', [
+        'created_at',
+        'updated_at',
+        'name'
+      ]);
       const result = await FunctionService.listFunctions(pagination);
 
       return ApiResponse.success(

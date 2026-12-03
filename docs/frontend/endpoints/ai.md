@@ -21,7 +21,7 @@ Endpoint utama untuk melakukan interaksi tanya-jawab dengan Asisten AI. Endpoint
 ### 🔒 Autentikasi & Cookie
 - **Wajib Login:** Memerlukan HttpOnly Cookie `kms_token`.
 - **Frontend Fetch:** Wajib menyertakan opsi `{ credentials: 'include' }`.
-- **Isolasi Akses (Strict RBAC):** AI secara otomatis **hanya** mencari pengetahuan dari aplikasi yang boleh diakses pengguna sesuai `ResourceScopeHelper` (VP cross-function, Manager per divisi, Team Leader per proyek, Developer/Intern per penugasan aplikasi).
+- **Isolasi Akses (Strict RBAC):** AI secara otomatis **hanya** mencari pengetahuan dari aplikasi yang boleh diakses pengguna sesuai `ResourceScopeHelper` (VP cross-function, Manager per divisi, PIC Project per proyek, Developer/Intern per penugasan aplikasi).
 
 ### 📥 Request Headers
 ```http
@@ -109,7 +109,7 @@ data: {"type":"error","message":"Layanan AI sedang sibuk atau mengalami gangguan
 | **Sapaan & Percakapan Santai Ringan** ("halo", "makasih", "kamu siapa", "tes") | Menjawab ramah secara instan (0 ms, hemat kuota token): memperkenalkan peran sebagai asisten KMS atau membalas salam/terima kasih. | `ANSWERED` |
 | **Pertanyaan Inkuiri Daftar Aplikasi** ("aplikasi apa saja yang saya miliki?", "daftar aplikasi saya", "aplikasi yang diassign ke saya") | Menjawab instan (0 ms): menampilkan ringkasan aplikasi yang terhubung ke akun user, memisahkan secara jelas antara **Aplikasi Siap Ditanyakan (PUBLISHED)** dan **Aplikasi Dalam Pengembangan / Review (DRAFT / IN_REVIEW)**. | `ANSWERED` |
 | **Pertanyaan Tata Cara Penggunaan Fitur KMS (How-To / SOP)** | Menjawab langkah-langkah navigasi menu atau alur operasional KMS (misal: approval, cloning versi, buat proyek) dengan rujukan `PLATFORM_GUIDE`. | `ANSWERED` |
-| **User Belum Di-assign ke Aplikasi Mana Pun** | *"Maaf, akun Anda saat ini belum ditugaskan ke aplikasi mana pun di dalam KMS, dan pertanyaan Anda tidak merujuk pada tata cara penggunaan fitur platform KMS. Silakan hubungi Team Leader, Manager, atau Administrator..."* | `BLOCKED_OOT` / `KNOWLEDGE_GAP` |
+| **User Belum Di-assign ke Aplikasi Mana Pun** | *"Maaf, akun Anda saat ini belum ditugaskan ke aplikasi mana pun di dalam KMS, dan pertanyaan Anda tidak merujuk pada tata cara penggunaan fitur platform KMS. Silakan hubungi PIC Project, Manager, atau Administrator..."* | `BLOCKED_OOT` / `KNOWLEDGE_GAP` |
 | **Aplikasi Tersedia tetapi Belum Ada Versi PUBLISHED (Masih DRAFT / IN_REVIEW)** | *"Saat ini belum ada dokumentasi aplikasi yang berstatus PUBLISHED di KMS (aplikasi Anda seperti [App A, App B] masih berada dalam tahap DRAFT atau IN_REVIEW). Asisten KMS hanya dapat menjawab detail teknis dari versi aplikasi yang telah resmi disetujui dan dipublikasikan."* | `KNOWLEDGE_GAP` |
 | **Pertanyaan Merujuk ke Aplikasi Tertentu yang Masih DRAFT** | *"Dokumentasi untuk aplikasi **[App Name]** saat ini belum berstatus PUBLISHED (masih dalam tahap pengembangan/DRAFT atau peninjauan/IN_REVIEW)..."* | `KNOWLEDGE_GAP` |
 | **Pertanyaan Tidak Ditemukan pada Aplikasi PUBLISHED yang Dimiliki** | *"Maaf, saya tidak menemukan informasi yang relevan pada dokumentasi aplikasi berstatus PUBLISHED yang dapat Anda akses ([App 1, App 2]) maupun pada panduan resmi fitur KMS..."* | `KNOWLEDGE_GAP` / `BLOCKED_OOT` |
@@ -153,7 +153,7 @@ Menjadwalkan sinkronisasi ulang seluruh aplikasi yang memiliki versi `PUBLISHED`
 
 Menjadwalkan sinkronisasi ulang versi `PUBLISHED` aktif milik satu aplikasi spesifik.
 
-- **Izin Diperlukan:** `APPLICATION_UPDATE` (atau Contextual PIC/Team Leader pada aplikasi tersebut)
+- **Izin Diperlukan:** `APPLICATION_UPDATE` (atau Contextual PIC/PIC Project pada aplikasi tersebut)
 - **Path Parameter:** `appId` (UUID aplikasi)
 
 ### Contoh Respon Sukses (200 OK):

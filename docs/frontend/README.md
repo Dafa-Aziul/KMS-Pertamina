@@ -32,13 +32,14 @@ Setiap dokumen flow dilengkapi **Sequence Diagram Mermaid**, urutan pemanggilan 
 | **03** | **[Flow 03 · Setup Hierarki Organisasi](./flows/03-setup-organisasi.md)** | Urutan pembuatan `Function` $\rightarrow$ `Project` $\rightarrow$ `Application` + auto-init versi `1.0.0` `DRAFT` |
 | **04** | **[Flow 04 · Editor 10 Section Dokumentasi](./flows/04-edit-dokumentasi.md)** | Satu kali bulk load `/sections`, aturan immutability `DRAFT`, relasi Roles $\rightarrow$ Features, dan per-tab save |
 | **05** | **[Flow 05 · Siklus Versi, Single Pipeline, & Deep-Cloning](./flows/05-versioning.md)** | Aturan 1 active pipeline, deep-cloning `addVersion`, aturan SemVer manual, dan resubmit revisi `REJECTED` |
-| **06** | **[Flow 06 · Mesin Persetujuan 4-Tier & Audit Kriptografi](./flows/06-approval.md)** | Sekuensial PIC $\rightarrow$ TL $\rightarrow$ MGR $\rightarrow$ VP, auto-publish tier akhir, tanda tangan HMAC-SHA256, dan verifikasi integritas |
+| **06** | **[Flow 06 · Mesin Persetujuan 4-Tier & Audit Kriptografi](./flows/06-approval.md)** | Sekuensial PIC $\rightarrow$ PIC Project $\rightarrow$ MGR $\rightarrow$ VP, auto-publish tier akhir, tanda tangan HMAC-SHA256, dan verifikasi integritas |
 | **07** | **[Flow 07 · Penugasan User, Contextual PIC, & Hierarki Scoping](./flows/07-assignment-scoping.md)** | 4-Tier Scoping + Assignment-Driven (otomatis melihat proyek induk bagi Developer/Intern), `user_access`, dan penugasan aplikasi |
 | **08** | **[Flow 08 · Manajemen Role & Dynamic Permissions](./flows/08-role-permission.md)** | Mengatur matriks permission role dinamis tanpa restart server via in-memory `PermissionCache` |
 | **09** | **[Flow 09 · Upload Media Publik & Dokumen Privat (SHA-256)](./flows/09-upload-dokumen.md)** | Beda storage public vs private, batas ukuran file (10MB vs 25MB), streaming SHA-256, dan download berkas |
 | **10** | **[Flow 10 · Integrasi Real-Time Notifikasi (DB + SSE)](./flows/10-notifikasi-sse.md)** | Koneksi `EventSource` dengan `withCredentials: true`, 12 tipe trigger notifikasi, Reference UUIDs routing, sinkronisasi unread badge |
 | **11** | **[Flow 11 · Omnibox Search, Virtual Mindmap, & Dashboard](./flows/11-search-mindmap-dashboard.md)** | Shortcut `Cmd+K` concurrent search, visualisasi 4 cabang Mindmap *on-the-fly*, dan metrik dashboard |
 | **12** | **[Flow 12 · AI Knowledge Assistant (Hybrid RAG + SSE Stream)](./flows/12-ai-chatbot-assistant.md)** | Chatbot cerdas 10 seksi & PDF/DOCX, streaming kata per kata via SSE, kartu sitasi [1], [2], dan sliding window LocalStorage |
+| **13** | **[Flow 13 · Interactive Product Tour (Driver.js RBAC-Aware)](./flows/13-product-tour-driverjs.md)** | Onboarding interaktif & panduan kontekstual per halaman berbasis PBAC + `user_access`, auto-start 1x per user, replay `?`, dan tema Pertamina Corporate |
 
 ---
 

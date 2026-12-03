@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { USER_STATUS, normalizeUserStatus } from '@/constants/status';
-import { AppError } from '@/utils/app-error';
+import { AppError, assertFound } from '@/utils/app-error';
 import { PermissionCache } from '@/utils/permission-cache';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { RbacMapper } from '@/mappers';
@@ -17,7 +18,7 @@ export class UserService {
    * Ensures all target application IDs exist before writing user_applications records.
    */
   private static async validateApplicationIdsExist(
-    tx: any,
+    tx: Prisma.TransactionClient,
     applicationIds: string[]
   ): Promise<void> {
     const uniqueIds = Array.from(new Set(applicationIds.filter(Boolean)));
@@ -36,18 +37,56 @@ export class UserService {
     }
   }
 
-  static async listUserOptions(filters?: { search?: string; functionId?: string; roleCode?: string }) {
-    const where: any = { status: 'ACTIVE' };
+  /**
+   * Validates application IDs and PIC invariants, then replaces `user_applications` inside a transaction.
+   */
+  private static async replaceUserApplicationsInTx(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    applicationIds: string[]
+  ): Promise<void> {
+    await this.validateApplicationIdsExist(tx, applicationIds);
 
-    if (filters?.functionId) where.function_id = filters.functionId;
-    if (filters?.roleCode) where.role = { role_code: filters.roleCode };
-    if (filters?.search) {
-      where.OR = [
-        { name: { contains: filters.search } },
-        { email: { contains: filters.search } },
-        { job_title: { contains: filters.search } }
-      ];
+    const picApps = await tx.applications.findMany({
+      where: { pic_id: userId },
+      select: { id: true, application_name: true }
+    });
+    const requestedSet = new Set(applicationIds);
+    const missingPicApps = picApps.filter((a) => !requestedSet.has(a.id));
+    if (missingPicApps.length > 0) {
+      throw AppError.badRequest(
+        'CANNOT_REMOVE_PIC',
+        `Pengguna masih menjadi PIC Utama pada aplikasi ${missingPicApps.map((a) => a.application_name).join(', ')}. Ubah PIC aplikasi terlebih dahulu sebelum mencabut aksesnya.`
+      );
     }
+
+    await tx.user_applications.deleteMany({ where: { user_id: userId } });
+
+    if (applicationIds.length > 0) {
+      await tx.user_applications.createMany({
+        data: applicationIds.map((appId) => ({ user_id: userId, application_id: appId })),
+        skipDuplicates: true
+      });
+    }
+  }
+
+  private static buildUserSearchOr(search?: string): Prisma.usersWhereInput['OR'] {
+    return search
+      ? [
+          { name: { contains: search } },
+          { email: { contains: search } },
+          { job_title: { contains: search } }
+        ]
+      : undefined;
+  }
+
+  static async listUserOptions(filters?: { search?: string; functionId?: string; roleCode?: string }) {
+    const where: Prisma.usersWhereInput = {
+      status: 'ACTIVE',
+      ...(filters?.functionId && { function_id: filters.functionId }),
+      ...(filters?.roleCode && { role: { role_code: filters.roleCode } }),
+      ...(filters?.search && { OR: this.buildUserSearchOr(filters.search) })
+    };
 
     const users = await prisma.users.findMany({
       where,
@@ -81,21 +120,13 @@ export class UserService {
     pagination: PaginationParams,
     filters?: { roleId?: string; functionId?: string; status?: string }
   ) {
-    const where: any = {};
-
-    if (filters?.roleId) where.role_id = filters.roleId;
-    if (filters?.functionId) where.function_id = filters.functionId;
-
     const normalizedStatus = normalizeUserStatus(filters?.status);
-    if (normalizedStatus) where.status = normalizedStatus;
-
-    if (pagination.search) {
-      where.OR = [
-        { name: { contains: pagination.search } },
-        { email: { contains: pagination.search } },
-        { job_title: { contains: pagination.search } }
-      ];
-    }
+    const where: Prisma.usersWhereInput = {
+      ...(filters?.roleId && { role_id: filters.roleId }),
+      ...(filters?.functionId && { function_id: filters.functionId }),
+      ...(normalizedStatus && { status: normalizedStatus }),
+      ...(pagination.search && { OR: this.buildUserSearchOr(pagination.search) })
+    };
 
     const [rows, total, activeCount, inactiveCount] = await Promise.all([
       prisma.users.findMany({
@@ -150,9 +181,7 @@ export class UserService {
       }
     });
 
-    if (!user) {
-      throw AppError.notFound('USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
-    }
+    assertFound(user, 'USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
 
     return {
       ...RbacMapper.toUserDto(user),
@@ -178,8 +207,8 @@ export class UserService {
         tx.users.findUnique({ where: { email: input.email }, select: { id: true } })
       ]);
 
-      if (!fnExists) throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
-      if (!roleExists) throw AppError.notFound('ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
+      assertFound(fnExists, 'FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
+      assertFound(roleExists, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
       if (emailExists) throw AppError.conflict('EMAIL_ALREADY_EXISTS', `Email '${input.email}' sudah terdaftar di sistem.`);
 
       const newUser = await tx.users.create({
@@ -253,18 +282,33 @@ export class UserService {
 
     const hashedPassword = input.password ? await bcrypt.hash(input.password, 10) : undefined;
 
+    let shouldInvalidateSession = false;
+
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.users.findUnique({ where: { id: userId } });
-      if (!existing) throw AppError.notFound('USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
+      assertFound(existing, 'USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
+
+      if (
+        (input.role_id !== undefined && input.role_id !== existing.role_id) ||
+        (input.function_id !== undefined && input.function_id !== existing.function_id)
+      ) {
+        shouldInvalidateSession = true;
+      }
 
       if (input.function_id) {
-        const fn = await tx.functions.findUnique({ where: { id: input.function_id }, select: { id: true } });
-        if (!fn) throw AppError.notFound('FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
+        assertFound(
+          await tx.functions.findUnique({ where: { id: input.function_id }, select: { id: true } }),
+          'FUNCTION_NOT_FOUND',
+          'Divisi tidak ditemukan.'
+        );
       }
 
       if (input.role_id) {
-        const role = await tx.roles.findUnique({ where: { id: input.role_id }, select: { id: true } });
-        if (!role) throw AppError.notFound('ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
+        assertFound(
+          await tx.roles.findUnique({ where: { id: input.role_id }, select: { id: true } }),
+          'ROLE_NOT_FOUND',
+          'Peran tidak ditemukan.'
+        );
       }
 
       await tx.users.update({
@@ -281,13 +325,7 @@ export class UserService {
       });
 
       if (input.application_ids !== undefined) {
-        await tx.user_applications.deleteMany({ where: { user_id: userId } });
-        if (input.application_ids.length > 0) {
-          await tx.user_applications.createMany({
-            data: input.application_ids.map((appId) => ({ user_id: userId, application_id: appId })),
-            skipDuplicates: true
-          });
-        }
+        await this.replaceUserApplicationsInTx(tx, userId, input.application_ids);
       }
 
       return await tx.users.findUnique({
@@ -302,6 +340,9 @@ export class UserService {
 
     if (updated) {
       PermissionCache.setUserStatus(updated.id, updated.status);
+      if (shouldInvalidateSession) {
+        PermissionCache.invalidateUserSession(updated.id);
+      }
       if (updated.status === 'ACTIVE') {
         await NotificationHelper.syncPendingApprovalNotifications(updated.id);
       }
@@ -319,31 +360,9 @@ export class UserService {
 
     const result = await prisma.$transaction(async (tx) => {
       const user = await tx.users.findUnique({ where: { id: userId }, select: { id: true, name: true } });
-      if (!user) throw AppError.notFound('USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
+      assertFound(user, 'USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
 
-      await this.validateApplicationIdsExist(tx, input.application_ids);
-
-      const picApps = await tx.applications.findMany({
-        where: { pic_id: userId },
-        select: { id: true, application_name: true }
-      });
-      const requestedSet = new Set(input.application_ids);
-      const missingPicApps = picApps.filter((a) => !requestedSet.has(a.id));
-      if (missingPicApps.length > 0) {
-        throw AppError.badRequest(
-          'CANNOT_REMOVE_PIC',
-          `Pengguna masih menjadi PIC Utama pada aplikasi ${missingPicApps.map((a) => a.application_name).join(', ')}. Ubah PIC aplikasi terlebih dahulu sebelum mencabut aksesnya.`
-        );
-      }
-
-      await tx.user_applications.deleteMany({ where: { user_id: userId } });
-
-      if (input.application_ids.length > 0) {
-        await tx.user_applications.createMany({
-          data: input.application_ids.map((appId) => ({ user_id: userId, application_id: appId })),
-          skipDuplicates: true
-        });
-      }
+      await this.replaceUserApplicationsInTx(tx, userId, input.application_ids);
 
       const assigned = await tx.user_applications.findMany({
         where: { user_id: userId },
@@ -394,9 +413,7 @@ export class UserService {
       }
     });
 
-    if (!user) {
-      throw AppError.notFound('USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
-    }
+    assertFound(user, 'USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
 
     if (user._count.created_versions > 0 || user._count.approval_actions > 0) {
       const deactivated = await prisma.users.update({

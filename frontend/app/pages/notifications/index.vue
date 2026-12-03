@@ -14,7 +14,8 @@ import {
   formatNotificationTime,
 } from '~/utils/format'
 import { resolveNotificationRoute } from '~/utils/notification-resolver'
-import { useNotificationQueries, type NotificationItem } from '~/composables/useNotificationQueries'
+import { useNotificationQueries } from '~/composables/useNotificationQueries'
+import type { NotificationItem } from '~/types/notification'
 
 const {
   useNotificationsList,
@@ -57,7 +58,7 @@ const handleDeleteNotification = async (id: string) => {
 const notifications = computed<NotificationItem[]>(() => notifData.value?.items || [])
 const unreadCount = computed<number>(() => notifData.value?.unread_count ?? 0)
 const meta = computed(() => notifData.value?.meta || null)
-const totalNotifications = computed(() => meta.value?.total ?? notifications.value.length)
+const totalNotifications = computed(() => meta.value?.total_items ?? notifications.value.length)
 
 // Group notifications by date (PREMCO Reference Pattern)
 interface NotificationGroup {
@@ -147,7 +148,7 @@ watch(filterMode, () => {
 
         <button
           type="button"
-          @click="loadNotifications"
+          @click="() => loadNotifications()"
           :disabled="isLoading || isFetching"
           class="button button-secondary h-9 w-9 !p-0 rounded-xl shadow-xs flex items-center justify-center cursor-pointer"
           title="Muat ulang daftar notifikasi"
@@ -168,7 +169,7 @@ watch(filterMode, () => {
         <span>Gagal memuat daftar notifikasi. Silakan coba kembali.</span>
       </div>
       <button
-        @click="loadNotifications"
+        @click="() => loadNotifications()"
         class="font-semibold text-red-700 underline hover:text-red-900"
       >
         Coba Lagi
@@ -321,7 +322,7 @@ watch(filterMode, () => {
         class="mt-8 pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500"
       >
         <span>
-          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total }} notifikasi)
+          Menampilkan halaman <strong>{{ meta.page }}</strong> dari <strong>{{ meta.total_pages }}</strong> (Total {{ meta.total_items }} notifikasi)
         </span>
 
         <div class="flex items-center gap-2">

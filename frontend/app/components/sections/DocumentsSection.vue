@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { FileText, Download, ShieldCheck, Trash2, AlertCircle } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
-import { getApiBaseUrl } from '~/composables/useApi'
 import { formatFileSize, formatDate } from '~/utils/format'
 
 const props = defineProps<{
@@ -15,6 +14,7 @@ const emit = defineEmits<{
   (e: 'delete', doc: any): void
 }>()
 
+const { downloadApiFile } = useApi()
 const route = useRoute()
 const highlightDocId = computed(() => (route.query.highlight_doc || '') as string)
 const isDownloading = ref<string | null>(null)
@@ -24,22 +24,12 @@ const downloadDoc = async (doc: any) => {
   isDownloading.value = doc.id
   downloadError.value = null
   try {
-    const baseUrl = getApiBaseUrl()
-    const url = `${baseUrl}/applications/${props.appId}/versions/${props.versionId}/documents/${doc.id}/download`
-    const blob = await $fetch<Blob>(url, {
-      credentials: 'include',
-      responseType: 'blob',
-    })
-    const downloadUrl = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = downloadUrl
-    a.download = doc.file_name || `${doc.document_name}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.URL.revokeObjectURL(downloadUrl)
+    await downloadApiFile(
+      `/applications/${props.appId}/versions/${props.versionId}/documents/${doc.id}/download`,
+      doc.file_name || `${doc.document_name}.pdf`
+    )
   } catch (err: any) {
-    downloadError.value = err.message || 'Gagal mengunduh dokumen teknis.'
+    downloadError.value = err?.message || 'Gagal mengunduh dokumen teknis.'
   } finally {
     isDownloading.value = null
   }

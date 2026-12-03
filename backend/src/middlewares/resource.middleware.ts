@@ -31,7 +31,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
             project: {
               select: {
                 function_id: true,
-                team_leader_id: true,
+                pic_project_id: true,
                 manager_id: true,
                 vp_id: true
               }
@@ -67,9 +67,9 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
           return;
         }
 
-        // Project-level Team Leader or Manager/VP assignment access
+        // Project-level PIC Project or Manager/VP assignment access
         if (
-          app.project.team_leader_id === userId ||
+          app.project.pic_project_id === userId ||
           app.project.manager_id === userId ||
           app.project.vp_id === userId
         ) {
@@ -84,7 +84,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
         }
 
         // Custom Roles (e.g. ROLE_INTERN, Auditor, Viewer, Staff): Division-level read access
-        if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.TEAM_LEADER) {
+        if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.PIC_PROJECT) {
           if (app.project.function_id === functionId) {
             next();
             return;
@@ -111,7 +111,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
         const project = await prisma.projects.findUnique({
           where: { id: projectId },
-          select: { id: true, function_id: true, team_leader_id: true }
+          select: { id: true, function_id: true, pic_project_id: true, manager_id: true, vp_id: true }
         });
 
         if (!project) {
@@ -121,7 +121,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
         // Manager division access
         if (roleCode === SYSTEM_ROLES.MANAGER) {
-          if (project.function_id === functionId) {
+          if (project.function_id === functionId || project.manager_id === userId) {
             next();
             return;
           }
@@ -129,14 +129,18 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
           return;
         }
 
-        // Project-level Team Leader access
-        if (project.team_leader_id === userId) {
+        // Project-level structural leadership access (PIC Project / Manager / VP)
+        if (
+          project.pic_project_id === userId ||
+          project.manager_id === userId ||
+          project.vp_id === userId
+        ) {
           next();
           return;
         }
 
         // Custom Roles (e.g. ROLE_INTERN, Auditor, Viewer, Staff): Division-level read access
-        if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.TEAM_LEADER) {
+        if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.PIC_PROJECT) {
           if (project.function_id === functionId) {
             next();
             return;

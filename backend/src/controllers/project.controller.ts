@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import fs from 'fs';
 import { ProjectService } from '@/services/project.service';
 import { ApiResponse } from '@/utils/api-response';
+import { cleanupUploadedFiles } from '@/utils/file-hash';
 import { parsePaginationParams } from '@/utils/pagination';
 import {
   createProjectSchema,
@@ -11,7 +11,11 @@ import {
 export class ProjectController {
   static async list(req: Request, res: Response, next: NextFunction) {
     try {
-      const pagination = parsePaginationParams(req.query);
+      const pagination = parsePaginationParams(req.query, 'created_at', [
+        'created_at',
+        'updated_at',
+        'project_name'
+      ]);
       const functionId = req.query.function_id as string | undefined;
 
       const result = await ProjectService.listProjects(req.user!, pagination, functionId);
@@ -63,9 +67,7 @@ export class ProjectController {
         201
       );
     } catch (error) {
-      if (req.file?.path && fs.existsSync(req.file.path)) {
-        try { fs.unlinkSync(req.file.path); } catch {}
-      }
+      cleanupUploadedFiles(req);
       next(error);
     }
   }
@@ -89,9 +91,7 @@ export class ProjectController {
         data
       );
     } catch (error) {
-      if (req.file?.path && fs.existsSync(req.file.path)) {
-        try { fs.unlinkSync(req.file.path); } catch {}
-      }
+      cleanupUploadedFiles(req);
       next(error);
     }
   }

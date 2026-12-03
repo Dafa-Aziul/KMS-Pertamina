@@ -66,7 +66,7 @@ Status HTTP + `error` code. Yang spesifik endpoint ada di dokumen masing-masing.
 | 401 | `INVALID_CREDENTIALS` | Email/password salah (login) | Tampilkan di form login |
 | 403 | `ACCOUNT_DEACTIVATED` | User di-nonaktifkan (cookie dihapus) | Redirect login + info |
 | 403 | `FORBIDDEN` | Permission code tidak dimiliki role | Sembunyikan fitur, toast |
-| 403 | `FORBIDDEN_RESOURCE` | Resource di luar scope (divisi/project/app lain) atau bukan pejabat approval yang ditugaskan (`pic_id`/`team_leader_id`/`manager_id`/`vp_id`) | Toast / halaman akses ditolak |
+| 403 | `FORBIDDEN_RESOURCE` | Resource di luar scope (divisi/project/app lain) atau bukan pejabat approval yang ditugaskan (`pic_id`/`pic_project_id`/`manager_id`/`vp_id`) | Toast / halaman akses ditolak |
 | 400 | `BAD_REQUEST` | ID project/app tidak disertakan | Bug FE |
 | 404 | `NOT_FOUND` | Route / record tidak ada | – |
 | 422 | `VALIDATION_ERROR` | Body/query gagal validasi Zod | Map `details[].field` ke input |
@@ -114,12 +114,12 @@ Status HTTP + `error` code. Yang spesifik endpoint ada di dokumen masing-masing.
 | Enum | Nilai |
 |---|---|
 | `VersionStatus` | `DRAFT`, `IN_REVIEW`, `PUBLISHED`, `REJECTED` |
-| `ApprovalTier` | `PIC` → `TEAM_LEADER` → `MANAGER` → `VP` (berurutan) |
+| `ApprovalTier` | `PIC` → `PIC_PROJECT` → `MANAGER` → `VP` (berurutan) |
 | `ApprovalAction` | `APPROVED`, `REJECTED` |
 | `ApplicationType` | `WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM` |
 | `DevelopmentStatus` | `DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED` |
 | `UserStatus` | `ACTIVE`, `INACTIVE` (input juga menerima `NON_ACTIVE`, `true/false`, `1/0`) |
-| Role sistem | `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_TEAM_LEADER`, `ROLE_DEVELOPER` (+ role custom, contoh `ROLE_INTERN`) |
+| Role sistem | `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_PIC_PROJECT`, `ROLE_DEVELOPER` (+ role custom, contoh `ROLE_INTERN`) |
 
 Siklus status versi:
 

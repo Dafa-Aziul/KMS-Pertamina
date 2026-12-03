@@ -5,6 +5,7 @@ import { prisma } from '@/config/database';
 import { AppError } from '@/utils/app-error';
 import { calculateFileHash } from '@/utils/file-hash';
 import { ApplicationMapper } from '@/mappers';
+import { syncAboutSection } from '@/helpers/section-sync.helper';
 
 const APPLICATION_TYPE_LABELS: Record<string, string> = {
   WEB_APPLICATION: 'Web Application',
@@ -31,10 +32,12 @@ export class AutoDocHelper {
     if (this.cachedPertaminaLogoBase64) return this.cachedPertaminaLogoBase64;
 
     const candidates = [
+      process.env.CORPORATE_LOGO_PATH ? path.resolve(process.env.CORPORATE_LOGO_PATH) : '',
+      path.resolve(process.cwd(), '..', 'frontend', 'public', 'images', 'Pertamina-Patra-Niaga-Logo.png'),
+      path.resolve(process.cwd(), 'frontend', 'public', 'images', 'Pertamina-Patra-Niaga-Logo.png'),
       path.resolve(process.cwd(), '..', 'frontend', 'public', 'images', 'LogoPertaminaBlue.png'),
-      path.resolve(process.cwd(), 'frontend', 'public', 'images', 'LogoPertaminaBlue.png'),
-      path.resolve('d:/Magang/KMS/frontend/public/images/LogoPertaminaBlue.png')
-    ];
+      path.resolve(process.cwd(), 'frontend', 'public', 'images', 'LogoPertaminaBlue.png')
+    ].filter(Boolean);
 
     for (const logoPath of candidates) {
       if (fs.existsSync(logoPath)) {
@@ -62,6 +65,7 @@ export class AutoDocHelper {
         information: true,
         team: true,
         links: true,
+        history: { orderBy: { history_date: 'asc' } },
         application: {
           include: {
             pic: { select: { id: true, name: true, email: true, job_title: true } },
@@ -73,7 +77,7 @@ export class AutoDocHelper {
             project: {
               include: {
                 function: { select: { id: true, name: true } },
-                team_leader: { select: { id: true, name: true, email: true } },
+                pic_project: { select: { id: true, name: true, email: true } },
                 manager: { select: { id: true, name: true, email: true } },
                 vp: { select: { id: true, name: true, email: true } }
               }
@@ -111,14 +115,14 @@ export class AutoDocHelper {
     const requestorNames = findRoleNames(['application requestor', 'requestor']);
     const bpoNames = findRoleNames(['business process owner', 'bpo']);
     const picNames = findRoleNames(['pic']);
-    const leadCoordNames = findRoleNames(['lead coordinator', 'team leader', 'coordinator']);
+    const leadCoordNames = findRoleNames(['lead coordinator', 'pic project', 'team leader', 'coordinator']);
     const analystNames = findRoleNames(['it solution analyst', 'solution analyst', 'system analyst', 'business analyst', 'analyst']);
     const uiuxNames = findRoleNames(['design ui/ux', 'ui/ux', 'ui', 'ux', 'designer']);
 
     // HARD-GATE CHECK: 4 Structural Leaders (from Project OR Section 9 Team) + at least 1 Developer
     const missingHardGates: string[] = [];
     if (!app.pic?.name && picNames.length === 0) missingHardGates.push('PIC Aplikasi');
-    if (!project.team_leader?.name && leadCoordNames.length === 0) missingHardGates.push('Team Leader / Lead Coordinator');
+    if (!project.pic_project?.name && leadCoordNames.length === 0) missingHardGates.push('PIC Project / Lead Coordinator');
     if (!project.manager?.name && bpoNames.length === 0) missingHardGates.push('Manager / Business Process Owner');
     if (!project.vp?.name && requestorNames.length === 0) missingHardGates.push('Vice President (VP) / Application Requestor');
     if (effectiveDevelopers.length === 0 && !app.pic?.name) {
@@ -136,7 +140,7 @@ export class AutoDocHelper {
     const todayIso = new Date().toISOString().slice(0, 10);
     const divisionName = project.function?.name || 'IT Digital';
 
-    const documentMetadata: Record<string, string> = {};
+    const documentMetadata: Record<string, any> = {};
     const setMeta = (key: string, val?: string | null) => {
       if (val && val.trim()) {
         documentMetadata[key] = val.trim();
@@ -159,7 +163,7 @@ export class AutoDocHelper {
     setMeta('team_application_requestor', requestorNames.join(', ') || project.vp?.name);
     setMeta('team_business_process_owner', bpoNames.join(', ') || project.manager?.name);
     setMeta('team_pic', picNames.join(', ') || app.pic?.name);
-    setMeta('team_lead_coordinator', leadCoordNames.join(', ') || project.team_leader?.name);
+    setMeta('team_lead_coordinator', leadCoordNames.join(', ') || project.pic_project?.name);
     setMeta('team_it_solution_analyst', analystNames.join(', '));
     setMeta('team_developer', (effectiveDevelopers.length > 0 ? effectiveDevelopers : [app.pic?.name || '']).filter(Boolean).join(', '));
     setMeta('team_design_uiux', uiuxNames.join(', '));
@@ -188,17 +192,28 @@ export class AutoDocHelper {
     setMeta('change_owner', bpoNames.join(', ') || project.manager?.name);
     setMeta('prepared_by', picNames.join(', ') || app.pic?.name);
     setMeta('preparation_date', todayIso);
-    setMeta('reviewed_by', leadCoordNames.join(', ') || project.team_leader?.name);
+    setMeta('reviewed_by', leadCoordNames.join(', ') || project.pic_project?.name);
     setMeta('review_date', todayIso);
     setMeta(
       'distribution_list',
-      [divisionName, project.vp?.name, project.manager?.name, project.team_leader?.name, app.pic?.name]
+      [divisionName, project.vp?.name, project.manager?.name, project.pic_project?.name, app.pic?.name]
         .filter(Boolean)
         .join(', ')
     );
     setMeta('quality_review_method', 'End-to-End Functional UAT');
     setMeta('document_version_no', version.version_number);
     setMeta('document_version_date', todayIso);
+
+    // Application Revision History (Section 8 -> SDD Application Revision History table)
+    const historyItems = (version.history || []).map((h) => ({
+      version: version.version_number,
+      revision_date: h.history_date ? new Date(h.history_date).toISOString().slice(0, 10) : '',
+      changed_by: picNames.join(', ') || app.pic?.name || divisionName,
+      summary: [h.title?.trim(), h.description?.trim()].filter(Boolean).join(' — ')
+    }));
+    if (historyItems.length > 0) {
+      documentMetadata.application_revision_history = historyItems;
+    }
 
     return {
       app,
@@ -286,6 +301,161 @@ export class AutoDocHelper {
   }
 
   /**
+   * Downloads SDD.docx, UAT.docx, and optional .drawio.zip from the Python Sidecar
+   * and persists each into Section 10 with SHA-256 verification.
+   */
+  static async downloadAndSaveSidecarArtifacts(params: {
+    baseUrl: string;
+    jobId: string;
+    appId: string;
+    versionId: string;
+    versionNumber: string;
+    applicationName: string;
+    documentType: 'SDD' | 'UAT' | 'BOTH';
+    includeDrawioBundle: boolean;
+    diagramsUrl?: string | null;
+    appSummary: string | null;
+    drawioSummary: string;
+    timeoutMs?: number;
+  }): Promise<any[]> {
+    const {
+      baseUrl,
+      jobId,
+      appId,
+      versionId,
+      versionNumber,
+      applicationName,
+      documentType,
+      includeDrawioBundle,
+      diagramsUrl,
+      appSummary,
+      drawioSummary,
+      timeoutMs = 30_000
+    } = params;
+
+    const savedDocuments: any[] = [];
+    const cleanAppSlug = applicationName.replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const encodedJobId = encodeURIComponent(jobId);
+
+    if (documentType === 'SDD' || documentType === 'BOTH') {
+      const sddResp = await fetch(`${baseUrl}/documents/jobs/${encodedJobId}/download?doc_type=SDD`, {
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (sddResp.ok) {
+        const buf = Buffer.from(await sddResp.arrayBuffer());
+        savedDocuments.push(
+          await this.saveBufferAsSection10Document({
+            appId,
+            versionId,
+            versionNumber,
+            documentName: `Solution Design Document (SDD) - ${applicationName}`.slice(0, 150),
+            category: 'FSD',
+            originalFileName: `SDD_${cleanAppSlug}_v${versionNumber}.docx`,
+            summary: appSummary,
+            buffer: buf
+          })
+        );
+      }
+    }
+
+    if (documentType === 'UAT' || documentType === 'BOTH') {
+      const uatQuery = documentType === 'BOTH' ? '?doc_type=UAT' : '';
+      const uatResp = await fetch(`${baseUrl}/documents/jobs/${encodedJobId}/download${uatQuery}`, {
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (uatResp.ok) {
+        const buf = Buffer.from(await uatResp.arrayBuffer());
+        savedDocuments.push(
+          await this.saveBufferAsSection10Document({
+            appId,
+            versionId,
+            versionNumber,
+            documentName: `Dokumen User Acceptance Testing (UAT) - ${applicationName}`.slice(0, 150),
+            category: 'UAT',
+            originalFileName: `UAT_${cleanAppSlug}_v${versionNumber}.docx`,
+            summary: appSummary ? `Skenario pengujian UAT — ${appSummary}` : null,
+            buffer: buf
+          })
+        );
+      }
+    }
+
+    if (includeDrawioBundle && diagramsUrl) {
+      try {
+        const drawioResp = await fetch(`${baseUrl}/documents/jobs/${encodedJobId}/diagrams`, {
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (drawioResp.ok) {
+          const buf = Buffer.from(await drawioResp.arrayBuffer());
+          savedDocuments.push(
+            await this.saveBufferAsSection10Document({
+              appId,
+              versionId,
+              versionNumber,
+              documentName: `Paket Editable Activity Diagrams (.drawio) - ${applicationName}`.slice(0, 150),
+              category: 'ARCHITECTURE',
+              originalFileName: `Activity_Diagrams_${cleanAppSlug}_v${versionNumber}.zip`,
+              summary: drawioSummary,
+              buffer: buf
+            })
+          );
+        }
+      } catch {
+        // Optional bonus bundle
+      }
+    }
+
+    return savedDocuments;
+  }
+
+  /**
+   * Saves a PNG image buffer to a public version folder and computes its SHA-256 hash.
+   */
+  static async savePublicImageBuffer(
+    appId: string,
+    versionId: string,
+    subFolder: 'role-usecases' | 'flows' | 'screens' | 'architecture-diagrams',
+    prefix: string,
+    buffer: Buffer,
+    fallbackName = 'diagram'
+  ): Promise<{ relativeUrl: string; fileName: string; fileSize: bigint; fileHash: string } | null> {
+    if (!buffer || buffer.length === 0) return null;
+
+    const destDir = path.join(
+      process.cwd(),
+      'storage',
+      'public',
+      'applications',
+      appId,
+      'versions',
+      versionId,
+      subFolder
+    );
+    if (!fs.existsSync(destDir)) {
+      fs.mkdirSync(destDir, { recursive: true });
+    }
+
+    const safePrefix =
+      prefix
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 48) || fallbackName;
+    const diskFilename = `${Date.now()}-${crypto.randomUUID().substring(0, 8)}-${safePrefix}.png`;
+    const fullPath = path.join(destDir, diskFilename);
+
+    await fs.promises.writeFile(fullPath, buffer);
+    const fileHash = await calculateFileHash(fullPath);
+
+    return {
+      relativeUrl: `/storage/public/applications/${appId}/versions/${versionId}/${subFolder}/${diskFilename}`,
+      fileName: `${safePrefix}.png`,
+      fileSize: BigInt(buffer.length),
+      fileHash
+    };
+  }
+
+  /**
    * Saves a base64 PNG image to a public version folder and computes its SHA-256 hash.
    */
   private static async savePublicPngFromBase64(
@@ -298,38 +468,190 @@ export class AutoDocHelper {
     if (!pngBase64 || !pngBase64.trim()) return null;
     try {
       const buf = Buffer.from(pngBase64.trim(), 'base64');
-      if (buf.length === 0) return null;
-
-      const destDir = path.join(
-        process.cwd(),
-        'storage',
-        'public',
-        'applications',
-        appId,
-        'versions',
-        versionId,
-        subFolder
-      );
-      if (!fs.existsSync(destDir)) {
-        fs.mkdirSync(destDir, { recursive: true });
-      }
-
-      const safePrefix = prefix.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'diagram';
-      const diskFilename = `${Date.now()}-${crypto.randomUUID().substring(0, 8)}-${safePrefix}.png`;
-      const fullPath = path.join(destDir, diskFilename);
-
-      await fs.promises.writeFile(fullPath, buf);
-      const fileHash = await calculateFileHash(fullPath);
-
-      return {
-        relativeUrl: `/storage/public/applications/${appId}/versions/${versionId}/${subFolder}/${diskFilename}`,
-        fileName: `${safePrefix}.png`,
-        fileSize: BigInt(buf.length),
-        fileHash
-      };
+      return await this.savePublicImageBuffer(appId, versionId, subFolder, prefix, buf, 'diagram');
     } catch {
       return null;
     }
+  }
+
+  private static readonly MATCH_STOPWORDS = new Set([
+    'dan', 'atau', 'yang', 'oleh', 'untuk', 'dari', 'pada', 'dengan', 'dalam', 'secara',
+    'the', 'and', 'for', 'with', 'from', 'of', 'to', 'in', 'by', 'on',
+    'activity', 'diagram', 'alur', 'proses', 'fitur', 'sistem', 'aplikasi', 'data'
+  ]);
+
+  private static tokenizeForFeatureMatch(text: string): string[] {
+    return text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]+/g, ' ')
+      .split(/\s+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 2 && !this.MATCH_STOPWORDS.has(w));
+  }
+
+  private static tokensMatch(a: string, b: string): number {
+    if (a === b) return 1.0;
+    const minLen = Math.min(a.length, b.length);
+    if (minLen >= 4 && (a.includes(b) || b.includes(a))) {
+      return 0.75;
+    }
+    return 0;
+  }
+
+  /**
+   * Selects the best matching feature for an activity diagram or UI screen
+   * using exact match, substring containment, and IDF-weighted token similarity
+   * instead of naive first-word matching.
+   */
+  static findBestMatchingFeature<T extends { id: string; feature_name: string }>(
+    queryText: string,
+    features: T[],
+    fallbackIndex = 0
+  ): T {
+    const normQuery = queryText
+      .toLowerCase()
+      .replace(/^activity\s+diagram\s*:\s*/i, '')
+      .replace(/[^a-z0-9\s]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!normQuery || features.length === 1) {
+      return features[fallbackIndex % features.length];
+    }
+
+    const queryTokens = this.tokenizeForFeatureMatch(normQuery);
+    const featureTokenSets = features.map((f) => ({
+      feature: f,
+      normName: f.feature_name
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      tokens: this.tokenizeForFeatureMatch(f.feature_name)
+    }));
+
+    // Compute document frequency per token so common words ("peserta", "admin", "event")
+    // have lower weight than distinctive words ("scrutineering", "verifikasi", "manajemen").
+    const docFreq = new Map<string, number>();
+    for (const item of featureTokenSets) {
+      const unique = new Set(item.tokens);
+      for (const tok of unique) {
+        docFreq.set(tok, (docFreq.get(tok) || 0) + 1);
+      }
+    }
+
+    let bestFeature: T | null = null;
+    let bestScore = 0;
+
+    for (const item of featureTokenSets) {
+      if (item.normName === normQuery) {
+        return item.feature;
+      }
+
+      let score = 0;
+      if (item.normName.includes(normQuery) || normQuery.includes(item.normName)) {
+        const lenRatio =
+          Math.min(item.normName.length, normQuery.length) /
+          Math.max(item.normName.length, normQuery.length, 1);
+        score += 50 + lenRatio * 20;
+      }
+
+      let matchedWeight = 0;
+      let totalQueryWeight = 0;
+      for (const qt of queryTokens) {
+        let bestTokSim = 0;
+        let matchedFt = qt;
+        for (const ft of item.tokens) {
+          const sim = this.tokensMatch(qt, ft);
+          if (sim > bestTokSim) {
+            bestTokSim = sim;
+            matchedFt = ft;
+          }
+        }
+        const df = docFreq.get(matchedFt) || docFreq.get(qt) || 1;
+        const idf = Math.log((features.length + 1) / (df + 0.5)) + 1;
+        totalQueryWeight += idf;
+        if (bestTokSim > 0) {
+          matchedWeight += bestTokSim * idf;
+        }
+      }
+
+      if (matchedWeight > 0 && totalQueryWeight > 0) {
+        const precision = matchedWeight / totalQueryWeight;
+        const recallDenom = Math.max(item.tokens.length, 1);
+        let reverseMatches = 0;
+        for (const ft of item.tokens) {
+          if (queryTokens.some((qt) => this.tokensMatch(qt, ft) > 0)) {
+            reverseMatches++;
+          }
+        }
+        const recall = reverseMatches / recallDenom;
+        score += matchedWeight * 10 + (precision + recall) * 15;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestFeature = item.feature;
+      }
+    }
+
+    return bestFeature || features[fallbackIndex % features.length];
+  }
+
+  /**
+   * Finds an existing record whose name is lexically equivalent (exact, normalized
+   * substring >= 5 chars, or token Dice similarity >= threshold) so SMART_MERGE
+   * reuses existing rows instead of appending near-duplicate variants.
+   * shortcut: token/substring heuristic (no embeddings); tune threshold if unrelated short names collide.
+   */
+  static findSimilarByName<T>(
+    name: string,
+    items: T[],
+    getName: (item: T) => string,
+    threshold = 0.72
+  ): T | null {
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const targetNorm = norm(name);
+    if (!targetNorm) return null;
+    const targetTokens = this.tokenizeForFeatureMatch(targetNorm);
+
+    let bestItem: T | null = null;
+    let bestScore = 0;
+
+    for (const item of items) {
+      const candNorm = norm(getName(item));
+      if (!candNorm) continue;
+      if (candNorm === targetNorm) return item;
+
+      let score = 0;
+      const minLen = Math.min(targetNorm.length, candNorm.length);
+      if (minLen >= 5 && (candNorm.includes(targetNorm) || targetNorm.includes(candNorm))) {
+        score = Math.max(score, 0.85);
+      }
+
+      const candTokens = this.tokenizeForFeatureMatch(candNorm);
+      if (targetTokens.length > 0 && candTokens.length > 0) {
+        let matched = 0;
+        for (const t of targetTokens) {
+          if (candTokens.some((c) => this.tokensMatch(t, c) > 0)) matched++;
+        }
+        const dice = (2 * matched) / (targetTokens.length + candTokens.length);
+        score = Math.max(score, dice);
+      }
+
+      if (score >= threshold && score > bestScore) {
+        bestScore = score;
+        bestItem = item;
+      }
+    }
+
+    return bestItem;
   }
 
   private static mapRequirementToTechCategory(reqName: string, reqDetail: string): string {
@@ -407,6 +729,7 @@ export class AutoDocHelper {
 
     const activityPngs: Array<{
       activityName: string;
+      featureName: string | null;
       actor: string;
       description: string;
       saved: { relativeUrl: string; fileName: string; fileSize: bigint; fileHash: string };
@@ -424,6 +747,7 @@ export class AutoDocHelper {
         if (saved) {
           activityPngs.push({
             activityName: act.activity_name || 'Activity Diagram',
+            featureName: typeof act.feature_name === 'string' && act.feature_name.trim() ? act.feature_name.trim() : null,
             actor: act.actor || 'User',
             description: Array.isArray(act.steps) && act.steps.length > 0
               ? act.steps.map((s: string, idx: number) => `${idx + 1}. ${s}`).join('\n')
@@ -459,40 +783,16 @@ export class AutoDocHelper {
         .slice(0, 1000) || 'Pengguna Internal & Eksternal Aplikasi';
 
       if (appDesc) {
-        const existingAbout = await tx.application_about.findUnique({
-          where: { application_version_id: versionId }
-        });
-        if (!existingAbout) {
-          await tx.application_about.create({
-            data: {
-              application_version_id: versionId,
-              overview: appDesc,
-              objective: bizFlowDesc || appDesc,
-              target_user: targetUserText
-            }
-          });
-          summaryCounts.about_updated = true;
-        } else if (isOverwrite) {
-          await tx.application_about.update({
-            where: { application_version_id: versionId },
-            data: {
-              overview: appDesc,
-              objective: bizFlowDesc || existingAbout.objective,
-              target_user: targetUserText
-            }
-          });
-          summaryCounts.about_updated = true;
-        } else {
-          await tx.application_about.update({
-            where: { application_version_id: versionId },
-            data: {
-              overview: existingAbout.overview?.trim() ? existingAbout.overview : appDesc,
-              objective: existingAbout.objective?.trim() ? existingAbout.objective : (bizFlowDesc || appDesc),
-              target_user: existingAbout.target_user?.trim() ? existingAbout.target_user : targetUserText
-            }
-          });
-          summaryCounts.about_updated = true;
-        }
+        summaryCounts.about_updated = await syncAboutSection(
+          tx,
+          versionId,
+          {
+            overview: appDesc,
+            objective: bizFlowDesc,
+            targetUser: targetUserText
+          },
+          isOverwrite
+        );
       }
 
       // --- SECTION 3: LINKS (2-Way Sync for Monorepo / Multi-Repo URLs) ---
@@ -536,7 +836,15 @@ export class AutoDocHelper {
         const rName = (r.role_name || '').trim();
         if (!rName) continue;
         const key = rName.toLowerCase();
-        if (!roleNameMap.has(key)) {
+        const existingRoleEntry =
+          roleNameMap.has(key) ||
+          this.findSimilarByName(
+            rName,
+            Array.from(roleNameMap.keys()),
+            (k) => k,
+            0.8
+          );
+        if (!existingRoleEntry) {
           const accessLevel = key.includes('admin') || key.includes('super')
             ? 'Full Access'
             : key.includes('approv') || key.includes('manager') || key.includes('lead')
@@ -614,19 +922,34 @@ export class AutoDocHelper {
         featureMap.set(f.feature_name.trim().toLowerCase(), { id: f.id, feature_name: f.feature_name });
       }
 
-      for (const feat of featureReqs) {
+      // Assign each Use Case to its single best-matching feature (prevents generic words
+      // like "admin" or "peserta" from leaking acceptance criteria into unrelated features).
+      const featureCandidates = featureReqs
+        .map((f, idx) => ({ id: String(idx), feature_name: (f.feature_name || '').trim() }))
+        .filter((f) => f.feature_name.length > 0);
+      const ucsByFeatureIdx = new Map<string, typeof useCases>();
+      if (featureCandidates.length > 0) {
+        for (const uc of useCases) {
+          const ucQuery = `${uc.description || ''} ${(uc.acceptance_criteria || []).slice(0, 2).join(' ')}`;
+          const bestFeat = this.findBestMatchingFeature(ucQuery, featureCandidates, 0);
+          const list = ucsByFeatureIdx.get(bestFeat.id) || [];
+          list.push(uc);
+          ucsByFeatureIdx.set(bestFeat.id, list);
+        }
+      }
+
+      for (let fIdx = 0; fIdx < featureReqs.length; fIdx++) {
+        const feat = featureReqs[fIdx];
         const fName = (feat.feature_name || '').trim();
         if (!fName) continue;
         const key = fName.toLowerCase();
 
-        // Match related use cases to enrich description and infer role access
-        const matchedUcs = useCases.filter((uc) => {
-          const ucText = `${uc.description} ${uc.acceptance_criteria?.join(' ')}`.toLowerCase();
-          const words = key.split(/\s+/).filter((w) => w.length > 3);
-          return words.some((w) => ucText.includes(w));
-        });
+        const matchedUcs = ucsByFeatureIdx.get(String(fIdx)) || [];
 
-        let featureId = featureMap.get(key)?.id;
+        const existingFeat =
+          featureMap.get(key) ||
+          this.findSimilarByName(fName, Array.from(featureMap.values()), (f) => f.feature_name, 0.72);
+        let featureId = existingFeat?.id;
         if (!featureId) {
           const criteriaNotes = matchedUcs
             .flatMap((uc) => uc.acceptance_criteria || [])
@@ -680,12 +1003,8 @@ export class AutoDocHelper {
       if (allFeaturesList.length > 0) {
         if (preservedScreens.length > 0) {
           for (const scr of preservedScreens) {
-            const hintText = `${scr.feature?.feature_name || ''} ${scr.screen_name}`.toLowerCase();
-            const words = hintText.split(/\s+/).filter((w) => w.length > 3);
-            const matchedFeat =
-              allFeaturesList.find((f) =>
-                words.some((w) => f.feature_name.toLowerCase().includes(w))
-              ) || allFeaturesList[0];
+            const hintText = `${scr.feature?.feature_name || ''} ${scr.screen_name}`;
+            const matchedFeat = this.findBestMatchingFeature(hintText, allFeaturesList, 0);
 
             await tx.feature_screens.create({
               data: {
@@ -720,10 +1039,11 @@ export class AutoDocHelper {
 
         for (let i = 0; i < activityPngs.length; i++) {
           const act = activityPngs[i];
-          const actWords = act.activityName.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
           const matchedFeat =
-            allFeaturesList.find((f) => actWords.some((w) => f.feature_name.toLowerCase().includes(w))) ||
-            allFeaturesList[i % allFeaturesList.length];
+            (act.featureName
+              ? allFeaturesList.find((f) => f.feature_name.trim().toLowerCase() === act.featureName!.toLowerCase()) ||
+                this.findBestMatchingFeature(act.featureName, allFeaturesList, i)
+              : null) || this.findBestMatchingFeature(act.activityName, allFeaturesList, i);
 
           const flowTitle = `Activity Diagram: ${act.activityName}`.slice(0, 150);
           const existingActFlow = await tx.feature_flows.findFirst({
@@ -838,15 +1158,21 @@ export class AutoDocHelper {
       const existingTech = await tx.application_technology_stack.findMany({
         where: { application_version_id: versionId }
       });
-      const existingTechKeys = new Set(
-        existingTech.map((t) => `${t.category}:${t.technology_name}`.toLowerCase())
-      );
+      const existingTechList = existingTech.map((t) => ({
+        category: t.category,
+        technology_name: t.technology_name
+      }));
 
       for (const req of sysReqs) {
         const category = this.mapRequirementToTechCategory(req.name, req.detail);
         const techName = (req.detail || req.name).slice(0, 100);
-        const key = `${category}:${techName}`.toLowerCase();
-        if (!existingTechKeys.has(key)) {
+        const dupTech = this.findSimilarByName(
+          techName,
+          existingTechList.filter((t) => t.category.toUpperCase() === category.toUpperCase()),
+          (t) => t.technology_name,
+          0.75
+        );
+        if (!dupTech) {
           await tx.application_technology_stack.create({
             data: {
               application_version_id: versionId,
@@ -855,13 +1181,13 @@ export class AutoDocHelper {
               value: req.name
             }
           });
-          existingTechKeys.add(key);
+          existingTechList.push({ category, technology_name: techName });
           summaryCounts.tech_stacks_added++;
         }
       }
 
       return summaryCounts;
-    });
+    }, { timeout: 30000 });
   }
 }
 

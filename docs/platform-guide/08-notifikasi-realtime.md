@@ -18,13 +18,13 @@ KMS dilengkapi dengan mesin notifikasi *hybrid real-time* yang memadukan penyimp
 
 ## 3. 12 Pemicu Notifikasi Otomatis di Sistem
 Sistem secara otomatis mengirimkan notifikasi untuk 12 jenis kejadian penting berikut:
-1. **Pemberitahuan Giliran Approval (Review Turn)**: Dikirimkan ke approver yang sedang aktif (Team Leader, Manager, atau VP) ketika sebuah versi diajukan atau telah disetujui oleh tier sebelumnya.
+1. **Pemberitahuan Giliran Approval (Review Turn)**: Dikirimkan ke approver yang sedang aktif (PIC Project, Manager, atau VP) ketika sebuah versi diajukan atau telah disetujui oleh tier sebelumnya.
 2. **Pemberitahuan Persetujuan Parsial**: Dikirimkan ke PIC saat salah satu tier menyetujui versi aplikasi.
 3. **Pemberitahuan Penolakan Versi**: Dikirimkan ke PIC jika salah satu approver menolak versi, lengkap dengan catatan revisi penolakannya.
 4. **Pemberitahuan Publikasi Resmi (Auto-Published)**: Dikirimkan ke seluruh anggota tim aplikasi dan proyek saat versi telah disetujui penuh oleh VP dan resmi tayang.
 5. **Penugasan PIC Aplikasi**: Dikirimkan ke pengguna ketika ia ditunjuk sebagai PIC Lead Developer dari suatu aplikasi baru.
 6. **Penugasan Tim Pengembang**: Dikirimkan ke pengembang ketika ia dimasukkan ke dalam tim aplikasi tertentu.
-7. **Perubahan Kepemimpinan Proyek**: Dikirimkan kepada pejabat terkait saat terjadi perubahan penugasan Team Leader, Manager, atau VP pada suatu proyek.
+7. **Perubahan Kepemimpinan Proyek**: Dikirimkan kepada pejabat terkait saat terjadi perubahan penugasan PIC Project, Manager, atau VP pada suatu proyek.
 8. **Dokumen Baru Diunggah**: Pemberitahuan kepada tim saat ada berkas dokumen teknis baru yang diunggah ke aplikasi.
 9. **Versi Baru Dibuat (Add Version)**: Pemberitahuan saat PIC memulai pembuatan draf versi baru melalui proses deep-cloning.
 10. **Perubahan Status Akun Pengguna**: Notifikasi sistem jika status keanggotaan atau akun pengguna diaktifkan atau dinonaktifkan.

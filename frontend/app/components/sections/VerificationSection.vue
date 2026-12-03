@@ -45,12 +45,10 @@ const runVerification = async () => {
 
 watch(
   () => props.versionId,
-  (newId) => {
-    if (newId) {
-      runVerification()
-    }
-  },
-  { immediate: true }
+  () => {
+    verificationData.value = null
+    error.value = null
+  }
 )
 
 const formatDate = (val: string | Date | null) => {
@@ -93,7 +91,7 @@ const formatDate = (val: string | Date | null) => {
         class="button button-secondary text-xs self-start sm:self-auto cursor-pointer"
       >
         <RefreshCw class="w-3.5 h-3.5 text-[#0066b3]" :class="{ 'animate-spin': isLoading }" />
-        <span>{{ isLoading ? 'Memverifikasi...' : 'Verifikasi Ulang Sekarang' }}</span>
+        <span>{{ isLoading ? 'Memverifikasi...' : verificationData ? 'Verifikasi Ulang Sekarang' : 'Verifikasi Sekarang' }}</span>
       </button>
     </div>
 
@@ -300,6 +298,29 @@ const formatDate = (val: string | Date | null) => {
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Idle State (Manual Trigger) -->
+    <div
+      v-else
+      class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-8 text-center"
+    >
+      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white border border-slate-200 text-[#0066b3] shadow-2xs">
+        <ShieldCheck class="h-6 w-6" />
+      </div>
+      <h4 class="text-sm font-bold text-slate-800">Audit Integritas Belum Dijalankan</h4>
+      <p class="mx-auto mt-1 max-w-md text-xs text-slate-500 leading-relaxed">
+        Pemeriksaan sidik jari SHA-256 dan tanda tangan HMAC-SHA256 tidak dijalankan otomatis saat membuka tab ini. Klik tombol di bawah untuk memverifikasi keabsahan data sekarang.
+      </p>
+      <button
+        type="button"
+        :disabled="isLoading"
+        @click="runVerification"
+        class="button button-primary mt-4 text-xs cursor-pointer"
+      >
+        <ShieldCheck class="w-3.5 h-3.5" />
+        <span>Verifikasi Sekarang</span>
+      </button>
     </div>
   </div>
 </template>

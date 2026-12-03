@@ -32,7 +32,7 @@ export function authGuard(req: Request, res: Response, next: NextFunction): void
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as UserSession;
+    const decoded = jwt.verify(token, env.JWT_SECRET) as UserSession & { iat?: number };
 
     if (PermissionCache.isUserInactive(decoded.userId)) {
       res.clearCookie('kms_token');
@@ -41,6 +41,17 @@ export function authGuard(req: Request, res: Response, next: NextFunction): void
         'Akun pengguna Anda telah dinonaktifkan. Silakan hubungi Administrator.',
         'ACCOUNT_DEACTIVATED',
         403
+      );
+      return;
+    }
+
+    if (PermissionCache.isTokenStale(decoded.userId, decoded.iat)) {
+      res.clearCookie('kms_token');
+      ApiResponse.error(
+        res,
+        'Hak akses atau divisi Anda telah diperbarui. Silakan login kembali.',
+        'SESSION_INVALIDATED',
+        401
       );
       return;
     }

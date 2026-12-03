@@ -9,7 +9,7 @@ export type VersionStatus = typeof VERSION_STATUS[keyof typeof VERSION_STATUS];
 
 export const APPROVAL_TIER = {
   PIC: 'PIC',
-  TEAM_LEADER: 'TEAM_LEADER',
+  PIC_PROJECT: 'PIC_PROJECT',
   MANAGER: 'MANAGER',
   VP: 'VP'
 } as const;
@@ -45,7 +45,7 @@ export const SYSTEM_ROLES = {
   SUPER_ADMIN: 'ROLE_SUPER_ADMIN',
   VP: 'ROLE_VP',
   MANAGER: 'ROLE_MANAGER',
-  TEAM_LEADER: 'ROLE_TEAM_LEADER',
+  PIC_PROJECT: 'ROLE_PIC_PROJECT',
   DEVELOPER: 'ROLE_DEVELOPER'
 } as const;
 

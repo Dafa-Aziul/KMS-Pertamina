@@ -1,6 +1,6 @@
 ---
 title: "Panduan Fitur: Manajemen Proyek dan Aplikasi"
-allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "TEAM_LEADER", "DEVELOPER"]
+allowed_roles: ["SUPER_ADMIN", "VP", "MANAGER", "PIC_PROJECT", "DEVELOPER"]
 target_route: "/projects"
 ---
 
@@ -9,12 +9,12 @@ target_route: "/projects"
 ## 1. Hierarki Organisasi KMS
 KMS menstrukturkan repositori dokumentasi ke dalam tingkatan hierarkis sebagai berikut:
 1. **Function (Divisi)**: Entitas tertinggi organisasi (contoh: IT Digital, Finance, Human Capital).
-2. **Project**: Wadah kumpulan aplikasi yang saling berhubungan di bawah satu fungsi bisnis. Proyek dipimpin oleh struktur kepemimpinan: Team Leader, Manager, dan Vice President (VP).
+2. **Project**: Wadah kumpulan aplikasi yang saling berhubungan di bawah satu fungsi bisnis. Proyek dipimpin oleh struktur kepemimpinan: PIC Project, Manager, dan Vice President (VP).
 3. **Application**: Entitas sistem teknis spesifik yang memiliki PIC Lead Developer dan anggota tim pengembang.
 4. **Application Version**: Wadah snapshot versi dokumentasi (Draft -> Review -> Published).
 
 ## 2. Tata Cara Membuat Proyek Baru
-Kewenangan Akses: Fitur pembuatan proyek baru diperuntukkan bagi pengguna dengan peran **Super Administrator** dan **Department Manager** (memiliki izin `PROJECT_CREATE`). Peran Team Leader, Developer, dan VP dapat melihat dan mengelola aplikasi di dalam proyek yang ditugaskan kepada mereka.
+Kewenangan Akses: Fitur pembuatan proyek baru diperuntukkan bagi pengguna dengan peran **Super Administrator** dan **Department Manager** (memiliki izin `PROJECT_CREATE`). Peran PIC Project, Developer, dan VP dapat melihat dan mengelola aplikasi di dalam proyek yang ditugaskan kepada mereka.
 
 Untuk membuat proyek baru di KMS:
 1. Navigasikan ke menu **"Projects"** (`/projects`) pada sidebar navigasi.
@@ -23,7 +23,7 @@ Untuk membuat proyek baru di KMS:
    - **Nama Proyek**: Nama resmi inisiatif proyek.
    - **Deskripsi**: Penjelasan ringkas mengenai sasaran dan cakupan proyek.
    - **Function (Divisi)**: Pilih divisi pemilik proyek dari daftar pilihan.
-   - **Team Leader**: Pilih penanggung jawab teknis proyek.
+   - **PIC Project**: Pilih penanggung jawab teknis proyek.
    - **Manager**: Pilih manajer fungsional peninjau proyek.
    - **Vice President (VP)**: Pilih pimpinan divisi untuk persetujuan akhir.
    - **Banner Proyek (Gambar)**: Unggah file gambar sampul proyek (format JPG/PNG/WebP, maksimal 5MB).
@@ -32,11 +32,11 @@ Untuk membuat proyek baru di KMS:
 ## 3. Tata Cara Mengedit Proyek
 1. Buka halaman detail proyek yang ingin Anda ubah.
 2. Klik tombol **"Edit Proyek"** atau ikon pensil di header halaman proyek.
-3. Anda dapat memperbarui informasi nama, deskripsi, mengganti struktur pemimpin proyek (Team Leader, Manager, VP), atau mengunggah gambar banner baru.
+3. Anda dapat memperbarui informasi nama, deskripsi, mengganti struktur pemimpin proyek (PIC Project, Manager, VP), atau mengunggah gambar banner baru.
 4. Klik **"Simpan Perubahan"** (`PUT /projects/:projectId`).
 
 ## 4. Tata Cara Menambahkan Aplikasi Baru
-Kewenangan Akses: Penambahan aplikasi baru dapat dilakukan oleh **Department Manager**, **Team Leader**, dan **Super Administrator** (memiliki izin `APPLICATION_CREATE`).
+Kewenangan Akses: Penambahan aplikasi baru dapat dilakukan oleh **Department Manager**, **PIC Project**, dan **Super Administrator** (memiliki izin `APPLICATION_CREATE`).
 
 Setiap aplikasi bernaung di bawah satu proyek tertentu:
 1. Masuk ke halaman detail proyek yang bersangkutan, atau buka menu **"Applications"** (`/applications`).
