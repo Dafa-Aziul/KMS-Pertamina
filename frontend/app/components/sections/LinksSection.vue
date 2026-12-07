@@ -21,64 +21,93 @@ const emit = defineEmits<{
     title="Belum ada link"
     description="URL produksi, staging, repository, desain, dan dokumentasi API belum ditambahkan."
   />
-  <div v-else class="grid grid-cols-1 gap-4 p-6 md:grid-cols-2">
-    <div
-      v-for="link in links"
-      :key="link.id"
-      class="group relative flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 transition hover:border-blue-300 shadow-2xs"
-    >
-      <div class="flex items-start justify-between gap-3">
-        <a
-          :href="safeExternalUrl(link.url) || undefined"
-          :target="safeExternalUrl(link.url) ? '_blank' : undefined"
-          rel="noopener noreferrer"
-          class="min-w-0 flex-1 group/title"
-        >
-          <div class="flex items-center gap-2">
-            <p class="truncate text-sm font-bold text-slate-900 group-hover/title:text-[#0066b3] transition">
-              {{ link.label }}
-            </p>
-            <ExternalLink class="h-4 w-4 shrink-0 text-slate-400 group-hover/title:text-[#0066b3] transition" />
-          </div>
-          <div class="mt-1">
-            <span class="inline-flex rounded-[30px] border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-[#0066b3]">
-              {{ link.link_type }}
-            </span>
-          </div>
-        </a>
-
-        <!-- Action Buttons (Only in Editable Mode) -->
-        <div v-if="editable" class="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            @click.stop="emit('edit', link)"
-            class="p-2 rounded-xl text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shadow-2xs"
-            title="Edit tautan ini"
-          >
-            <Pencil class="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            @click.stop="emit('delete', link)"
-            class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shadow-2xs"
-            title="Hapus tautan ini"
-          >
-            <Trash2 class="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      <div class="pt-1">
-        <a
-          :href="safeExternalUrl(link.url) || undefined"
-          :target="safeExternalUrl(link.url) ? '_blank' : undefined"
-          rel="noopener noreferrer"
-          class="inline-block max-w-full"
-        >
-          <code class="block truncate rounded-xl border border-slate-200/60 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-700 hover:bg-blue-50/50 hover:text-[#0066b3] transition">
-            {{ link.url }}
-          </code>
-        </a>
+  <div v-else class="p-6">
+    <div class="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[680px] border-collapse text-left">
+          <thead>
+            <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th scope="col" class="px-4 py-3 w-[52px]">No</th>
+              <th scope="col" class="px-4 py-3 w-[24%]">Label Tautan</th>
+              <th scope="col" class="px-4 py-3 w-[16%]">Kategori</th>
+              <th scope="col" class="px-4 py-3">URL / Alamat</th>
+              <th scope="col" class="px-4 py-3 w-[112px] text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+            <tr
+              v-for="(link, idx) in links"
+              :key="link.id"
+              class="align-middle transition-colors hover:bg-blue-50/30"
+              :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
+            >
+              <td class="px-4 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                {{ idx + 1 }}
+              </td>
+              <td class="px-4 py-3.5 font-semibold text-slate-900">
+                <a
+                  :href="safeExternalUrl(link.url) || undefined"
+                  :target="safeExternalUrl(link.url) ? '_blank' : undefined"
+                  rel="noopener noreferrer"
+                  class="hover:text-[#0066b3] transition"
+                >
+                  {{ link.label }}
+                </a>
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                <span class="inline-flex items-center rounded-md border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#0066b3]">
+                  {{ link.link_type }}
+                </span>
+              </td>
+              <td class="px-4 py-3.5 max-w-md">
+                <a
+                  :href="safeExternalUrl(link.url) || undefined"
+                  :target="safeExternalUrl(link.url) ? '_blank' : undefined"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1.5 max-w-full font-mono text-xs text-slate-600 hover:text-[#0066b3] transition"
+                  :title="link.url"
+                >
+                  <span class="truncate">{{ link.url }}</span>
+                </a>
+              </td>
+              <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <a
+                    v-if="safeExternalUrl(link.url)"
+                    :href="safeExternalUrl(link.url) || undefined"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition"
+                    title="Buka tautan di tab baru"
+                    aria-label="Buka tautan di tab baru"
+                  >
+                    <ExternalLink class="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                  <button
+                    v-if="editable"
+                    type="button"
+                    @click.stop="emit('edit', link)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                    title="Edit tautan ini"
+                    aria-label="Edit tautan"
+                  >
+                    <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    v-if="editable"
+                    type="button"
+                    @click.stop="emit('delete', link)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    title="Hapus tautan ini"
+                    aria-label="Hapus tautan"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

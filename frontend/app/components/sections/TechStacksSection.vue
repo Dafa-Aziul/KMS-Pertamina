@@ -13,14 +13,13 @@ const emit = defineEmits<{
   (e: 'edit', tech: any): void
 }>()
 
-const groupedTech = computed(() => {
-  const groups: Record<string, any[]> = {}
-  for (const item of props.techStacks || []) {
-    const cat = item.category || 'General'
-    if (!groups[cat]) groups[cat] = []
-    groups[cat].push(item)
-  }
-  return groups
+const sortedTechStacks = computed(() => {
+  return [...(props.techStacks || [])].sort((a, b) => {
+    const catA = (a.category || 'General').toLowerCase()
+    const catB = (b.category || 'General').toLowerCase()
+    if (catA !== catB) return catA.localeCompare(catB)
+    return (a.technology_name || '').localeCompare(b.technology_name || '')
+  })
 })
 </script>
 
@@ -31,49 +30,72 @@ const groupedTech = computed(() => {
     title="Belum ada stack teknologi"
     description="Komponen teknologi, framework, dan database yang digunakan aplikasi belum dicatat."
   />
-  <div v-else class="space-y-6 p-6">
-    <div
-      v-for="(items, category) in groupedTech"
-      :key="category"
-      class="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 shadow-2xs"
-    >
-      <h4 class="mb-3.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0066b3]">
-        <Tag class="h-4 w-4" /> {{ category }}
-      </h4>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div
-          v-for="tech in items"
-          :key="tech.id"
-          class="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs hover:border-blue-300 transition group"
-        >
-          <div class="min-w-0 pr-2">
-            <p class="truncate text-sm font-bold text-slate-900">{{ tech.technology_name }}</p>
-            <p v-if="tech.value" class="truncate font-mono text-xs text-slate-500 mt-0.5">{{ tech.value }}</p>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <span class="rounded-[30px] border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-              Aktif
-            </span>
-            <button
-              v-if="editable"
-              type="button"
-              @click.stop="emit('edit', tech)"
-              class="p-1 rounded text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
-              title="Edit stack ini"
+  <div v-else class="p-6">
+    <div class="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[640px] border-collapse text-left">
+          <thead>
+            <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th scope="col" class="px-4 py-3 w-[48px]">No</th>
+              <th scope="col" class="px-4 py-3 w-[22%]">Kategori</th>
+              <th scope="col" class="px-4 py-3 w-[28%]">Teknologi</th>
+              <th scope="col" class="px-4 py-3">Versi / Keterangan</th>
+              <th scope="col" class="px-4 py-3 w-[110px]">Status</th>
+              <th v-if="editable" scope="col" class="px-4 py-3 w-[88px] text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+            <tr
+              v-for="(tech, idx) in sortedTechStacks"
+              :key="tech.id"
+              class="align-middle transition-colors hover:bg-blue-50/30"
+              :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
             >
-              <Pencil class="w-3.5 h-3.5" />
-            </button>
-            <button
-              v-if="editable"
-              type="button"
-              @click.stop="emit('delete', tech)"
-              class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-              title="Hapus stack ini"
-            >
-              <Trash2 class="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+              <td class="px-4 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                {{ idx + 1 }}
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5 rounded-md border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#0066b3]">
+                  <Tag class="h-3 w-3" aria-hidden="true" />
+                  {{ tech.category || 'General' }}
+                </span>
+              </td>
+              <td class="px-4 py-3.5 font-semibold text-slate-900">
+                {{ tech.technology_name }}
+              </td>
+              <td class="px-4 py-3.5 font-mono text-xs text-slate-600">
+                {{ tech.value || '-' }}
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                <span class="inline-flex items-center rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Aktif
+                </span>
+              </td>
+              <td v-if="editable" class="px-4 py-3.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    @click.stop="emit('edit', tech)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                    title="Edit stack ini"
+                    aria-label="Edit stack"
+                  >
+                    <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    @click.stop="emit('delete', tech)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    title="Hapus stack ini"
+                    aria-label="Hapus stack"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

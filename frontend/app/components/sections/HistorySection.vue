@@ -22,45 +22,65 @@ const emit = defineEmits<{
     description="Catatan rilis fitur, pembaruan versi, atau milestone penting sistem belum dicatat."
   />
   <div v-else class="p-6">
-    <div class="relative space-y-6 border-l-2 border-blue-200 pl-6 ml-3">
-      <div
-        v-for="item in history"
-        :key="item.id"
-        class="relative rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs hover:border-blue-200 transition group"
-      >
-        <!-- Timeline Dot Indicator -->
-        <div class="absolute -left-[33px] top-5 h-4 w-4 rounded-full border-2 border-white bg-[#0066b3] shadow-2xs"></div>
-
-        <div class="flex items-center justify-between gap-3">
-          <h4 class="text-sm font-bold text-slate-900">{{ item.title }}</h4>
-          <div class="flex items-center gap-3">
-            <span class="flex items-center gap-1.5 font-mono text-xs text-slate-500">
-              <Calendar class="h-3.5 w-3.5 text-[#0066b3]" />
-              {{ formatDate(item.history_date) }}
-            </span>
-            <div v-if="editable" class="flex items-center gap-1">
-              <button
-                type="button"
-                @click.stop="emit('edit', item)"
-                class="p-1 rounded text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
-                title="Edit riwayat ini"
-              >
-                <Pencil class="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                @click.stop="emit('delete', item)"
-                class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                title="Hapus riwayat ini"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-        <p class="mt-2.5 text-sm leading-relaxed text-slate-600 whitespace-pre-line">
-          {{ item.description }}
-        </p>
+    <div class="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[640px] border-collapse text-left">
+          <thead>
+            <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th scope="col" class="px-4 py-3 w-[48px]">No</th>
+              <th scope="col" class="px-4 py-3 w-[17%]">Tanggal</th>
+              <th scope="col" class="px-4 py-3 w-[25%]">Judul / Milestone</th>
+              <th scope="col" class="px-4 py-3">Deskripsi Perubahan</th>
+              <th v-if="editable" scope="col" class="px-4 py-3 w-[88px] text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+            <tr
+              v-for="(item, idx) in history"
+              :key="item.id"
+              class="align-top transition-colors hover:bg-blue-50/30"
+              :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
+            >
+              <td class="px-4 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                {{ idx + 1 }}
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5 font-mono text-xs text-slate-600">
+                  <Calendar class="h-3.5 w-3.5 text-[#0066b3]" aria-hidden="true" />
+                  {{ formatDate(item.history_date) }}
+                </span>
+              </td>
+              <td class="px-4 py-3.5 font-semibold text-slate-900 leading-snug">
+                {{ item.title }}
+              </td>
+              <td class="px-4 py-3.5 text-xs leading-relaxed text-slate-600 whitespace-pre-line">
+                {{ item.description || '-' }}
+              </td>
+              <td v-if="editable" class="px-4 py-3.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    @click.stop="emit('edit', item)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                    title="Edit riwayat ini"
+                    aria-label="Edit riwayat"
+                  >
+                    <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    @click.stop="emit('delete', item)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    title="Hapus riwayat ini"
+                    aria-label="Hapus riwayat"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

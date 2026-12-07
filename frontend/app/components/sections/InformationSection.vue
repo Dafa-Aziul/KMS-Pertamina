@@ -15,9 +15,6 @@ const emit = defineEmits<{
   (e: 'edit'): void
 }>()
 
-// Toggle UI Lama (Card) vs UI Baru (Tabel)
-const isTableView = ref(false)
-
 interface InfoField {
   label: string
   value: string
@@ -274,114 +271,11 @@ const tableGroups = computed(() => {
   />
 
   <div v-else class="space-y-6 p-6">
-    <!-- Top Control Bar: Toggle UI Lama (Card) <-> UI Baru (Tabel) + Edit Action -->
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-      <div class="flex items-center gap-2.5">
-        <span
-          class="text-xs font-semibold transition-colors"
-          :class="!isTableView ? 'text-[#0066b3]' : 'text-slate-400'"
-        >
-          Card
-        </span>
-        <button
-          type="button"
-          role="switch"
-          :aria-checked="isTableView"
-          aria-label="Ganti tampilan antara Card dan Tabel"
-          class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066b3]"
-          :class="isTableView ? 'bg-[#0066b3] border-[#0066b3]' : 'bg-slate-200 border-slate-300'"
-          @click="isTableView = !isTableView"
-        >
-          <span
-            class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-150"
-            :class="isTableView ? 'translate-x-5' : 'translate-x-1'"
-            aria-hidden="true"
-          ></span>
-        </button>
-        <span
-          class="text-xs font-semibold transition-colors"
-          :class="isTableView ? 'text-[#0066b3]' : 'text-slate-400'"
-        >
-          Tabel
-        </span>
-      </div>
-    </div>
-
-    <Transition name="fade" mode="out-in">
-      <!-- UI LAMA: CARD VIEW -->
-      <div v-if="!isTableView" key="card-view" class="space-y-6">
-        <!-- 1. Informasi Operasional Utama -->
-        <div class="space-y-3">
-          <div class="flex items-center gap-2">
-            <Info class="w-4 h-4 text-[#0066b3]" aria-hidden="true" />
-            <h3 class="text-sm font-bold text-slate-900">Informasi Operasional Aplikasi</h3>
-          </div>
-          <dl class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            <div
-              v-for="field in operationalFields"
-              :key="field.label"
-              class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs hover:border-blue-300 transition"
-            >
-              <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ field.label }}</dt>
-              <dd class="mt-1.5 text-sm font-bold text-slate-900">{{ field.value }}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <!-- 2. Kodifikasi Dokumen & Demografi PREMCO -->
-        <div class="space-y-3 pt-2 border-t border-slate-100">
-          <div class="flex items-center gap-2">
-            <FileCheck2 class="w-4 h-4 text-[#0066b3]" aria-hidden="true" />
-            <h3 class="text-sm font-bold text-slate-900">Kodifikasi Sampul &amp; Demografi Aplikasi (Standar PREMCO)</h3>
-          </div>
-          <dl class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            <div
-              v-for="field in demographicAndCodificationFields"
-              :key="field.label"
-              class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs"
-            >
-              <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ field.label }}</dt>
-              <dd
-                class="mt-1.5 text-xs font-semibold"
-                :class="field.value === '*(diisi manual)*' ? 'text-slate-400 italic' : 'text-slate-800'"
-              >
-                {{ field.value }}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        <!-- 3. Akses Jaringan & Checklist Keamanan Aplikasi -->
-        <div class="space-y-3 pt-2 border-t border-slate-100">
-          <div class="flex items-center gap-2">
-            <Shield class="w-4 h-4 text-[#0066b3]" aria-hidden="true" />
-            <h3 class="text-sm font-bold text-slate-900">How to Access &amp; Checklist Keamanan (Application Security)</h3>
-          </div>
-          <dl class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            <div
-              v-for="field in accessAndSecurityFields"
-              :key="field.label"
-              class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs"
-            >
-              <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ field.label }}</dt>
-              <dd
-                class="mt-1.5 text-xs font-semibold"
-                :class="field.value === '*(diisi manual)*' ? 'text-slate-400 italic' : 'text-slate-800'"
-              >
-                {{ field.value }}
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </div>
-
-      <!-- UI BARU: TABLE VIEW (3 KOLOM) -->
-      <div v-else key="table-view" class="space-y-6">
-        <div
-          v-for="group in tableGroups"
-          :key="group.id"
-          class="space-y-2.5"
-        >
+    <div
+      v-for="group in tableGroups"
+      :key="group.id"
+      class="space-y-2.5"
+    >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <component :is="group.icon" class="w-4 h-4 text-[#0066b3]" aria-hidden="true" />
@@ -450,8 +344,6 @@ const tableGroups = computed(() => {
               </table>
             </div>
           </div>
-        </div>
-      </div>
-    </Transition>
+    </div>
   </div>
 </template>
