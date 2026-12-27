@@ -1,0 +1,41 @@
+# --- Backend Framework ---
+fastapi
+uvicorn[standard]
+python-multipart
+
+# --- Environment Variables ---
+python-dotenv
+
+# --- GitHub Integration ---
+PyGithub
+requests
+
+# --- LLM & AI Orchestration (Claude & Gemini) ---
+anthropic
+google-genai
+
+# --- Templating & Document Generation ---
+Jinja2
+python-docx
+
+# Baca dimensi PNG diagram untuk membatasi ukuran tampilnya (compiler_service).
+# Ditulis eksplisit walau selama ini sudah ikut terpasang lewat python-docx:
+# nebeng dependency transitif itu rapuh — python-docx boleh saja melepasnya, dan
+# aplikasi ini akan rusak karena alasan yang tidak masuk akal.
+Pillow
+pypandoc
+
+# --- Code Parsing (generic, multi-language) ---
+tree-sitter
+tree-sitter-language-pack
+
+# Verifikasi JWT Supabase (auth). PyJWT[crypto] menarik `cryptography` untuk
+# signing key asimetris (ES256/RS256) via JWKS; HS256 (JWT secret) tak butuh itu.
+PyJWT[crypto]
+
+# --- Testing ---
+pytest
+
+# --- SolDes Document Extraction (.pdf) ---
+pymupdf
+pdfplumber

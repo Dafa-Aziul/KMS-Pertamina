@@ -49,3 +49,14 @@ Thumbs.db
 # Personal Internship Logbook (Not tracked in Git)
 logbook/
 
+# Auto-Doc Python Sidecar (auto_doc/)
+auto_doc/venv/
+auto_doc/.venv/
+auto_doc/data/
+auto_doc/tools/
+auto_doc/.env
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+

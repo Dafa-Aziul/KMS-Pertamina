@@ -1,0 +1,26 @@
+# Environment & Secrets
+.env
+.env.local
+
+# Python Virtualenv & Caches
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime SQLite DB, Generated Docs, & Staging
+data/
+
+# Local Third-Party Binary (plantuml.jar ~27 MB)
+tools/
+
+# Generated Word/PDF Documents & Lock Files
+*.docx
+~$*
+*.pdf
+*.doc
+*.msi
+
+# Keep Pandoc Reference Template (REQUIRED for .docx compilation)
+!app/templates/reference.docx
