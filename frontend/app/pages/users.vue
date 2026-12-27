@@ -217,9 +217,6 @@ const handleUpdateUser = async () => {
   }
 }
 
-// -------------------------------------------------------------------
-// Manage Assigned Applications (Application Scoping)
-// -------------------------------------------------------------------
 const showAssignAppsModal = ref(false)
 const selectedUserForApps = ref<any>(null)
 const userAssignedAppIds = ref<string[]>([])
@@ -298,9 +295,6 @@ const handleSaveUserApps = async () => {
   }
 }
 
-// -------------------------------------------------------------------
-// Global AI Knowledge Sync (Admin Reindex All)
-// -------------------------------------------------------------------
 const isReindexingAllAi = ref(false)
 const handleReindexAllAi = async () => {
   isReindexingAllAi.value = true

@@ -50,6 +50,19 @@ watch(errorMessage, (msg) => {
   }
 })
 
+const debouncedSearch = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (val) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    debouncedSearch.value = val
+    page.value = 1
+  }, 300)
+})
+onUnmounted(() => {
+  clearTimeout(searchTimer)
+})
+
 // Query Functions List
 const {
   data: functionsQueryData,
@@ -60,14 +73,14 @@ const {
   queryKey: computed(() => queryKeys.admin.functions({
     page: page.value,
     limit: limit.value,
-    search: search.value.trim() || undefined,
+    search: debouncedSearch.value.trim() || undefined,
   })),
   queryFn: async () => {
     const res = await fetchApi<any[]>('/functions', {
       query: {
         page: page.value,
         limit: limit.value,
-        search: search.value.trim() || undefined,
+        search: debouncedSearch.value.trim() || undefined,
       },
     })
     return {
@@ -523,9 +536,7 @@ watch(search, () => {
       </div>
     </div>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: TAMBAH DIVISI BARU                                    -->
-    <!-- ============================================================= -->
+    <!-- Modal: Tambah divisi -->
     <Transition name="kms-modal">
       <div
         v-if="showCreateModal"
@@ -612,9 +623,7 @@ watch(search, () => {
       </div>
     </Transition>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: EDIT DIVISI                                           -->
-    <!-- ============================================================= -->
+    <!-- Modal: Edit divisi -->
     <Transition name="kms-modal">
       <div
         v-if="showEditModal"
@@ -699,9 +708,7 @@ watch(search, () => {
       </div>
     </Transition>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: KONFIRMASI HAPUS DIVISI                               -->
-    <!-- ============================================================= -->
+    <!-- Modal: Hapus divisi -->
     <ConfirmModal
       :open="showDeleteModal"
       title="Hapus Divisi"
@@ -718,9 +725,7 @@ watch(search, () => {
       </p>
     </ConfirmModal>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: DETAIL & DAFTAR PROYEK                                -->
-    <!-- ============================================================= -->
+    <!-- Modal: Detail & daftar proyek -->
     <Transition name="kms-modal">
       <div
         v-if="showDetailModal"

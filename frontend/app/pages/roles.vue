@@ -107,9 +107,6 @@ const roleToDelete = ref<any>(null)
 const isDeleting = ref(false)
 const deleteError = ref('')
 
-// -------------------------------------------------------------
-// Data Loading & Route Sync
-// -------------------------------------------------------------
 const syncViewFromRoute = () => {
   const mode = route.query.mode as string
   const id = route.query.id as string
@@ -129,11 +126,11 @@ const syncViewFromRoute = () => {
   }
 }
 
-const loadData = async () => {
+const loadData = async (refreshRoles = true) => {
   errorMessage.value = ''
   try {
     const [, permsRes] = await Promise.all([
-      loadRoles(),
+      refreshRoles ? loadRoles() : Promise.resolve(),
       fetchApi<any>('/roles/permissions'),
     ])
 
@@ -146,9 +143,6 @@ const loadData = async () => {
 
 watch([() => route.query, rolesList], syncViewFromRoute)
 
-// -------------------------------------------------------------
-// Filter & Pagination Computeds
-// -------------------------------------------------------------
 const filteredRoles = computed(() => {
   let list = rolesList.value
 
@@ -204,9 +198,6 @@ const onPerPageChange = (val: number) => {
   currentPage.value = 1
 }
 
-// -------------------------------------------------------------
-// Navigation Actions
-// -------------------------------------------------------------
 const openCreate = () => {
   formServerError.value = null
   viewMode.value = 'CREATE'
@@ -240,9 +231,6 @@ const confirmDelete = (role: any) => {
   showDeleteModal.value = true
 }
 
-// -------------------------------------------------------------
-// Form Submission (Create & Edit)
-// -------------------------------------------------------------
 const handleFormSubmit = async (payload: {
   role_name: string
   role_code?: string
@@ -335,7 +323,7 @@ function handleDetailEscape(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  loadData()
+  loadData(false)
   window.addEventListener('keydown', handleDetailEscape)
 })
 
@@ -666,7 +654,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- DETAIL ROLE MODAL -->
+    <!-- Modal: Detail role -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div
@@ -732,7 +720,7 @@ onUnmounted(() => {
 
           <!-- Content Body -->
           <div class="flex-1 overflow-y-auto p-6">
-            <!-- TAB 1: INFO -->
+            <!-- Tab 1: Info -->
             <div v-if="detailActiveTab === 'INFO'" class="space-y-4">
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div class="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
@@ -779,7 +767,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- TAB 2: PERMISSIONS MATRIX (READ ONLY DETAIL) -->
+            <!-- Tab 2: Permissions matrix -->
             <div v-else class="space-y-4">
               <!-- Super Admin Notice -->
               <div
@@ -859,7 +847,7 @@ onUnmounted(() => {
       </Transition>
     </Teleport>
 
-    <!-- DELETE ROLE CONFIRMATION MODAL -->
+    <!-- Modal: Hapus role -->
     <ConfirmModal
       :open="showDeleteModal && Boolean(roleToDelete)"
       title="Hapus Peran (Role)?"

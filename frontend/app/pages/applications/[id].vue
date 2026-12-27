@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import {
   ChevronRight,
-  ChevronDown,
-  ChevronUp,
   Layers,
   Send,
   PlusCircle,
@@ -11,7 +9,6 @@ import {
   Sparkles,
   GitBranch,
   RefreshCw,
-  ExternalLink,
   Users,
   CheckCircle2,
   AlertCircle,
@@ -28,24 +25,25 @@ import {
   ClipboardCheck,
   XCircle,
   Crown,
-  Eye,
-  Search,
   FileUp,
   FileOutput,
   FileDown,
   ArrowLeftRight,
 } from 'lucide-vue-next'
 import StatusBadge from '~/components/ui/StatusBadge.vue'
-import EmptyState from '~/components/ui/EmptyState.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
 import ConfirmModal from '~/components/ui/ConfirmModal.vue'
+import { queryKeys } from '~/constants/queryKeys'
+import { canUserActOnApprovalItem } from '~/utils/approval-access'
+import AppApprovalActionModal from '~/components/applications/AppApprovalActionModal.vue'
+import AddFeatureFlowModal from '~/components/applications/AddFeatureFlowModal.vue'
+import AddFeatureScreenModal from '~/components/applications/AddFeatureScreenModal.vue'
 import { assetUrl } from '~/composables/useApi'
 import {
   useFormValidation,
   validateRequired,
   validateMinMax,
   validateSemVer,
-  validateUrl,
   validateFile,
   ALLOWED_IMAGE_MIMES,
   MAX_IMAGE_SIZE_MB,
@@ -290,14 +288,20 @@ const previewMembers = computed(() => {
 })
 
 const mindmapSectionRef = ref<any>(null)
-const handleRefreshMindmap = async () => {
-  toast.info('Sinkronisasi Mindmap', 'Memperbarui diagram arsitektur dari 4 seksi sumber...')
-  try {
-    await mindmapSectionRef.value?.loadMindmap()
-    toast.success('Mindmap Terkini', 'Graf virtual arsitektur berhasil diperbarui.')
-  } catch (err: any) {
-    toast.error('Gagal Sinkronisasi', err.message || 'Tidak dapat memuat mindmap.')
-  }
+const hasVisitedMindmap = ref(false)
+watch(
+  activeTab,
+  (tab) => {
+    if (tab === 'mindmap') hasVisitedMindmap.value = true
+  },
+  { immediate: true }
+)
+const invalidateCrossPageCaches = () => {
+  const qc = (useNuxtApp() as any).$queryClient
+  if (!qc?.invalidateQueries) return
+  qc.invalidateQueries({ queryKey: queryKeys.approvals.all })
+  qc.invalidateQueries({ queryKey: queryKeys.projects.all })
+  qc.invalidateQueries({ queryKey: queryKeys.dashboard.all })
 }
 const handleMindmapTabSelect = (tabId: string) => {
   activeTab.value = tabId
@@ -399,9 +403,6 @@ const handleReindexAppAi = async () => {
   }
 }
 
-// -------------------------------------------------------------------
-// CRUD: EDIT APPLICATION MODAL
-// -------------------------------------------------------------------
 const isEditAppOpen = ref(false)
 const editAppIconFile = ref<File | null>(null)
 const isSubmittingEditApp = ref(false)
@@ -471,16 +472,10 @@ const goToIncompleteSection = (tabId: string) => {
   activeTab.value = tabId
 }
 
-// -------------------------------------------------------------------
-// CRUD: SECTION EDIT MODAL (About, Information, Links, Tech Stacks, Arch)
-// -------------------------------------------------------------------
 const isEditSectionOpen = ref(false)
 const editingSectionItem = ref<Record<string, any> | null>(null)
 const editAppValidation = useFormValidation()
 const cloneValidation = useFormValidation()
-const appActionValidation = useFormValidation()
-const flowValidation = useFormValidation()
-const screenValidation = useFormValidation()
 
 const sectionButtonLabel = computed(() => {
   switch (activeTab.value) {
@@ -509,8 +504,6 @@ const sectionButtonLabel = computed(() => {
   }
 })
 
-// LOAD DATA
-// -------------------------------------------------------------------
 const loadUserOptions = async () => {
   if (userOptions.value.length) return
   try {
@@ -521,11 +514,18 @@ const loadUserOptions = async () => {
   }
 }
 
+let loadAppReqSeq = 0
+let loadSectionsReqSeq = 0
+let loadApprovalReqSeq = 0
+
 const loadApp = async () => {
+  const seq = ++loadAppReqSeq
+  const targetAppId = appId.value
   isLoadingApp.value = true
   errorMessage.value = ''
   try {
-    const res = await fetchApi<any>(`/applications/${appId.value}`)
+    const res = await fetchApi<any>(`/applications/${targetAppId}`)
+    if (seq !== loadAppReqSeq || appId.value !== targetAppId) return
     app.value = res.data
 
     if (app.value.all_versions?.length) {
@@ -557,6 +557,7 @@ const loadApp = async () => {
       }
     }
   } catch (err: any) {
+    if (seq !== loadAppReqSeq || appId.value !== targetAppId) return
     if (err?.status === 403 || err?.status === 404) {
       showError({
         statusCode: err.status,
@@ -567,7 +568,9 @@ const loadApp = async () => {
     }
     errorMessage.value = err.message || 'Gagal memuat detail aplikasi.'
   } finally {
-    isLoadingApp.value = false
+    if (seq === loadAppReqSeq) {
+      isLoadingApp.value = false
+    }
   }
 }
 
@@ -576,100 +579,53 @@ watch(
   () => route.params.id,
   (newId, oldId) => {
     if (newId && newId !== oldId) {
+      loadSectionsReqSeq++
+      loadApprovalReqSeq++
       selectedVersionId.value = ''
+      compareVersionId.value = ''
+      versionDiff.value = null
+      sectionsData.value = null
+      versionApprovalLogs.value = []
+      pendingApprovalItem.value = null
       loadApp()
     }
   }
 )
 
-// -------------------------------------------------------------------
-// APPROVAL LOGS & ACTIONS IN APPLICATION DETAIL
-// -------------------------------------------------------------------
 const isLoadingApprovalState = ref(false)
 
 const showAppActionModal = ref(false)
 const appActionType = ref<'APPROVED' | 'REJECTED'>('APPROVED')
-const appActionComments = ref('')
-const isActingAppAction = ref(false)
-const appActionError = ref('')
-
-const {
-  isCheckingIntegrity,
-  tamperWarning,
-  resetIntegrityCheck,
-  checkIntegrityForTier,
-  setTamperWarningFromError,
-} = useApprovalIntegrityCheck()
 
 const openApproveAction = () => {
   appActionType.value = 'APPROVED'
-  appActionComments.value = ''
-  appActionError.value = ''
-  appActionValidation.clearErrors()
   showAppActionModal.value = true
-  checkIntegrityForTier(
-    currentVersion.value?.id,
-    pendingApprovalItem.value?.approval_progress?.current_pending_tier
-  )
 }
 
 const openRejectAction = () => {
   appActionType.value = 'REJECTED'
-  appActionComments.value = ''
-  appActionError.value = ''
-  appActionValidation.clearErrors()
-  resetIntegrityCheck()
   showAppActionModal.value = true
 }
 
-const handleProcessAppAction = async () => {
-  if (!currentVersion.value) return
-  appActionError.value = ''
-  appActionValidation.clearErrors()
-
-  const trimmedComments = appActionComments.value.trim()
-  if (appActionType.value === 'REJECTED') {
-    const commentErr = validateMinMax(appActionComments.value, 'Alasan penolakan', 5, undefined, true)
-    if (commentErr) {
-      appActionValidation.setFieldError('comments', commentErr)
-      return
-    }
-  }
-
-  isActingAppAction.value = true
-  try {
-    const res = await fetchApi<any>(
-      `/approvals/${currentVersion.value.id}/action`,
-      {
-        method: 'POST',
-        body: {
-          action: appActionType.value,
-          comments: trimmedComments || null,
-        },
-      }
-    )
-    successMessage.value = res.message || `Versi berhasil ${appActionType.value === 'APPROVED' ? 'disetujui' : 'ditolak'}.`
-    showAppActionModal.value = false
-    await loadApp()
-  } catch (err: any) {
-    if (appActionType.value === 'APPROVED' && setTamperWarningFromError(err)) {
-      appActionError.value = ''
-    } else {
-      appActionError.value = appActionValidation.applyServerValidationErrors(err) || 'Gagal memproses aksi persetujuan.'
-    }
-  } finally {
-    isActingAppAction.value = false
-  }
+const handleAppActionProcessed = async (message: string) => {
+  successMessage.value = message
+  showAppActionModal.value = false
+  invalidateCrossPageCaches()
+  await loadApp()
 }
 
 const loadVersionApprovalState = async () => {
   if (!selectedVersionId.value) return
+  const seq = ++loadApprovalReqSeq
+  const targetVersionId = selectedVersionId.value
+  const targetAppId = appId.value
   isLoadingApprovalState.value = true
   versionApprovalLogs.value = []
   pendingApprovalItem.value = null
 
   try {
-    const logsRes = await fetchApi<any>(`/approvals?version_id=${selectedVersionId.value}`)
+    const logsRes = await fetchApi<any>(`/approvals?version_id=${targetVersionId}`)
+    if (seq !== loadApprovalReqSeq || selectedVersionId.value !== targetVersionId) return
     if (logsRes.success && logsRes.data) {
       versionApprovalLogs.value = logsRes.data
     }
@@ -677,70 +633,54 @@ const loadVersionApprovalState = async () => {
 
   try {
     if (currentVersion.value?.status === 'IN_REVIEW') {
-      const pendingRes = await fetchApi<any>(`/approvals/pending?application_id=${appId.value}&mode=all_in_review`)
+      const pendingRes = await fetchApi<any>(`/approvals/pending?application_id=${targetAppId}&mode=all_in_review`)
+      if (seq !== loadApprovalReqSeq || selectedVersionId.value !== targetVersionId) return
       if (pendingRes.success && pendingRes.data?.length) {
-        const match = pendingRes.data.find((item: any) => item.version_id === selectedVersionId.value)
+        const match = pendingRes.data.find((item: any) => item.version_id === targetVersionId)
         if (match) {
           pendingApprovalItem.value = match
         }
       }
     }
   } catch {} finally {
-    isLoadingApprovalState.value = false
+    if (seq === loadApprovalReqSeq) {
+      isLoadingApprovalState.value = false
+    }
   }
 }
 
 const canUserActOnAppItem = (item: any): boolean => {
-  if (!item || !item.approval_progress) return false
-  if (currentVersion.value?.status !== 'IN_REVIEW') return false
-
-  // Must be marked can_act_now by backend
-  if (!item.approval_progress.can_act_now) return false
-
-  const currentTier = item.approval_progress.current_pending_tier
-  if (!currentTier) return false
-
-  // Strict explicit assignment verification (no role/Super Admin bypass)
-  if (currentTier === 'PIC') {
-    return (item.application?.pic_id || app.value?.pic?.id) === user.value?.id
-  }
-  if (currentTier === 'PIC_PROJECT') {
-    return item.application?.pic_project_id === user.value?.id
-  }
-  if (currentTier === 'MANAGER') {
-    return item.application?.manager_id === user.value?.id
-  }
-  if (currentTier === 'VP') {
-    return item.application?.vp_id === user.value?.id
-  }
-
-  return false
+  return canUserActOnApprovalItem(
+    item,
+    user.value?.id,
+    app.value?.pic?.id,
+    currentVersion.value?.status
+  )
 }
 
 const latestRejectionLog = computed(() => {
   return versionApprovalLogs.value.find((l: any) => l.action === 'REJECTED')
 })
 
-const ALL_TIERS = ['PIC', 'PIC_PROJECT', 'MANAGER', 'VP']
-const getApplicableTiers = (targetTier?: string) => {
-  if (!targetTier) return ALL_TIERS
-  const targetIdx = ALL_TIERS.indexOf(targetTier)
-  return targetIdx >= 0 ? ALL_TIERS.slice(0, targetIdx + 1) : ALL_TIERS
-}
-
 const loadSections = async () => {
   if (!selectedVersionId.value) return
+  const seq = ++loadSectionsReqSeq
+  const targetVersionId = selectedVersionId.value
   isLoadingSections.value = true
   try {
     const res = await fetchApi<any>(
-      `/applications/${appId.value}/versions/${selectedVersionId.value}/sections`
+      `/applications/${appId.value}/versions/${targetVersionId}/sections`
     )
+    if (seq !== loadSectionsReqSeq || selectedVersionId.value !== targetVersionId) return
     sectionsData.value = res.data?.sections || {}
     await loadVersionApprovalState()
   } catch (err: any) {
+    if (seq !== loadSectionsReqSeq || selectedVersionId.value !== targetVersionId) return
     console.error('Gagal memuat sections:', err)
   } finally {
-    isLoadingSections.value = false
+    if (seq === loadSectionsReqSeq) {
+      isLoadingSections.value = false
+    }
   }
 }
 
@@ -770,9 +710,6 @@ watch(
   }
 )
 
-// -------------------------------------------------------------------
-// APPLICATION ACTIONS (Update / Delete)
-// -------------------------------------------------------------------
 const openEditAppModal = async () => {
   await loadUserOptions()
   editAppIconFile.value = null
@@ -856,6 +793,7 @@ const handleConfirmDeleteApp = async () => {
       method: 'DELETE',
     })
     isDeleteAppModalOpen.value = false
+    invalidateCrossPageCaches()
     await navigateTo(app.value?.project_id ? `/projects/${app.value.project_id}` : '/projects')
   } catch (err: any) {
     errorMessage.value = err.message || 'Gagal menghapus aplikasi. Aplikasi yang memiliki versi PUBLISHED tidak dapat dihapus.'
@@ -877,9 +815,6 @@ const openSectionEditor = () => {
   isEditSectionOpen.value = true
 }
 
-// -------------------------------------------------------------------
-// SECTION ITEM DELETE (All 10 Sections + Flows + Screens)
-// -------------------------------------------------------------------
 const showDeleteSectionItemModal = ref(false)
 const itemToDelete = ref<{
   type: 'link' | 'architecture' | 'role' | 'feature' | 'tech_stack' | 'history' | 'team' | 'document' | 'feature_flow' | 'feature_screen'
@@ -950,9 +885,6 @@ const handleDeleteArchDiagram = async (diagram: any) => {
   }
 }
 
-// -------------------------------------------------------------------
-// SECTION 9 TEAM AUTO-SYNC & AUTO-DOC GENERATOR (SDD & UAT)
-// -------------------------------------------------------------------
 const isSyncingTeamFromProject = ref(false)
 
 const handleSyncTeamFromProjectAndMembers = async () => {
@@ -1136,185 +1068,30 @@ const itemTypeLabel = (type?: string) => {
   }
 }
 
-// -------------------------------------------------------------------
-// CRUD: FEATURE FLOWS & SCREENS MODALS
-// -------------------------------------------------------------------
 const isAddFlowModalOpen = ref(false)
 const selectedFeatureForFlow = ref<any>(null)
-const isSubmittingFlow = ref(false)
-const flowModalError = ref('')
-const flowForm = reactive({
-  flow_name: '',
-  flow_type: 'BPMN',
-  source_url: '',
-  description: '',
-  file: null as File | null,
-})
-
 const openAddFlowModal = (feature: any) => {
   selectedFeatureForFlow.value = feature
-  flowForm.flow_name = ''
-  flowForm.flow_type = 'BPMN'
-  flowForm.source_url = ''
-  flowForm.description = ''
-  flowForm.file = null
-  flowModalError.value = ''
-  flowValidation.clearErrors()
   isAddFlowModalOpen.value = true
 }
-
-const handleFlowFileChange = (e: Event) => {
-  flowValidation.clearFieldError('file')
-  const target = e.target as HTMLInputElement
-  if (target.files && target.files[0]) {
-    const file = target.files[0]
-    flowForm.file = file
-    const fileErr = validateFile(file, {
-      required: false,
-      allowedTypes: ALLOWED_IMAGE_MIMES,
-      maxSizeMb: MAX_IMAGE_SIZE_MB,
-      label: 'Gambar diagram',
-    })
-    if (fileErr) flowValidation.setFieldError('file', fileErr)
-  }
+const handleFlowSaved = async (message: string) => {
+  successMessage.value = message
+  isAddFlowModalOpen.value = false
+  await loadSections()
 }
 
-const handleSubmitFlow = async () => {
-  flowModalError.value = ''
-  flowValidation.clearErrors()
-
-  const nameErr = validateMinMax(flowForm.flow_name, 'Nama alur proses', 2, 150, true)
-  if (nameErr) flowValidation.setFieldError('flow_name', nameErr)
-
-  const typeErr = validateMinMax(flowForm.flow_type, 'Tipe alur', 2, 50, true)
-  if (typeErr) flowValidation.setFieldError('flow_type', typeErr)
-
-  const urlErr = validateUrl(flowForm.source_url, false) || (flowForm.source_url.trim().length > 255 ? 'URL maksimal 255 karakter.' : null)
-  if (urlErr) flowValidation.setFieldError('source_url', urlErr)
-
-  const fileErr = validateFile(flowForm.file, {
-    required: false,
-    allowedTypes: ALLOWED_IMAGE_MIMES,
-    maxSizeMb: MAX_IMAGE_SIZE_MB,
-    label: 'Gambar diagram',
-  })
-  if (fileErr) flowValidation.setFieldError('file', fileErr)
-
-  if (flowValidation.hasErrors.value) {
-    return
-  }
-  if (!selectedFeatureForFlow.value || !selectedVersionId.value) return
-
-  isSubmittingFlow.value = true
-  try {
-    const formData = new FormData()
-    formData.append('flow_name', flowForm.flow_name.trim())
-    formData.append('flow_type', flowForm.flow_type.trim())
-    if (flowForm.source_url?.trim()) formData.append('source_url', flowForm.source_url.trim())
-    if (flowForm.description?.trim()) formData.append('description', flowForm.description.trim())
-    if (flowForm.file) formData.append('image', flowForm.file)
-
-    const vId = selectedVersionId.value
-    await fetchApi(`/applications/${appId.value}/versions/${vId}/features/${selectedFeatureForFlow.value.id}/flows`, {
-      method: 'POST',
-      body: formData,
-    })
-    successMessage.value = `Activity Diagram "${flowForm.flow_name}" berhasil ditambahkan.`
-    isAddFlowModalOpen.value = false
-    await loadSections()
-  } catch (err: any) {
-    flowModalError.value = flowValidation.applyServerValidationErrors(err) || 'Gagal menambahkan Activity Diagram.'
-  } finally {
-    isSubmittingFlow.value = false
-  }
-}
-
-// Screen Modal
 const isAddScreenModalOpen = ref(false)
 const selectedFeatureForScreen = ref<any>(null)
-const isSubmittingScreen = ref(false)
-const screenModalError = ref('')
-const screenForm = reactive({
-  screen_name: '',
-  description: '',
-  file: null as File | null,
-})
-
 const openAddScreenModal = (feature: any) => {
   selectedFeatureForScreen.value = feature
-  screenForm.screen_name = ''
-  screenForm.description = ''
-  screenForm.file = null
-  screenModalError.value = ''
-  screenValidation.clearErrors()
   isAddScreenModalOpen.value = true
 }
-
-const handleScreenFileChange = (e: Event) => {
-  screenValidation.clearFieldError('file')
-  const target = e.target as HTMLInputElement
-  if (target.files && target.files[0]) {
-    const file = target.files[0]
-    screenForm.file = file
-    if (!screenForm.screen_name) {
-      screenForm.screen_name = file.name.replace(/\.[^/.]+$/, '')
-      screenValidation.clearFieldError('screen_name')
-    }
-    const fileErr = validateFile(file, {
-      required: false,
-      allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      maxSizeMb: MAX_IMAGE_SIZE_MB,
-      label: 'Mockup layar',
-    })
-    if (fileErr) screenValidation.setFieldError('file', fileErr)
-  }
+const handleScreenSaved = async (message: string) => {
+  successMessage.value = message
+  isAddScreenModalOpen.value = false
+  await loadSections()
 }
 
-const handleSubmitScreen = async () => {
-  screenModalError.value = ''
-  screenValidation.clearErrors()
-
-  const nameErr = validateMinMax(screenForm.screen_name, 'Nama tampilan layar', 2, 150, true)
-  if (nameErr) screenValidation.setFieldError('screen_name', nameErr)
-
-  const fileErr = validateFile(screenForm.file, {
-    required: false,
-    allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
-    maxSizeMb: MAX_IMAGE_SIZE_MB,
-    label: 'Mockup layar',
-  })
-  if (fileErr) screenValidation.setFieldError('file', fileErr)
-
-  if (screenValidation.hasErrors.value) {
-    return
-  }
-  if (!selectedFeatureForScreen.value || !selectedVersionId.value) return
-
-  isSubmittingScreen.value = true
-  try {
-    const formData = new FormData()
-    formData.append('screen_name', screenForm.screen_name.trim())
-    if (screenForm.description?.trim()) formData.append('description', screenForm.description.trim())
-    if (screenForm.file) formData.append('image', screenForm.file)
-
-    const vId = selectedVersionId.value
-    await fetchApi(`/applications/${appId.value}/versions/${vId}/features/${selectedFeatureForScreen.value.id}/screens`, {
-      method: 'POST',
-      body: formData,
-    })
-    successMessage.value = `Mockup layar "${screenForm.screen_name}" berhasil ditambahkan.`
-    isAddScreenModalOpen.value = false
-    await loadSections()
-  } catch (err: any) {
-    screenModalError.value = screenValidation.applyServerValidationErrors(err) || 'Gagal menambahkan mockup layar.'
-  } finally {
-    isSubmittingScreen.value = false
-  }
-}
-
-// -------------------------------------------------------------------
-// REVIEW & VERSIONING ACTIONS
-// -------------------------------------------------------------------
 const handleConfirmSubmitForReview = async () => {
   if (!currentVersion.value || !isAllSectionsComplete.value) return
 
@@ -1329,6 +1106,7 @@ const handleConfirmSubmitForReview = async () => {
     )
     isSubmitModalOpen.value = false
     successMessage.value = res.message || 'Versi berhasil diajukan untuk review.'
+    invalidateCrossPageCaches()
     await loadApp()
   } catch (err: any) {
     submitModalError.value = err.message || 'Gagal mengajukan review versi.'
@@ -1378,9 +1156,6 @@ const handleAddVersion = async () => {
 }
 
 
-// -------------------------------------------------------------------
-// APPLICATION MEMBERS MANAGEMENT (user_applications)
-// -------------------------------------------------------------------
 const canManageMembers = computed(() => {
   if (isSuperAdmin.value) return true
   if (hasPermission('APPLICATION_ASSIGN_USER')) return true
@@ -1752,9 +1527,7 @@ onUnmounted(clearPageTourContext)
         </div>
       </div>
 
-      <!-- ============================================================= -->
-      <!-- SECTION: ANGGOTA APLIKASI (PREMCO Character) -->
-      <!-- ============================================================= -->
+      <!-- Anggota aplikasi -->
       <div class="mb-6 rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs">
         <!-- Header -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -2048,8 +1821,8 @@ onUnmounted(clearPageTourContext)
 
         <!-- Section Content Panel -->
         <div class="min-h-[380px] relative">
-          <!-- VIRTUAL MINDMAP PANEL (v-show preserves mounted state for 0ms instant tab switching) -->
-          <div v-show="activeTab === 'mindmap'">
+          <!-- Panel virtual mindmap (lazy-mounted) -->
+          <div v-if="hasVisitedMindmap" v-show="activeTab === 'mindmap'">
             <MindmapSection
               ref="mindmapSectionRef"
               :appId="appId"
@@ -2064,17 +1837,15 @@ onUnmounted(clearPageTourContext)
             />
           </div>
 
-          <!-- CRYPTOGRAPHIC VERIFICATION PANEL -->
+          <!-- Panel verifikasi kriptografi -->
           <div v-if="canViewAudit && activeTab === 'verify'">
             <VerificationSection
-              :appId="appId"
               :versionId="selectedVersionId"
               :versionNumber="currentVersion?.version_number"
-              :status="currentVersion?.status"
             />
           </div>
 
-          <!-- DOCUMENTATION SECTIONS -->
+          <!-- Konten 10 section dokumentasi -->
           <div v-show="activeTab !== 'mindmap' && activeTab !== 'verify'">
             <!-- Version Diff Highlight Banner (Visible when Compare Version is selected) -->
             <VersionDiffBanner
@@ -2100,8 +1871,8 @@ onUnmounted(clearPageTourContext)
 
             <!-- Content Panel (Retains existing content smoothly during section refetch) -->
             <div v-else-if="sectionsData" class="transition-opacity duration-150" :class="{ 'opacity-60': isLoadingSections }">
-              <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
-              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" :app="app" :sections-data="sectionsData" :current-version="currentVersion" :editable="isVersionEditable" @edit="openSectionEditor" /></div>
+              <div v-show="activeTab === 'about'"><AboutSection :about="sectionsData.about" /></div>
+              <div v-show="activeTab === 'information'"><InformationSection :information="sectionsData.information" :app="app" :sections-data="sectionsData" :current-version="currentVersion" /></div>
               <div v-show="activeTab === 'links'"><LinksSection :links="sectionsData.links || []" :editable="isVersionEditable" @edit="(item) => openEditItemModal('links', item)" @delete="(l) => openDeleteSectionItem({ type: 'link', id: l.id, name: l.label, description: l.url })" /></div>
               <div v-show="activeTab === 'roles'">
                 <RolesSection
@@ -2150,9 +1921,7 @@ onUnmounted(clearPageTourContext)
       </div>
     </template>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: EDIT METADATA APLIKASI (PUT /applications/:id) -->
-    <!-- ============================================================= -->
+    <!-- Modal: Edit metadata aplikasi -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div
@@ -2303,7 +2072,7 @@ onUnmounted(clearPageTourContext)
       </Transition>
     </Teleport>
 
-    <!-- MODAL: SECTION CONTENT EDITOR (Lazy-Loaded) -->
+    <!-- Modal: Editor konten section -->
     <LazyApplicationsSectionEditorModal
       v-if="isEditSectionOpen"
       :open="isEditSectionOpen"
@@ -2393,9 +2162,7 @@ onUnmounted(clearPageTourContext)
         </div>
       </Transition>
     </Teleport>
-    <!-- ============================================================= -->
-    <!-- MODAL: CONFIRM SUBMIT FOR REVIEW -->
-    <!-- ============================================================= -->
+    <!-- Modal: Submit for review -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div
@@ -2524,9 +2291,7 @@ onUnmounted(clearPageTourContext)
       </Transition>
     </Teleport>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: CONFIRM DELETE APPLICATION -->
-    <!-- ============================================================= -->
+    <!-- Modal: Hapus aplikasi -->
     <ConfirmModal
       :open="isDeleteAppModalOpen"
       title="Hapus Aplikasi"
@@ -2541,9 +2306,7 @@ onUnmounted(clearPageTourContext)
       </p>
     </ConfirmModal>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: CONFIRM DELETE DRAFT VERSION -->
-    <!-- ============================================================= -->
+    <!-- Modal: Hapus draft versi -->
     <ConfirmModal
       :open="isDeleteDraftModalOpen"
       title="Batalkan & Hapus Draf Versi"
@@ -2559,109 +2322,19 @@ onUnmounted(clearPageTourContext)
       </p>
     </ConfirmModal>
 
-    <!-- IN-PLACE APPROVAL CONFIRMATION MODAL -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="showAppActionModal"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="showAppActionModal = false"
-        >
-          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
-          <div class="flex items-center gap-3 mb-3">
-            <div
-              class="grid h-10 w-10 place-items-center rounded-xl font-bold"
-              :class="appActionType === 'APPROVED' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'"
-            >
-              <CheckCircle2 v-if="appActionType === 'APPROVED'" class="h-5 w-5" />
-              <XCircle v-else class="h-5 w-5" />
-            </div>
-            <div>
-              <h3 class="text-sm font-bold text-slate-800">
-                {{ appActionType === 'APPROVED' ? 'Konfirmasi Persetujuan Dokumen' : 'Tolak & Kembalikan ke Draf' }}
-              </h3>
-              <p class="text-xs text-slate-500 font-mono">
-                {{ app?.application_name }} v{{ currentVersion?.version_number }}
-              </p>
-            </div>
-          </div>
+    <!-- Modal: Aksi approval -->
+    <AppApprovalActionModal
+      :open="showAppActionModal"
+      :action-type="appActionType"
+      :application-name="app?.application_name || ''"
+      :version-id="currentVersion?.id || ''"
+      :version-number="currentVersion?.version_number || ''"
+      :pending-tier="pendingApprovalItem?.approval_progress?.current_pending_tier || null"
+      @close="showAppActionModal = false"
+      @processed="handleAppActionProcessed"
+    />
 
-          <!-- Integrity Pre-Check & Tamper Warning -->
-          <div
-            v-if="appActionType === 'APPROVED' && isCheckingIntegrity"
-            class="mb-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-[#0066b3] flex items-center gap-2"
-          >
-            <Loader2 class="w-4 h-4 animate-spin shrink-0" />
-            <span>Memeriksa integritas kriptografi snapshot &amp; berkas dokumen...</span>
-          </div>
-          <div
-            v-else-if="appActionType === 'APPROVED' && tamperWarning"
-            class="mb-3 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-1"
-          >
-            <div class="flex items-center gap-2 font-bold text-red-900">
-              <ShieldAlert class="w-4 h-4 text-red-600 shrink-0" />
-              <span>Terdeteksi Perubahan Data (Tamper Warning)</span>
-            </div>
-            <p class="leading-relaxed">{{ tamperWarning.message }}</p>
-            <p class="text-[11px] text-red-700 font-medium">
-              Snapshot DB: {{ tamperWarning.snapshotMatch ? 'Cocok' : 'Berubah' }} • Berkas Fisik: {{ tamperWarning.allFilesIntact ? 'Utuh' : 'Berubah / Hilang' }}
-            </p>
-          </div>
-
-          <!-- Inline Modal Error Alert -->
-          <div
-            v-if="appActionError"
-            class="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2"
-          >
-            <AlertCircle class="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <span>{{ appActionError }}</span>
-          </div>
-
-          <form novalidate @submit.prevent="handleProcessAppAction" class="space-y-4">
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">
-                Catatan Review {{ appActionType === 'REJECTED' ? '(Wajib Diisi minimal 5 karakter)' : '(Opsional)' }}
-              </label>
-              <textarea
-                v-model="appActionComments"
-                rows="3"
-                :placeholder="appActionType === 'APPROVED' ? 'Tambahkan catatan jika diperlukan...' : 'Tuliskan alasan penolakan dan poin revisi (min. 5 karakter)...'"
-                @input="appActionValidation.clearFieldError('comments')"
-                class="w-full rounded-xl border p-3 text-xs outline-none focus:ring-2"
-                :class="appActionValidation.errors.comments ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              ></textarea>
-              <p v-if="appActionValidation.errors.comments" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ appActionValidation.errors.comments }}
-              </p>
-            </div>
-
-            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                class="button button-secondary text-xs"
-                @click="showAppActionModal = false"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                :disabled="isActingAppAction || (appActionType === 'APPROVED' && (isCheckingIntegrity || Boolean(tamperWarning)))"
-                class="button text-xs font-bold text-white flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-                :class="appActionType === 'APPROVED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'"
-              >
-                <CheckCircle2 v-if="appActionType === 'APPROVED'" class="w-3.5 h-3.5" />
-                <XCircle v-else class="w-3.5 h-3.5" />
-                <span>{{ isActingAppAction ? 'Memproses...' : appActionType === 'APPROVED' ? 'Tandatangani & Setujui' : 'Tolak Versi' }}</span>
-              </button>
-            </div>
-          </form>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
-    <!-- ============================================================= -->
-    <!-- MODAL: KELOLA ANGGOTA APLIKASI (Lazy-Loaded) -->
+    <!-- Modal: Kelola anggota aplikasi -->
     <LazyApplicationsAppMembersModal
       v-if="isManageMembersOpen"
       :open="isManageMembersOpen"
@@ -2679,9 +2352,7 @@ onUnmounted(clearPageTourContext)
       @load-user-options="loadUserOptions"
     />
 
-    <!-- ============================================================= -->
-    <!-- MODAL: HAPUS ITEM DOKUMENTASI (LINKS / ARCHITECTURE) -->
-    <!-- ============================================================= -->
+    <!-- Modal: Hapus item dokumentasi -->
     <ConfirmModal
       :open="showDeleteSectionItemModal && Boolean(itemToDelete)"
       :title="`Hapus ${itemToDelete ? itemTypeLabel(itemToDelete.type) : 'Item'}?`"
@@ -2706,219 +2377,27 @@ onUnmounted(clearPageTourContext)
       </div>
     </ConfirmModal>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: TAMBAH ACTIVITY DIAGRAM (FLOW) -->
-    <!-- ============================================================= -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="isAddFlowModalOpen && selectedFeatureForFlow"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="isAddFlowModalOpen = false"
-        >
-          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Tambah Activity Diagram</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Fitur: {{ selectedFeatureForFlow.feature_name }}</p>
-            </div>
-            <button @click="isAddFlowModalOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer">
-              <X class="w-4 h-4" />
-            </button>
-          </div>
+    <!-- Modal: Tambah activity diagram -->
+    <AddFeatureFlowModal
+      :open="isAddFlowModalOpen"
+      :app-id="appId"
+      :version-id="selectedVersionId"
+      :feature="selectedFeatureForFlow"
+      @close="isAddFlowModalOpen = false"
+      @saved="handleFlowSaved"
+    />
 
-          <div v-if="flowModalError" class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
-            {{ flowModalError }}
-          </div>
+    <!-- Modal: Tambah mockup layar -->
+    <AddFeatureScreenModal
+      :open="isAddScreenModalOpen"
+      :app-id="appId"
+      :version-id="selectedVersionId"
+      :feature="selectedFeatureForScreen"
+      @close="isAddScreenModalOpen = false"
+      @saved="handleScreenSaved"
+    />
 
-          <form novalidate @submit.prevent="handleSubmitFlow" class="mt-4 space-y-3.5">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Alur Proses *</label>
-              <input
-                v-model="flowForm.flow_name"
-                type="text"
-                placeholder="Contoh: Alur Persetujuan Dokumen"
-                @input="flowValidation.clearFieldError('flow_name')"
-                class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
-                :class="flowValidation.errors.flow_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              />
-              <p v-if="flowValidation.errors.flow_name" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ flowValidation.errors.flow_name }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Tipe / Notasi Alur *</label>
-              <select
-                v-model="flowForm.flow_type"
-                @change="flowValidation.clearFieldError('flow_type')"
-                class="w-full h-10 px-3 rounded-xl border text-xs bg-white outline-none focus:ring-2"
-                :class="flowValidation.errors.flow_type ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              >
-                <option value="BPMN">BPMN (Business Process Model)</option>
-                <option value="UML_SEQUENCE">UML Sequence Diagram</option>
-                <option value="DFD">DFD (Data Flow Diagram)</option>
-                <option value="USER_JOURNEY">User Journey Map</option>
-                <option value="FLOWCHART">Standard Flowchart</option>
-                <option value="ARCHITECTURE">System Architecture Flow</option>
-                <option value="OTHER">Lainnya</option>
-              </select>
-              <p v-if="flowValidation.errors.flow_type" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ flowValidation.errors.flow_type }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">URL Sumber Eksternal (Opsional)</label>
-              <input
-                v-model="flowForm.source_url"
-                type="url"
-                placeholder="https://www.figma.com/board/... atau Miro URL"
-                @input="flowValidation.clearFieldError('source_url')"
-                class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
-                :class="flowValidation.errors.source_url ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              />
-              <p v-if="flowValidation.errors.source_url" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ flowValidation.errors.source_url }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Singkat (Opsional)</label>
-              <textarea
-                v-model="flowForm.description"
-                rows="2"
-                placeholder="Jelaskan tahapan utama pada alur proses ini..."
-                class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3] resize-none"
-              ></textarea>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Unggah Berkas Gambar Diagram</label>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                @change="handleFlowFileChange"
-                class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
-              />
-              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP, SVG (Maks. 10MB)</p>
-              <p v-if="flowValidation.errors.file" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ flowValidation.errors.file }}
-              </p>
-            </div>
-
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                class="button button-secondary text-xs cursor-pointer"
-                @click="isAddFlowModalOpen = false"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                :disabled="isSubmittingFlow"
-                class="button button-primary text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Loader2 v-if="isSubmittingFlow" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingFlow ? 'Menyimpan...' : 'Simpan Activity Diagram' }}</span>
-                </button>
-            </div>
-          </form>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
-    <!-- ============================================================= -->
-    <!-- MODAL: TAMBAH MOCKUP LAYAR (SCREEN) -->
-    <!-- ============================================================= -->
-    <Teleport to="body">
-      <Transition name="kms-modal">
-        <div
-          v-if="isAddScreenModalOpen && selectedFeatureForScreen"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
-          @click.self="isAddScreenModalOpen = false"
-        >
-          <div class="kms-modal-panel w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Tambah Mockup Layar</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Fitur: {{ selectedFeatureForScreen.feature_name }}</p>
-            </div>
-            <button @click="isAddScreenModalOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer">
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-
-          <div v-if="screenModalError" class="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
-            {{ screenModalError }}
-          </div>
-
-          <form novalidate @submit.prevent="handleSubmitScreen" class="mt-4 space-y-3.5">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Tampilan Layar *</label>
-              <input
-                v-model="screenForm.screen_name"
-                type="text"
-                placeholder="Contoh: Formulir Pendaftaran Permohonan"
-                @input="screenValidation.clearFieldError('screen_name')"
-                class="w-full h-10 px-3 rounded-xl border text-xs outline-none focus:ring-2"
-                :class="screenValidation.errors.screen_name ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10' : 'border-slate-200 focus:border-[#0066b3] focus:ring-blue-500/10'"
-              />
-              <p v-if="screenValidation.errors.screen_name" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ screenValidation.errors.screen_name }}
-              </p>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Tampilan (Opsional)</label>
-              <textarea
-                v-model="screenForm.description"
-                rows="2"
-                placeholder="Jelaskan komponen utama dan interaksi pengguna pada layar ini..."
-                class="w-full p-3 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0066b3] resize-none"
-              ></textarea>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Unggah Tangkapan Layar (Mockup)</label>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                @change="handleScreenFileChange"
-                class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0066b3] hover:file:bg-blue-100 cursor-pointer"
-              />
-              <p class="text-[10px] text-slate-400 mt-1">Format: PNG, JPG, WEBP (Maks. 10MB)</p>
-              <p v-if="screenValidation.errors.file" class="mt-1 text-[11px] font-medium text-red-600">
-                {{ screenValidation.errors.file }}
-              </p>
-            </div>
-
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                class="button button-secondary text-xs cursor-pointer"
-                @click="isAddScreenModalOpen = false"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                :disabled="isSubmittingScreen"
-                class="button button-primary text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Loader2 v-if="isSubmittingScreen" class="w-3.5 h-3.5 animate-spin" />
-                <span>{{ isSubmittingScreen ? 'Menyimpan...' : 'Simpan Mockup Layar' }}</span>
-              </button>
-            </div>
-          </form>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
-    <!-- MODAL: AUTO-GENERATE SDD & UAT (Lazy-Loaded) -->
+    <!-- Modal: Auto-generate SDD & UAT -->
     <LazyAutoDocModal
       v-if="isAutoDocModalOpen"
       :open="isAutoDocModalOpen"
@@ -2937,7 +2416,7 @@ onUnmounted(clearPageTourContext)
       @jump-to-tab="handleJumpToTabFromModal"
     />
 
-    <!-- MODAL: IMPORT DARI DOKUMEN SOLDES (Lazy-Loaded) -->
+    <!-- Modal: Import dokumen SOLDES -->
     <LazyAutoDocSoldesImportModal
       v-if="isSoldesImportModalOpen"
       :open="isSoldesImportModalOpen"

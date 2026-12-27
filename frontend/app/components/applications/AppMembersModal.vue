@@ -215,7 +215,7 @@ const confirmMakePic = async () => {
 
 <template>
   <div>
-    <!-- MODAL: KELOLA ANGGOTA APLIKASI -->
+    <!-- Modal: Kelola anggota aplikasi -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div
@@ -462,7 +462,7 @@ const confirmMakePic = async () => {
       </Transition>
     </Teleport>
 
-    <!-- MODAL: TAMBAH ANGGOTA APLIKASI -->
+    <!-- Modal: Tambah anggota aplikasi -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div
@@ -587,7 +587,7 @@ const confirmMakePic = async () => {
       </Transition>
     </Teleport>
 
-    <!-- MODAL: HAPUS ANGGOTA APLIKASI -->
+    <!-- Modal: Hapus anggota aplikasi -->
     <ConfirmModal
       :open="showRemoveMemberModal && Boolean(memberToRemove)"
       title="Keluarkan Anggota?"
@@ -625,7 +625,7 @@ const confirmMakePic = async () => {
       </template>
     </ConfirmModal>
 
-    <!-- MODAL: DETAIL ANGGOTA APLIKASI -->
+    <!-- Modal: Detail anggota aplikasi -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div

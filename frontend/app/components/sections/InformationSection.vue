@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Info, Pencil, FileCheck2, Shield } from 'lucide-vue-next'
+import { Info, FileCheck2, Shield } from 'lucide-vue-next'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import { formatDate } from '~/utils/format'
 
@@ -8,11 +8,6 @@ const props = defineProps<{
   app?: any
   sectionsData?: any
   currentVersion?: any
-  editable?: boolean
-}>()
-
-const emit = defineEmits<{
-  (e: 'edit'): void
 }>()
 
 interface InfoField {

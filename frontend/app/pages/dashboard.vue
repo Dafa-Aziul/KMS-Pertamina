@@ -11,7 +11,6 @@ import {
 } from 'lucide-vue-next'
 
 const { user } = useAuth()
-const { fetchApi } = useApi()
 import { assetUrl } from '~/composables/useApi'
 
 interface DashboardSummary {
@@ -38,7 +37,6 @@ interface DashboardSummary {
 
 import { useDashboardQueries } from '~/composables/useDashboardQueries'
 import { useSmoothRefresh } from '~/composables/useSmoothRefresh'
-import MetricCardsSkeleton from '~/components/skeletons/MetricCardsSkeleton.vue'
 import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
 import SkeletonBase from '~/components/skeletons/SkeletonBase.vue'
 
@@ -352,7 +350,7 @@ watch(
       </div>
     </div>
 
-    <!-- DISTRIBUSI & STATUS SIKLUS HIDUP -->
+    <!-- Distribusi & status siklus hidup -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
       <!-- Status Pengembangan Aplikasi -->
       <div class="bg-white rounded-2xl p-6 border border-[#eaf1f6] shadow-[0_6px_22px_rgba(23,70,111,0.07)]">

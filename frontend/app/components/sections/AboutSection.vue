@@ -5,11 +5,6 @@ import EmptyState from '~/components/ui/EmptyState.vue'
 
 const props = defineProps<{
   about: any | null
-  editable?: boolean
-}>()
-
-defineEmits<{
-  (e: 'edit'): void
 }>()
 
 const aboutRows = computed(() => {

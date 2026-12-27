@@ -94,7 +94,7 @@ const handleLogin = async () => {
       <div class="absolute inset-0 bg-white/20 backdrop-brightness-[1.02]" />
     </div>
 
-    <!-- MAIN TWO-COLUMN CONTENT GRID -->
+    <!-- Konten utama 2 kolom -->
     <main class="w-full max-w-7xl mx-auto my-auto z-10 py-2 sm:py-4">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
         <!-- LEFT COLUMN: Headline & Login Card -->
@@ -239,7 +239,7 @@ const handleLogin = async () => {
       </div>
     </main>
 
-    <!-- FOOTER COPYRIGHT BAR -->
+    <!-- Footer -->
     <footer class="text-center text-xs text-slate-400 font-medium py-3 z-10 shrink-0">
       &copy; 2026 PT Pertamina Patra Niaga
     </footer>

@@ -164,7 +164,7 @@ const closeLightbox = () => {
               <tr v-if="isExpanded(feature.id)" class="bg-slate-50/70">
                 <td colspan="6" class="px-5 py-5">
                   <div class="space-y-6">
-                    <!-- 1. PROCESS FLOWS -->
+                    <!-- Process flows -->
                     <div>
                       <div class="mb-3 flex items-center justify-between">
                         <p class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -245,7 +245,7 @@ const closeLightbox = () => {
                       </div>
                     </div>
 
-                    <!-- 2. SCREEN MOCKUPS -->
+                    <!-- Screen mockups -->
                     <div>
                       <div class="mb-3 flex items-center justify-between">
                         <p class="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
