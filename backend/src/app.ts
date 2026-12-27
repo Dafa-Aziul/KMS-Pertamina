@@ -66,8 +66,14 @@ if (env.NODE_ENV !== 'test') {
   );
 }
 
-app.use(express.json({ limit: '200mb' }));
-app.use(express.urlencoded({ extended: true, limit: '200mb' }));
+const standardJsonParser = express.json({ limit: '10mb' });
+app.use((req, res, next) => {
+  if (/\/documents\/auto-generate\/?$/i.test(req.path)) {
+    return next();
+  }
+  return standardJsonParser(req, res, next);
+});
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 app.use(
   compression({

@@ -3,6 +3,8 @@ import { prisma } from '@/config/database';
 import { AppError, assertFound } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { ProjectMapper } from '@/mappers';
+import { UserSession } from '@/middlewares/auth.middleware';
+import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { CreateFunctionInput, UpdateFunctionInput } from '@/validations/function.validation';
 
 export class FunctionService {
@@ -35,12 +37,13 @@ export class FunctionService {
     };
   }
 
-  static async getFunctionById(id: string) {
+  static async getFunctionById(id: string, user?: UserSession) {
     const item = await prisma.functions.findUnique({
       where: { id },
       include: {
         _count: { select: { projects: true, users: true } },
         projects: {
+          where: user ? ResourceScopeHelper.buildProjectScopeWhere(user) : undefined,
           select: {
             id: true,
             project_name: true,

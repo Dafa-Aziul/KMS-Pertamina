@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { env } from '@/config/env';
 
 // Section 1: About
 export const upsertAboutSchema = z.object({
@@ -257,25 +258,27 @@ export const uploadDocumentMetadataSchema = z.object({
   total_pages: z.coerce.number().int().min(1).optional().nullable()
 });
 
-function isSafePublicHttpsUrl(rawUrl: string): boolean {
+export function isSafePublicHttpsUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!host || host.includes(':') || /^\d+(\.\d+){3}$/.test(host)) {
+      return false;
+    }
     if (
       host === 'localhost' ||
-      host === '::1' ||
-      host === '0.0.0.0' ||
-      host.startsWith('127.') ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      host.startsWith('169.254.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      host.endsWith('.local')
+      host.endsWith('.local') ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.internal')
     ) {
       return false;
     }
-    return true;
+    const allowedHosts = env.ALLOWED_GIT_HOSTS.split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+    return allowedHosts.includes(host);
   } catch {
     return false;
   }
@@ -288,7 +291,10 @@ export const autoDocGithubRepoSchema = z.object({
     .string()
     .trim()
     .url('Format URL repository GitHub tidak valid.')
-    .refine(isSafePublicHttpsUrl, 'URL repository harus menggunakan HTTPS publik yang valid.'),
+    .refine(
+      isSafePublicHttpsUrl,
+      'URL repository harus menggunakan HTTPS dari host Git yang diizinkan (misal github.com).'
+    ),
   branch: z.string().trim().max(100).optional().nullable(),
   subfolders: z.array(z.string().trim()).optional().nullable()
 });

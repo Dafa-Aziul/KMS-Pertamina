@@ -4,7 +4,8 @@ import { ApiResponse } from '@/utils/api-response';
 import { SYSTEM_ROLES } from '@/constants/status';
 import {
   CONTEXTUAL_PIC_EXCLUSIVE_PERMISSIONS,
-  CONTEXTUAL_PIC_GRANTED_PERMISSIONS
+  CONTEXTUAL_PIC_GRANTED_PERMISSIONS,
+  CONTEXTUAL_VIEWER_BLOCKED_PERMISSIONS
 } from '@/helpers/rbac.helper';
 
 export function requirePermission(permissionCode: string) {
@@ -22,6 +23,20 @@ export function requirePermission(permissionCode: string) {
 
     // 2. Contextual Application Scope Check (when operating on a specific application)
     if (req.appAccess) {
+      if (
+        req.appAccess.effective_role_in_app === 'VIEWER' &&
+        CONTEXTUAL_VIEWER_BLOCKED_PERMISSIONS.has(permissionCode)
+      ) {
+        res.locals.logDetail = permissionCode;
+        ApiResponse.error(
+          res,
+          'Akses ditolak. Anda hanya memiliki akses baca pada aplikasi ini.',
+          'FORBIDDEN',
+          403
+        );
+        return;
+      }
+
       // If user is ONLY an ordinary member on THIS application (not its PIC, PIC Project, or Manager),
       // block PIC/Leadership-exclusive actions on this application.
       if (

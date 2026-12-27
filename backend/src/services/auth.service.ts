@@ -4,6 +4,7 @@ import { prisma } from '@/config/database';
 import { env } from '@/config/env';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { AppError } from '@/utils/app-error';
+import { PermissionCache } from '@/utils/permission-cache';
 import { RbacMapper, AuthResponseDto } from '@/mappers';
 import { LoginInput, ChangePasswordInput, UpdateTourProgressInput } from '@/validations/auth.validation';
 
@@ -43,6 +44,7 @@ export class AuthService {
     };
 
     const token = jwt.sign(sessionPayload, env.JWT_SECRET, {
+      algorithm: 'HS256',
       expiresIn: env.JWT_EXPIRES_IN as any
     });
 
@@ -69,10 +71,19 @@ export class AuthService {
     return RbacMapper.toAuthResponseDto(user);
   }
 
-  static async changePassword(userId: string, input: ChangePasswordInput): Promise<void> {
+  static async changePassword(userId: string, input: ChangePasswordInput): Promise<string> {
     const user = await prisma.users.findUnique({
       where: { id: userId },
-      select: { id: true, password: true, status: true }
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role_id: true,
+        function_id: true,
+        password: true,
+        status: true,
+        role: { select: { id: true, role_code: true } }
+      }
     });
 
     if (!user) {
@@ -100,6 +111,23 @@ export class AuthService {
     await prisma.users.update({
       where: { id: userId },
       data: { password: hashedPassword }
+    });
+
+    PermissionCache.invalidateUserSession(userId);
+
+    const sessionPayload: UserSession = {
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      roleId: user.role_id,
+      roleCode: user.role.role_code,
+      functionId: user.function_id
+    };
+
+    // Issued at >= invalidBeforeSec so the current browser stays signed in while older sessions are revoked.
+    return jwt.sign(sessionPayload, env.JWT_SECRET, {
+      algorithm: 'HS256',
+      expiresIn: env.JWT_EXPIRES_IN as any
     });
   }
 

@@ -22,6 +22,7 @@ const envSchema = z.object({
   VECTOR_STORAGE_PATH: z.string().default('./storage/vectors'),
   AI_AUDIT_LOG_PATH: z.string().default('./storage/logs/ai-audit.jsonl'),
   AUTO_DOC_SERVICE_URL: z.string().default('http://127.0.0.1:8000'),
+  ALLOWED_GIT_HOSTS: z.string().default('github.com,gitlab.com,bitbucket.org'),
   RATE_LIMIT_ENABLED: z
     .preprocess((val) => (val === undefined ? true : val !== 'false' && val !== false), z.boolean())
     .default(true)

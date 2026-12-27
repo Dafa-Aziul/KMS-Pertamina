@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
-import { USER_STATUS, normalizeUserStatus } from '@/constants/status';
+import { SYSTEM_ROLES, USER_STATUS, normalizeUserStatus } from '@/constants/status';
+import { UserSession } from '@/middlewares/auth.middleware';
 import { AppError, assertFound } from '@/utils/app-error';
 import { PermissionCache } from '@/utils/permission-cache';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
@@ -197,18 +198,27 @@ export class UserService {
     };
   }
 
-  static async createUser(input: CreateUserInput) {
+  static async createUser(input: CreateUserInput, caller: UserSession) {
     const hashedPassword = await bcrypt.hash(input.password, 10);
 
     const created = await prisma.$transaction(async (tx) => {
       const [fnExists, roleExists, emailExists] = await Promise.all([
         tx.functions.findUnique({ where: { id: input.function_id }, select: { id: true } }),
-        tx.roles.findUnique({ where: { id: input.role_id }, select: { id: true } }),
+        tx.roles.findUnique({ where: { id: input.role_id }, select: { id: true, role_code: true } }),
         tx.users.findUnique({ where: { email: input.email }, select: { id: true } })
       ]);
 
       assertFound(fnExists, 'FUNCTION_NOT_FOUND', 'Divisi tidak ditemukan.');
       assertFound(roleExists, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
+      if (
+        caller.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+        roleExists.role_code === SYSTEM_ROLES.SUPER_ADMIN
+      ) {
+        throw AppError.forbidden(
+          'FORBIDDEN_ROLE_ASSIGNMENT',
+          'Hanya Super Admin yang dapat menetapkan peran Super Admin.'
+        );
+      }
       if (emailExists) throw AppError.conflict('EMAIL_ALREADY_EXISTS', `Email '${input.email}' sudah terdaftar di sistem.`);
 
       const newUser = await tx.users.create({
@@ -265,7 +275,7 @@ export class UserService {
     return RbacMapper.toUserDto(created);
   }
 
-  static async updateUser(userId: string, input: UpdateUserInput, callerUserId: string) {
+  static async updateUser(userId: string, input: UpdateUserInput, caller: UserSession) {
     const resolvedStatus =
       input.is_active !== undefined
         ? input.is_active
@@ -273,7 +283,7 @@ export class UserService {
           : USER_STATUS.INACTIVE
         : input.status;
 
-    if (userId === callerUserId && resolvedStatus === USER_STATUS.INACTIVE) {
+    if (userId === caller.userId && resolvedStatus === USER_STATUS.INACTIVE) {
       throw AppError.badRequest(
         'CANNOT_DEACTIVATE_SELF',
         'Anda tidak dapat menonaktifkan akun Anda sendiri yang sedang aktif digunakan.'
@@ -285,12 +295,26 @@ export class UserService {
     let shouldInvalidateSession = false;
 
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.users.findUnique({ where: { id: userId } });
+      const existing = await tx.users.findUnique({
+        where: { id: userId },
+        include: { role: { select: { id: true, role_code: true } } }
+      });
       assertFound(existing, 'USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
 
       if (
+        caller.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+        existing.role.role_code === SYSTEM_ROLES.SUPER_ADMIN
+      ) {
+        throw AppError.forbidden(
+          'FORBIDDEN_SUPER_ADMIN_MUTATION',
+          'Hanya Super Admin yang dapat mengubah akun Super Admin.'
+        );
+      }
+
+      if (
         (input.role_id !== undefined && input.role_id !== existing.role_id) ||
-        (input.function_id !== undefined && input.function_id !== existing.function_id)
+        (input.function_id !== undefined && input.function_id !== existing.function_id) ||
+        hashedPassword !== undefined
       ) {
         shouldInvalidateSession = true;
       }
@@ -304,11 +328,20 @@ export class UserService {
       }
 
       if (input.role_id) {
-        assertFound(
-          await tx.roles.findUnique({ where: { id: input.role_id }, select: { id: true } }),
-          'ROLE_NOT_FOUND',
-          'Peran tidak ditemukan.'
-        );
+        const targetRole = await tx.roles.findUnique({
+          where: { id: input.role_id },
+          select: { id: true, role_code: true }
+        });
+        assertFound(targetRole, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
+        if (
+          caller.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+          targetRole.role_code === SYSTEM_ROLES.SUPER_ADMIN
+        ) {
+          throw AppError.forbidden(
+            'FORBIDDEN_ROLE_ASSIGNMENT',
+            'Hanya Super Admin yang dapat menetapkan peran Super Admin.'
+          );
+        }
       }
 
       await tx.users.update({
@@ -398,8 +431,8 @@ export class UserService {
     return result;
   }
 
-  static async deleteUser(userId: string, callerUserId: string) {
-    if (userId === callerUserId) {
+  static async deleteUser(userId: string, caller: UserSession) {
+    if (userId === caller.userId) {
       throw AppError.badRequest(
         'CANNOT_DELETE_SELF',
         'Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif digunakan.'
@@ -409,11 +442,22 @@ export class UserService {
     const user = await prisma.users.findUnique({
       where: { id: userId },
       include: {
+        role: { select: { role_code: true } },
         _count: { select: { created_versions: true, approval_actions: true } }
       }
     });
 
     assertFound(user, 'USER_NOT_FOUND', 'Akun pengguna tidak ditemukan.');
+
+    if (
+      caller.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+      user.role.role_code === SYSTEM_ROLES.SUPER_ADMIN
+    ) {
+      throw AppError.forbidden(
+        'FORBIDDEN_SUPER_ADMIN_MUTATION',
+        'Hanya Super Admin yang dapat menghapus akun Super Admin.'
+      );
+    }
 
     if (user._count.created_versions > 0 || user._count.approval_actions > 0) {
       const deactivated = await prisma.users.update({
@@ -431,7 +475,8 @@ export class UserService {
     }
 
     await prisma.users.delete({ where: { id: userId } });
-    PermissionCache.setUserStatus(userId, USER_STATUS.ACTIVE);
+    PermissionCache.setUserStatus(userId, USER_STATUS.INACTIVE);
+    PermissionCache.invalidateUserSession(userId);
     return {
       mode: 'DELETED',
       user_id: userId

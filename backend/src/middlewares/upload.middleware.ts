@@ -6,6 +6,7 @@ import { Request } from 'express';
 import { AppError } from '@/utils/app-error';
 
 const UUID_OR_UNASSIGNED = /^(unassigned|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const MAX_DOCUMENT_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
 
 const MIME_TO_ALLOWED_EXT: Record<string, string[]> = {
   'image/jpeg': ['.jpg', '.jpeg'],
@@ -129,6 +130,7 @@ export const uploadImage = (target: 'project-image' | 'app-icon' | 'version-scre
 
 export const uploadDocument = multer({
   storage: createDiskStorage('version-document'),
+  limits: { fileSize: MAX_DOCUMENT_UPLOAD_BYTES },
   fileFilter: (req, file, cb) => {
     const allowedMimes = [
       'application/pdf',
@@ -187,6 +189,7 @@ export const uploadArchitectureDiagramFiles = multer({
 
 export const uploadSoldesTemp = multer({
   storage: createDiskStorage('soldes-temp'),
+  limits: { fileSize: MAX_DOCUMENT_UPLOAD_BYTES },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
     const allowedMimes = [
@@ -198,7 +201,7 @@ export const uploadSoldesTemp = multer({
     } else {
       cb(
         new Error(
-          'INVALID_SOLDES_FORMAT: Berkas SolDes hanya mendukung format .docx atau .pdf.'
+          'INVALID_SOLDES_FORMAT: Berkas SolDes hanya mendukung format .docx atau .pdf (maks. 100 MB).'
         )
       );
     }

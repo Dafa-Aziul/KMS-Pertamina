@@ -921,7 +921,7 @@ export const swaggerSpec = {
           version_number: { type: 'string', default: '1.0.0', example: '1.0.0' },
           summary: { type: 'string', nullable: true, example: 'Spesifikasi teknis arsitektur KMS' },
           total_pages: { type: 'integer', nullable: true, example: 24 },
-          file: { type: 'string', format: 'binary', description: 'Berkas dokumen fisik (PDF, DOCX, XLSX, ZIP, PNG, JPEG)' }
+          file: { type: 'string', format: 'binary', description: 'Berkas dokumen fisik (PDF, DOCX, XLSX, ZIP, PNG, JPEG maks 100MB)' }
         }
       },
       ApplySoldesImportRequest: {
@@ -2339,7 +2339,7 @@ export const swaggerSpec = {
       },
       post: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Seksi 10 (Documents): Unggah Berkas Dokumen Fisik (multipart field: file, SHA-256 Otomatis)',
+        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Seksi 10 (Documents): Unggah Berkas Dokumen Fisik (multipart field: file, Max 100MB, SHA-256 Otomatis)',
         parameters: appVersionParams,
         requestBody: {
           required: true,
@@ -2387,7 +2387,7 @@ export const swaggerSpec = {
     '/applications/{appId}/versions/{versionId}/soldes/parse': {
       post: {
         tags: ['7. 10 Documentation Sections'],
-        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Flow 1: Unggah SolDes (.docx / .pdf) untuk Ekstraksi ke 10 Section KMS',
+        summary: '[Izin: DOC_SECTION_FILES_UPLOAD] Flow 1: Unggah SolDes (.docx / .pdf, Max 100MB) untuk Ekstraksi ke 10 Section KMS',
         parameters: appVersionParams,
         requestBody: {
           required: true,
