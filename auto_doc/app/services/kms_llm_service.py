@@ -292,25 +292,27 @@ class KmsLLMService:
         raise ValueError("Konfigurasi LLM API Key belum diatur pada sidecar.")
 
     def _generate_with_gemini(self, compact_str: str, target_doc_type: str) -> dict[str, Any]:
-        from google.genai import types
+        from app.services.gemini_config import build_gemini_json_config, resolve_gemini_model
 
-        model_name = config.LLM_MODEL if "gemini" in config.LLM_MODEL.lower() else "gemini-2.5-flash"
+        model_name = resolve_gemini_model()
         prompt_text = (
             "Berikut data 10 Section KMS sebagai STRICT GROUND TRUTH:\n"
             f"{compact_str}\n\n"
             f"Jenis dokumen yang diminta (target_doc_type): {target_doc_type}"
         )
         logger.info("Menjalankan KMS-to-Doc synthesis via Gemini (%s) untuk %s", model_name, target_doc_type)
+        gen_config = build_gemini_json_config(
+            model_name=model_name,
+            system_instruction=KMS_GROUND_TRUTH_SYSTEM_PROMPT,
+            schema_cls=DocumentContent,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            temperature=0.1,
+            thinking_budget_25=2048,
+        )
         resp = self.gemini_client.models.generate_content(
             model=model_name,
             contents=prompt_text,
-            config=types.GenerateContentConfig(
-                system_instruction=KMS_GROUND_TRUTH_SYSTEM_PROMPT,
-                response_mime_type="application/json",
-                response_schema=DocumentContent,
-                temperature=0.1,
-                max_output_tokens=MAX_OUTPUT_TOKENS,
-            ),
+            config=gen_config,
         )
         usage = getattr(resp, "usage_metadata", None)
         if usage is not None:
@@ -332,7 +334,9 @@ class KmsLLMService:
         return DocumentContent.model_validate_json(raw_text).model_dump()
 
     def _generate_with_anthropic(self, compact_str: str, target_doc_type: str) -> dict[str, Any]:
-        model_name = config.LLM_MODEL if "claude" in config.LLM_MODEL.lower() else "claude-sonnet-4-5"
+        from app.services.gemini_config import resolve_anthropic_model
+
+        model_name = resolve_anthropic_model()
         context_block = {
             "type": "text",
             "text": f"Berikut data 10 Section KMS sebagai STRICT GROUND TRUTH:\n{compact_str}",

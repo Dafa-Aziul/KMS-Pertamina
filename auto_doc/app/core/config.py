@@ -18,8 +18,17 @@ else:
     LLM_PROVIDER = "anthropic"
 
 # Model yang dipakai APLIKASI untuk menulis dokumen.
-_default_model = "gemini-3.8-flash" if LLM_PROVIDER == "gemini" else "claude-sonnet-5"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5"
+_default_model = DEFAULT_GEMINI_MODEL if LLM_PROVIDER == "gemini" else DEFAULT_ANTHROPIC_MODEL
 LLM_MODEL = os.getenv("LLM_MODEL") or _default_model
+
+_raw_cors_origins = (os.getenv("CORS_ALLOWED_ORIGINS") or "").strip()
+CORS_ALLOWED_ORIGINS = (
+    [o.strip() for o in _raw_cors_origins.split(",") if o.strip()]
+    if _raw_cors_origins
+    else ["*"]
+)
 
 # SQLite untuk status job + path dokumen. Sengaja BUKAN di folder temp: generation
 # itu async sekarang, dan seluruh gunanya database ini adalah bertahan melewati

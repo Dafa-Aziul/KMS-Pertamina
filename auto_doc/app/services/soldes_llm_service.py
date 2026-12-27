@@ -315,25 +315,25 @@ class SoldesLLMService:
         use_native_pdf: bool,
     ) -> dict[str, Any]:
         from google.genai import types
+        from app.services.gemini_config import build_gemini_json_config, resolve_gemini_model
 
-        model_name = config.LLM_MODEL if "gemini" in config.LLM_MODEL.lower() else "gemini-3.8-flash"
+        model_name = resolve_gemini_model()
 
         def _call_gemini(contents: Any, schema_cls: type[BaseModel], label: str) -> BaseModel:
-            cfg_kwargs: dict[str, Any] = {
-                "system_instruction": SOLDES_MAPPING_SYSTEM_PROMPT,
-                "response_mime_type": "application/json",
-                "response_schema": schema_cls,
-                "temperature": 0.1,
-                "max_output_tokens": MAX_SOLDES_OUTPUT_TOKENS,
-            }
-            if hasattr(types, "ThinkingConfig"):
-                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=2048)
+            gen_config = build_gemini_json_config(
+                model_name=model_name,
+                system_instruction=SOLDES_MAPPING_SYSTEM_PROMPT,
+                schema_cls=schema_cls,
+                max_output_tokens=MAX_SOLDES_OUTPUT_TOKENS,
+                temperature=0.1,
+                thinking_budget_25=2048,
+            )
 
             logger.info("Menjalankan SolDes %s via Gemini (%s), native_pdf=%s", label, model_name, use_native_pdf)
             resp = self.gemini_client.models.generate_content(
                 model=model_name,
                 contents=contents,
-                config=types.GenerateContentConfig(**cfg_kwargs),
+                config=gen_config,
             )
             usage = getattr(resp, "usage_metadata", None)
             if usage is not None:
@@ -413,7 +413,9 @@ class SoldesLLMService:
         raw_pdf_bytes: Optional[bytes],
         use_native_pdf: bool,
     ) -> dict[str, Any]:
-        model_name = config.LLM_MODEL if "claude" in config.LLM_MODEL.lower() else "claude-sonnet-4-5"
+        from app.services.gemini_config import resolve_anthropic_model
+
+        model_name = resolve_anthropic_model()
 
         # Prefix dokumen yang di-cache (ephemeral) agar Call 2 tidak bayar ulang input penuh
         if use_native_pdf and raw_pdf_bytes:
