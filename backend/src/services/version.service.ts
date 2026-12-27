@@ -239,6 +239,7 @@ export class VersionService {
         );
       }
 
+      await tx.$queryRaw`SELECT id FROM application_versions WHERE id = ${versionId} FOR UPDATE`;
       const version = await tx.application_versions.findFirst({
         where: { id: versionId, application_id: appId }
       });

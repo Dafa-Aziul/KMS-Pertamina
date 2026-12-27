@@ -323,23 +323,27 @@ export class ProjectService {
   }
 
   static async deleteProject(projectId: string) {
-    const existing = await prisma.projects.findUnique({
-      where: { id: projectId },
-      include: { _count: { select: { applications: true } } }
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId} FOR UPDATE`;
+      const existing = await tx.projects.findUnique({
+        where: { id: projectId },
+        include: { _count: { select: { applications: true } } }
+      });
+
+      if (!existing) {
+        throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
+      }
+
+      if (existing._count.applications > 0) {
+        throw AppError.badRequest(
+          'PROJECT_HAS_APPLICATIONS',
+          `Proyek '${existing.project_name}' tidak dapat dihapus karena masih memiliki ${existing._count.applications} aplikasi terkait. Hapus atau pindahkan aplikasi terlebih dahulu.`
+        );
+      }
+
+      await tx.projects.delete({ where: { id: projectId } });
     });
 
-    if (!existing) {
-      throw AppError.notFound('PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
-    }
-
-    if (existing._count.applications > 0) {
-      throw AppError.badRequest(
-        'PROJECT_HAS_APPLICATIONS',
-        `Proyek '${existing.project_name}' tidak dapat dihapus karena masih memiliki ${existing._count.applications} aplikasi terkait. Hapus atau pindahkan aplikasi terlebih dahulu.`
-      );
-    }
-
-    await prisma.projects.delete({ where: { id: projectId } });
     deleteDirectorySafe(`storage/public/projects/${projectId}`);
     return null;
   }

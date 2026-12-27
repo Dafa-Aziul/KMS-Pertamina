@@ -252,9 +252,9 @@ export class VersionDiffHelper {
     const information = diffObjectSection(b.information, t.information);
 
     const links = diffListSection(b.links, t.links, {
-      keyFn: (x) => x.title || x.url || '',
-      labelFn: (x) => x.title || x.url || 'Link',
-      fields: [{ key: 'title' }, { key: 'url' }, { key: 'category' }, { key: 'description' }]
+      keyFn: (x) => x.url || x.label || '',
+      labelFn: (x) => x.label || x.url || 'Link',
+      fields: [{ key: 'label' }, { key: 'url' }, { key: 'link_type' }]
     });
 
     const roles = diffListSection(b.roles, t.roles, {
@@ -264,16 +264,15 @@ export class VersionDiffHelper {
     });
 
     const role_use_cases = diffListSection(b.role_use_cases, t.role_use_cases, {
-      keyFn: (x) => x.caption || x.file_name || x.image_url || '',
-      labelFn: (x) => x.caption || x.file_name || 'Use Case Diagram',
-      fields: [{ key: 'caption' }, { key: 'file_name' }]
+      keyFn: (x) => x.title || x.file_name || x.file_url || '',
+      labelFn: (x) => x.title || x.file_name || 'Use Case Diagram',
+      fields: [{ key: 'title' }, { key: 'file_name' }, { key: 'file_hash' }]
     });
 
     const features = diffListSection(b.features, t.features, {
       keyFn: (x) => x.feature_name || '',
       labelFn: (x) => x.feature_name || 'Fitur',
       fields: [
-        { key: 'module_name' },
         { key: 'description' },
         { key: 'roles', extract: (x) => (x.roles || []).map((r: any) => r.role_name) },
         { key: 'flows_count', extract: (x) => (x.flows || []).length },
@@ -284,37 +283,37 @@ export class VersionDiffHelper {
     const architecture = diffListSection(b.architecture, t.architecture, {
       keyFn: (x) => x.layer_name || '',
       labelFn: (x) => x.layer_name || 'Layer',
-      fields: [{ key: 'layer_order' }, { key: 'components' }, { key: 'description' }]
+      fields: [{ key: 'layer_order' }, { key: 'layer_type' }, { key: 'description' }]
     });
 
     const architecture_diagrams = diffListSection(b.architecture_diagrams, t.architecture_diagrams, {
-      keyFn: (x) => x.title || x.caption || x.file_name || x.image_url || '',
-      labelFn: (x) => x.title || x.caption || x.file_name || 'Diagram Arsitektur',
-      fields: [{ key: 'title' }, { key: 'category' }, { key: 'caption' }]
+      keyFn: (x) => x.title || x.file_name || x.file_url || '',
+      labelFn: (x) => x.title || x.file_name || 'Diagram Arsitektur',
+      fields: [{ key: 'title' }, { key: 'diagram_type' }, { key: 'file_hash' }]
     });
 
     const tech_stacks = diffListSection(b.tech_stacks, t.tech_stacks, {
       keyFn: (x) => `${x.category || ''}::${x.technology_name || ''}`,
       labelFn: (x) => `${x.technology_name || 'Teknologi'}${x.category ? ` (${x.category})` : ''}`,
-      fields: [{ key: 'version' }, { key: 'category' }, { key: 'description' }]
+      fields: [{ key: 'category' }, { key: 'value' }]
     });
 
     const history = diffListSection(b.history, t.history, {
-      keyFn: (x) => `${normalizeValue(x.history_date) || ''}::${x.event_title || ''}`,
-      labelFn: (x) => x.event_title || 'Riwayat',
-      fields: [{ key: 'history_date' }, { key: 'description' }]
+      keyFn: (x) => `${normalizeValue(x.history_date) || ''}::${x.title || ''}`,
+      labelFn: (x) => x.title || 'Riwayat',
+      fields: [{ key: 'history_date' }, { key: 'title' }, { key: 'description' }]
     });
 
     const team = diffListSection(b.team, t.team, {
-      keyFn: (x) => x.member_name || '',
-      labelFn: (x) => x.member_name || 'Anggota Tim',
-      fields: [{ key: 'role_title' }, { key: 'contact' }]
+      keyFn: (x) => x.name || '',
+      labelFn: (x) => x.name || 'Anggota Tim',
+      fields: [{ key: 'role' }, { key: 'contact' }]
     });
 
     const documents = diffListSection(b.documents, t.documents, {
       keyFn: (x) => x.document_name || x.file_name || '',
       labelFn: (x) => x.document_name || x.file_name || 'Dokumen',
-      fields: [{ key: 'document_type' }, { key: 'file_name' }, { key: 'file_hash' }]
+      fields: [{ key: 'category' }, { key: 'version_number' }, { key: 'file_name' }, { key: 'file_hash' }]
     });
 
     const bySection: Record<string, SectionDiffSummary> = {

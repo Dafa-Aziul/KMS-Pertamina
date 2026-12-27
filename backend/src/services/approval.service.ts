@@ -1,5 +1,5 @@
+import crypto from 'crypto';
 import fs from 'fs';
-import path from 'path';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
@@ -8,7 +8,7 @@ import { AppError, assertFound } from '@/utils/app-error';
 import { VERSION_STATUS, APPROVAL_ACTION, APPROVAL_TIER, ApprovalTier, SYSTEM_ROLES } from '@/constants/status';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { computeVersionSnapshotIntegrity } from '@/utils/crypto-integrity';
-import { calculateFileHash } from '@/utils/file-hash';
+import { calculateFileHash, resolveSafeStoragePath } from '@/utils/file-hash';
 import { ApprovalMapper } from '@/mappers';
 import { ApprovalHelper } from '@/helpers/approval.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
@@ -237,6 +237,14 @@ export class ApprovalService {
 
   // Process sequential approval or rejection
 
+  private static hashesEqual(a?: string | null, b?: string | null): boolean {
+    if (!a || !b) return false;
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  }
+
   private static async verifyPhysicalDocuments(
     documents: Array<{
       id: string;
@@ -248,11 +256,10 @@ export class ApprovalService {
   ) {
     return Promise.all(
       documents.map(async (doc) => {
-        const normalized = doc.file_path.replace(/^\/+/, '');
-        const fullPath = path.join(process.cwd(), normalized);
-        const exists = fs.existsSync(fullPath);
-        const liveFileHash = exists ? await calculateFileHash(fullPath) : null;
-        const isFileIntact = exists && liveFileHash === doc.file_hash;
+        const fullPath = resolveSafeStoragePath(doc.file_path, 'storage/private');
+        const exists = Boolean(fullPath && fs.existsSync(fullPath));
+        const liveFileHash = exists && fullPath ? await calculateFileHash(fullPath) : null;
+        const isFileIntact = exists && this.hashesEqual(liveFileHash, doc.file_hash);
 
         return {
           document_id: doc.id,
@@ -322,14 +329,17 @@ export class ApprovalService {
 
         const integrity = await computeVersionSnapshotIntegrity(tx, versionId);
 
-        // Pre-approval cryptographic integrity check for tiers after PIC
-        if (input.action === APPROVAL_ACTION.APPROVED && pendingTier !== APPROVAL_TIER.PIC) {
-          const latestApprovedLog = ApprovalHelper.getLatestCurrentCycleApprovedLog(version.approval_logs);
+        // Pre-approval physical & cryptographic integrity check (Tier 1 verifies physical files; later tiers also verify previous snapshot)
+        if (input.action === APPROVAL_ACTION.APPROVED) {
           const docVerifications = await this.verifyPhysicalDocuments(version.documents);
           const allFilesIntact = docVerifications.every((d) => d.is_intact);
+          const latestApprovedLog =
+            pendingTier !== APPROVAL_TIER.PIC
+              ? ApprovalHelper.getLatestCurrentCycleApprovedLog(version.approval_logs)
+              : null;
           const isSnapshotIntact = latestApprovedLog
-            ? latestApprovedLog.content_hash === integrity.contentHash &&
-              latestApprovedLog.signature_hash === integrity.signatureHash
+            ? this.hashesEqual(latestApprovedLog.content_hash, integrity.contentHash) &&
+              this.hashesEqual(latestApprovedLog.signature_hash, integrity.signatureHash)
             : true;
 
           if (!isSnapshotIntact || !allFilesIntact) {
@@ -498,8 +508,8 @@ export class ApprovalService {
       : ApprovalHelper.getLatestCurrentCycleApprovedLog(version.approval_logs);
 
     const isSnapshotIntact = latestApprovedLog
-      ? latestApprovedLog.content_hash === liveIntegrity.contentHash &&
-        latestApprovedLog.signature_hash === liveIntegrity.signatureHash
+      ? this.hashesEqual(latestApprovedLog.content_hash, liveIntegrity.contentHash) &&
+        this.hashesEqual(latestApprovedLog.signature_hash, liveIntegrity.signatureHash)
       : true;
 
     const isVerified = isSnapshotIntact && allFilesIntact;

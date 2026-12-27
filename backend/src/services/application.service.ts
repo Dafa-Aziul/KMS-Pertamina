@@ -2,11 +2,13 @@ import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
-import { SYSTEM_ROLES } from '@/constants/status';
+import { SYSTEM_ROLES, VERSION_STATUS } from '@/constants/status';
 import { AppError, assertFound } from '@/utils/app-error';
 import { PaginationParams, buildPaginationMeta } from '@/utils/pagination';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { deleteFileSafe, deleteDirectorySafe } from '@/utils/file-hash';
+import { VectorStore } from '@/utils/vector-store';
+import { AiQueryCache } from '@/utils/ai-cache';
 import { ApplicationMapper } from '@/mappers';
 import { NotificationHelper } from '@/helpers/notification.helper';
 import {
@@ -209,6 +211,13 @@ export class ApplicationService {
       : null;
 
     const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM projects WHERE id = ${input.project_id} FOR UPDATE`;
+      const lockedProject = await tx.projects.findUnique({
+        where: { id: input.project_id },
+        select: { id: true }
+      });
+      assertFound(lockedProject, 'PROJECT_NOT_FOUND', 'Proyek tidak ditemukan.');
+
       const app = await tx.applications.create({
         data: {
           id: appId,
@@ -382,24 +391,30 @@ export class ApplicationService {
   }
 
   static async deleteApplication(appId: string) {
-    const existing = await prisma.applications.findUnique({
-      where: { id: appId },
-      include: { versions: { select: { id: true, status: true } } }
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM applications WHERE id = ${appId} FOR UPDATE`;
+      const existing = await tx.applications.findUnique({
+        where: { id: appId },
+        include: { versions: { select: { id: true, status: true } } }
+      });
+
+      assertFound(existing, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
+
+      const hasPublishedVersion = existing.versions.some((v) => v.status === VERSION_STATUS.PUBLISHED);
+      if (hasPublishedVersion) {
+        throw AppError.badRequest(
+          'APPLICATION_HAS_PUBLISHED_VERSIONS',
+          `Aplikasi '${existing.application_name}' tidak dapat dihapus karena sudah memiliki versi yang telah dipublikasikan.`
+        );
+      }
+
+      await tx.applications.delete({ where: { id: appId } });
     });
 
-    assertFound(existing, 'APPLICATION_NOT_FOUND', 'Aplikasi tidak ditemukan.');
-
-    const hasPublishedVersion = existing.versions.some((v) => v.status === 'PUBLISHED');
-    if (hasPublishedVersion) {
-      throw AppError.badRequest(
-        'APPLICATION_HAS_PUBLISHED_VERSIONS',
-        `Aplikasi '${existing.application_name}' tidak dapat dihapus karena sudah memiliki versi yang telah dipublikasikan.`
-      );
-    }
-
-    await prisma.applications.delete({ where: { id: appId } });
     deleteDirectorySafe(`storage/public/applications/${appId}`);
     deleteDirectorySafe(`storage/private/applications/${appId}`);
+    await VectorStore.deleteAppChunks(appId).catch(() => {});
+    AiQueryCache.invalidateByAppId(appId);
 
     return null;
   }

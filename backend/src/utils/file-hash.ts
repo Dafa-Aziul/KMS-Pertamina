@@ -52,7 +52,19 @@ export function resolveSafeStoragePath(
   const baseDir = path.resolve(process.cwd(), subRoot);
   const normalized = relativePath.trim().replace(/^\/+/, '');
   const resolved = path.resolve(process.cwd(), normalized);
-  return resolved.startsWith(baseDir + path.sep) ? resolved : null;
+  const rel = path.relative(baseDir, resolved);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    return null;
+  }
+  if (fs.existsSync(resolved) && fs.existsSync(baseDir)) {
+    const realBase = fs.realpathSync(baseDir);
+    const realTarget = fs.realpathSync(resolved);
+    const realRel = path.relative(realBase, realTarget);
+    if (!realRel || realRel.startsWith('..') || path.isAbsolute(realRel)) {
+      return null;
+    }
+  }
+  return resolved;
 }
 
 export function deleteFileSafe(relativePath?: string | null): void {

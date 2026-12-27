@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { DocumentationService } from '@/services/documentation.service';
 import { ApiResponse } from '@/utils/api-response';
-import { AppError } from '@/utils/app-error';
 import { cleanupUploadedFiles } from '@/utils/file-hash';
 import {
   upsertAboutSchema,
