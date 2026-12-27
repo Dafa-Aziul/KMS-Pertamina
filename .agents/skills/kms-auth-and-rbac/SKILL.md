@@ -100,43 +100,51 @@ erDiagram
     projects ||--o{ applications : "contains"
 ```
 
-### Table Specifications
+### Table Specifications (6 Core Security Tables: `functions`, `roles`, `permissions`, `role_permissions`, `users`, `user_applications`)
 
-#### 1. `roles` (System Role Catalog)
+#### 1. `functions` (Organizational Divisions / Functions)
 - `id` (VARCHAR(36), PK)
-- `name` (VARCHAR(100), e.g. "Department Manager")
+- `name` (VARCHAR(100), UNIQUE)
+- `description` (TEXT, nullable)
+
+#### 2. `roles` (System Role Catalog)
+- `id` (VARCHAR(36), PK)
+- `role_name` (VARCHAR(100), e.g. "Department Manager")
 - `role_code` (VARCHAR(50), UNIQUE: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_PIC_PROJECT`, `ROLE_DEVELOPER`)
-- `description` (TEXT)
+- `description` (TEXT, nullable)
+- `is_system` (BOOLEAN, default `false`)
 - Note: **PIC** is NOT a static system role; it is a contextual per-application appointment (`applications.pic_id`).
 
-#### 2. `permissions` (Granular Action Catalog — 39 Active Permissions)
+#### 3. `permissions` (Granular Action Catalog — 39 Active Permissions)
 - `id` (VARCHAR(36), PK)
-- `name` (VARCHAR(100))
 - `permission_code` (VARCHAR(100), UNIQUE: e.g. `USER_VIEW`, `APPLICATION_CREATE`, `DOC_SECTION_FILES_UPLOAD`)
-- `module_group` (VARCHAR(50): `FUNCTION`, `PROJECT`, `APPLICATION`, `VERSION`, `APPROVAL`, `DOCS`, `RBAC`)
-- `description` (TEXT)
+- `permission_name` (VARCHAR(150))
+- `module` (VARCHAR(50): `FUNCTION`, `PROJECT`, `APPLICATION`, `VERSION`, `APPROVAL`, `DOCS`, `RBAC`)
+- `type` (VARCHAR(30): `READ`, `WRITE`, `ACTION`)
+- `description` (TEXT, nullable)
 
-#### 3. `role_permissions` (Pivot Table for Runtime PBAC Mutation)
+#### 4. `role_permissions` (Pivot Table for Runtime PBAC Mutation)
 - `id` (VARCHAR(36), PK)
-- `role_id` (VARCHAR(36), FK `roles.id`)
-- `permission_id` (VARCHAR(36), FK `permissions.id`)
+- `role_id` (VARCHAR(36), FK `roles.id`, `onDelete: Cascade`)
+- `permission_id` (VARCHAR(36), FK `permissions.id`, `onDelete: Cascade`)
 - `@@unique([role_id, permission_id])`
 
-#### 4. `users` (User Accounts & Active / Non-Active Status)
+#### 5. `users` (User Accounts, Active/Non-Active Status & Tour Progress)
 - `id` (VARCHAR(36), PK)
 - `function_id` (VARCHAR(36), FK `functions.id` — Home Division)
-- `role_id` (VARCHAR(36), FK `roles.id`)
+- `role_id` (VARCHAR(36), FK `roles.id`, `onDelete: Restrict`)
 - `name` (VARCHAR(150))
 - `email` (VARCHAR(150), UNIQUE)
 - `password` (VARCHAR(255) — pure JS `bcryptjs`)
 - `job_title` (VARCHAR(100), nullable)
 - `status` (VARCHAR(20), default `"ACTIVE"` — supports `"ACTIVE"` and `"INACTIVE"` / `"NON_ACTIVE"`)
+- `completed_tours` (JSON, nullable — persists completed Driver.js product tour keys)
   - **Creation Rule (`POST /users`)**: New user accounts are always created with `status = "ACTIVE"`.
   - **Edit Rule (`PUT /users/:userId`)**: Changing a user's status between `ACTIVE` and `INACTIVE` (`NON_ACTIVE`, or `is_active: boolean`) is performed via Edit User (`PUT /users/:userId`).
   - **0 ms Session Enforcement**: `PermissionCache` tracks `inactiveUserIds` in memory (`PermissionCache.isUserInactive` & `PermissionCache.setUserStatus`). When an account is set to `INACTIVE` in `PUT /users/:userId`, `authGuard` immediately revokes their access (`403 ACCOUNT_DEACTIVATED`) and clears their `kms_token` cookie on their next request.
   - **DTO Response**: `RbacMapper.toUserDto` and `RbacMapper.toAuthResponseDto` return both `status: "ACTIVE" | "INACTIVE"` and `is_active: boolean`. `GET /users` also returns `meta.summary: { total_users, active_users, inactive_users }`.
 
-#### 5. `user_applications` (Pivot: Application Member Scope for Devs / Interns)
+#### 6. `user_applications` (Pivot: Application Member Scope for Devs / Interns)
 - `id` (VARCHAR(36), PK)
 - `user_id` (VARCHAR(36), FK `users.id`)
 - `application_id` (VARCHAR(36), FK `applications.id`)
@@ -147,7 +155,7 @@ erDiagram
 
 ## 4. The 3 Mandatory Middleware Guards Pipeline
 
-Every protected route in KMS **MUST** execute the guards in strict sequence:
+Every protected route in KMS **MUST** execute the guards in strict sequence (note: on `/applications/:appId/...` routes, mount `requireResourceAccess('application')` **before** `requirePermission(CODE)` so `req.appAccess` is hydrated for contextual PIC/Member/Viewer enforcement):
 
 ```mermaid
 flowchart LR
@@ -165,11 +173,15 @@ Enforces strict HttpOnly Cookie verification (`kms_token`).
 ```typescript
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { ApiResponse } from '../utils/api-response';
+import { ApiResponse } from '@/utils/api-response';
+import { AUTH_COOKIE_NAME, getAuthClearCookieOptions } from '@/utils/auth-cookie';
+import { PermissionCache } from '@/utils/permission-cache';
+import { env } from '@/config/env';
 
 export interface UserSession {
   userId: string;
   email: string;
+  name: string;
   roleId: string;
   roleCode: string;
   functionId: string;
@@ -184,18 +196,26 @@ declare global {
 }
 
 export function authGuard(req: Request, res: Response, next: NextFunction) {
-  const token = req.cookies?.kms_token;
+  const token = req.cookies?.[AUTH_COOKIE_NAME];
 
   if (!token) {
-    return ApiResponse.error(res, 'Authentication required. No session cookie found.', 'UNAUTHORIZED', 401);
+    return ApiResponse.error(res, 'Autentikasi diperlukan. Silakan login terlebih dahulu.', 'UNAUTHORIZED', 401);
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as UserSession;
+    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as UserSession & { iat?: number };
+    if (PermissionCache.isUserInactive(decoded.userId)) {
+      res.clearCookie(AUTH_COOKIE_NAME, getAuthClearCookieOptions());
+      return ApiResponse.error(res, 'Akun pengguna Anda telah dinonaktifkan.', 'ACCOUNT_DEACTIVATED', 403);
+    }
+    if (PermissionCache.isTokenStale(decoded.userId, decoded.iat)) {
+      res.clearCookie(AUTH_COOKIE_NAME, getAuthClearCookieOptions());
+      return ApiResponse.error(res, 'Hak akses atau divisi Anda telah diperbarui. Silakan login kembali.', 'SESSION_INVALIDATED', 401);
+    }
     req.user = decoded;
     next();
   } catch (err) {
-    return ApiResponse.error(res, 'Invalid or expired session token.', 'INVALID_TOKEN', 401);
+    return ApiResponse.error(res, 'Sesi login tidak valid atau telah kedaluwarsa.', 'INVALID_TOKEN', 401);
   }
 }
 ```
@@ -207,8 +227,8 @@ Evaluates permissions across ANY module with **0 ms DB overhead** using the in-m
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
-import PermissionCache from '../utils/permission-cache';
-import { ApiResponse } from '../utils/api-response';
+import { PermissionCache } from '@/utils/permission-cache';
+import { ApiResponse } from '@/utils/api-response';
 
 export function requirePermission(permissionCode: string) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -239,8 +259,8 @@ Implements the 4-tier organizational access logic: VP $\rightarrow$ Manager $\ri
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
-import { prisma } from '../config/database';
-import { ApiResponse } from '../utils/api-response';
+import { prisma } from '@/config/database';
+import { ApiResponse } from '@/utils/api-response';
 
 export function requireResourceAccess(targetType: 'project' | 'application') {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -346,7 +366,7 @@ To eliminate repeated DB queries on every request:
 3. `refresh()` invalidates and re-syncs the cache when Super Admin modifies permissions.
 
 ```typescript
-import { prisma } from '../config/database';
+import { prisma } from '@/config/database';
 
 export class PermissionCache {
   private static cache = new Map<string, Set<string>>();
@@ -399,31 +419,34 @@ When Super Admin modifies a role's permissions via `PUT /api/v1/roles/:roleId/pe
 
 ```typescript
 // src/services/role.service.ts
-import { prisma } from '../config/database';
-import PermissionCache from '../utils/permission-cache';
+import { prisma } from '@/config/database';
+import { PermissionCache } from '@/utils/permission-cache';
 
 export async function updateRolePermissions(roleId: string, permissionIds: string[]) {
-  return await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     // 1. Wipe existing role permissions
     await tx.role_permissions.deleteMany({
       where: { role_id: roleId }
     });
 
     // 2. Insert new permission mappings
-    const mappings = permissionIds.map(permId => ({
+    const mappings = permissionIds.map((permId) => ({
       role_id: roleId,
       permission_id: permId
     }));
 
     await tx.role_permissions.createMany({
-      data: mappings
+      data: mappings,
+      skipDuplicates: true
     });
-
-    // 3. Immediately refresh In-Memory Cache in 0 ms
-    await PermissionCache.refresh();
 
     return { success: true, total_granted: mappings.length };
   });
+
+  // 3. Refresh In-Memory Cache AFTER transaction commits (prevents stale reads on rollback)
+  await PermissionCache.refresh();
+
+  return result;
 }
 ```
 
@@ -437,14 +460,20 @@ Returns the user identity and flat array of authorized permission codes:
 ```json
 {
   "success": true,
-  "message": "User session profile retrieved",
+  "message": "Profil sesi pengguna berhasil diambil.",
   "data": {
     "user": {
       "id": "usr-8f33-4b3c",
-      "full_name": "Budi Santoso",
+      "name": "Budi Santoso",
       "email": "budi@perusahaan.com",
-      "role_code": "ROLE_MANAGER",
-      "function_id": "fn-it-digital-001"
+      "role": "ROLE_MANAGER",
+      "role_name": "Department Manager",
+      "division": "IT Digital Development",
+      "function_id": "fn-it-digital-001",
+      "job_title": "Engineering Manager",
+      "status": "ACTIVE",
+      "is_active": true,
+      "completed_tours": ["dashboard"]
     },
     "permissions": [
       "FUNCTION_VIEW",
@@ -474,16 +503,21 @@ All administrative endpoints are guarded exclusively by Guard 1 (`authGuard`) an
 
 | Method | Route | Guards | Description |
 |---|---|---|---|
-| `GET` | `/api/v1/users` | `authGuard`, `requirePermission('USER_VIEW')` | Paginated list of users with search & filters |
-| `POST` | `/api/v1/users` | `authGuard`, `requirePermission('USER_CREATE')` | Create new user account |
+| `PATCH` | `/api/v1/auth/change-password` | `authGuard`, `passwordChangeLimiter` | Change authenticated user's password and reissue JWT cookie |
+| `PATCH` | `/api/v1/auth/tour-progress` | `authGuard`, `standardWriteLimiter` | Persist completed tour key or reset all tours (`users.completed_tours`) |
+| `GET` | `/api/v1/users/options` | `authGuard`, `standardReadLimiter` | Lightweight user selector list for leader/PIC dropdowns |
+| `GET` | `/api/v1/users` | `authGuard`, `requirePermission('USER_VIEW')` | Paginated list of users with search, filters, & `meta.summary` |
+| `POST` | `/api/v1/users` | `authGuard`, `requirePermission('USER_CREATE')` | Create new user account (default `ACTIVE`) |
 | `GET` | `/api/v1/users/:userId` | `authGuard`, `requirePermission('USER_VIEW')` | Get specific user account profile |
-| `PUT` | `/api/v1/users/:userId` | `authGuard`, `requirePermission('USER_UPDATE')` | Update user profile, division, or role |
+| `PUT` | `/api/v1/users/:userId` | `authGuard`, `requirePermission('USER_UPDATE')` | Update user profile, division, role, or `ACTIVE`/`INACTIVE` status |
+| `POST` | `/api/v1/users/:userId/applications` | `authGuard`, `requirePermission('USER_UPDATE')` | Sync user's assigned applications centrally |
 | `DELETE` | `/api/v1/users/:userId` | `authGuard`, `requirePermission('USER_DELETE')` | Deactivate/delete user account |
+| `GET` | `/api/v1/roles/permissions` | `authGuard`, `requirePermission('ROLE_VIEW')` | Fetch active 39-permission catalog grouped by module |
 | `GET` | `/api/v1/roles` | `authGuard`, `requirePermission('ROLE_VIEW')` | List all roles with assigned permissions |
-| `POST` | `/api/v1/roles` | `authGuard`, `requirePermission('ROLE_CREATE')` | Create custom enterprise role (Unified All-in-One: accepts name, code, desc, & permission_codes) |
+| `POST` | `/api/v1/roles` | `authGuard`, `requirePermission('ROLE_CREATE')` | Create custom enterprise role (Unified All-in-One: accepts `role_name`, `role_code`, `description`, & `permission_codes`/`permission_ids`) |
 | `GET` | `/api/v1/roles/:roleId` | `authGuard`, `requirePermission('ROLE_VIEW')` | Get role details and current permissions |
-| `PUT` | `/api/v1/roles/:roleId` | `authGuard`, `requirePermission('ROLE_UPDATE')` | Update role profile (name, desc) and/or permissions simultaneously (Unified All-in-One) |
-| `PUT` | `/api/v1/roles/:roleId/permissions` | `authGuard`, `requirePermission('ROLE_UPDATE_PERMISSIONS')` | Dynamic permission mutation (triggers cache refresh) |
+| `PUT` | `/api/v1/roles/:roleId` | `authGuard`, `requirePermission('ROLE_UPDATE')` | Update role profile and/or permissions simultaneously (Unified All-in-One) |
+| `PUT` | `/api/v1/roles/:roleId/permissions` | `authGuard`, `requirePermission('ROLE_UPDATE_PERMISSIONS')` | Dynamic permission mutation (triggers post-commit cache refresh) |
 | `DELETE` | `/api/v1/roles/:roleId` | `authGuard`, `requirePermission('ROLE_DELETE')` | Delete custom role |
 
 ---

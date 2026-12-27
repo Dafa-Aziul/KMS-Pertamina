@@ -9,136 +9,82 @@ description: >-
 
 ## 1. Search Contract & Parameters
 - **Endpoint**: `GET /api/v1/search?q={keyword}&limit={limitPerCategory}`
-- **Security**: `authGuard`
+- **Security**: `authGuard`, `searchComputeLimiter` + `ResourceScopeHelper` RBAC scoping (`roles` and `users` categories additionally gated by `ROLE_VIEW` / `USER_VIEW`)
 - **Default Limit**: 5 items per category (Maximum 20).
 
 ## 2. Implementation Blueprint (`src/services/search.service.ts`)
 
 ```typescript
-import { prisma } from '../config/database';
+import { prisma } from '@/config/database';
+import { UserSession } from '@/middlewares/auth.middleware';
+import { ResourceScopeHelper } from '@/utils/resource-scope';
 
-export interface GlobalSearchResult {
-  query: string;
-  total_matches: number;
-  results: {
-    applications: Array<{ id: string; name: string; app_code: string; description: string | null; project_name: string }>;
-    projects: Array<{ id: string; name: string; function_name: string }>;
-    features: Array<{ id: string; name: string; complexity: string; version_number: string }>;
-    documents: Array<{ id: string; file_name: string; document_type: string; file_hash: string }>;
-  };
-}
-
-export async function searchGlobal(keyword: string, limitPerCategory = 5): Promise<GlobalSearchResult> {
+export async function globalSearch(user: UserSession, keyword: string, limitPerCategory = 5) {
   const cleanKeyword = keyword.trim();
-  if (!cleanKeyword) {
-    return {
-      query: '',
-      total_matches: 0,
-      results: { applications: [], projects: [], features: [], documents: [] }
-    };
-  }
+  const limit = Math.min(20, Math.max(1, limitPerCategory));
+  const appScope = ResourceScopeHelper.buildApplicationScopeWhere(user);
+  const projectScope = ResourceScopeHelper.buildProjectScopeWhere(user);
 
-  // Execute 4 categorical searches concurrently in parallel
-  const [apps, projs, feats, docs] = await Promise.all([
-    // 1. Applications
+  // Representative version filter (active PUBLISHED, or latest DRAFT/IN_REVIEW if none published)
+  const representativeVersionFilter = {
+    application: appScope,
+    OR: [
+      { is_active: true },
+      {
+        status: { in: ['DRAFT', 'IN_REVIEW'] },
+        application: { versions: { none: { is_active: true } } }
+      }
+    ]
+  };
+
+  // Execute categorical searches concurrently in parallel via Promise.all
+  const [applications, projects, features, documents, functions, roles, users] = await Promise.all([
     prisma.applications.findMany({
       where: {
-        OR: [
-          { application_name: { contains: cleanKeyword } },
-          { description: { contains: cleanKeyword } }
+        AND: [
+          appScope,
+          { OR: [{ application_name: { contains: cleanKeyword } }, { description: { contains: cleanKeyword } }] }
         ]
       },
-      take: limitPerCategory,
-      select: {
-        id: true,
-        application_name: true,
-        description: true,
-        project: { select: { project_name: true } }
-      }
+      take: limit,
+      select: { id: true, application_name: true, application_type: true, development_status: true, description: true, image_url: true, project: { select: { id: true, project_name: true, function: { select: { name: true } } } } }
     }),
-
-    // 2. Projects
     prisma.projects.findMany({
       where: {
-        OR: [
-          { project_name: { contains: cleanKeyword } },
-          { description: { contains: cleanKeyword } }
+        AND: [
+          projectScope,
+          { OR: [{ project_name: { contains: cleanKeyword } }, { description: { contains: cleanKeyword } }] }
         ]
       },
-      take: limitPerCategory,
-      select: {
-        id: true,
-        project_name: true,
-        function: { select: { name: true } }
-      }
+      take: limit,
+      select: { id: true, project_name: true, description: true, image_url: true, function: { select: { id: true, name: true } } }
     }),
-
-    // 3. Features
     prisma.application_features.findMany({
       where: {
-        OR: [
-          { feature_name: { contains: cleanKeyword } },
-          { description: { contains: cleanKeyword } }
-        ]
+        version: representativeVersionFilter,
+        OR: [{ feature_name: { contains: cleanKeyword } }, { description: { contains: cleanKeyword } }]
       },
-      take: limitPerCategory,
-      select: {
-        id: true,
-        feature_name: true,
-        complexity: true,
-        version: { select: { version_number: true } }
-      }
+      take: limit,
+      select: { id: true, feature_name: true, description: true, version: { select: { id: true, version_number: true, status: true, application: { select: { id: true, application_name: true } } } } }
     }),
-
-    // 4. Documents
     prisma.application_documents.findMany({
       where: {
+        version: representativeVersionFilter,
         OR: [
+          { document_name: { contains: cleanKeyword } },
           { file_name: { contains: cleanKeyword } },
-          { document_type: { contains: cleanKeyword } }
+          { category: { contains: cleanKeyword } },
+          { summary: { contains: cleanKeyword } }
         ]
       },
-      take: limitPerCategory,
-      select: {
-        id: true,
-        file_name: true,
-        document_type: true,
-        file_hash: true
-      }
-    })
+      take: limit,
+      select: { id: true, document_name: true, category: true, file_name: true, file_extension: true, file_size: true, file_hash: true, version: { select: { id: true, version_number: true, application: { select: { id: true, application_name: true } } } } }
+    }),
+    // functions, PBAC-guarded roles (ROLE_VIEW), and PBAC-guarded users (USER_VIEW)...
+    ...
   ]);
 
-  const totalMatches = apps.length + projs.length + feats.length + docs.length;
-
-  return {
-    query: cleanKeyword,
-    total_matches: totalMatches,
-    results: {
-      applications: apps.map((a) => ({
-        id: a.id,
-        name: a.application_name,
-        app_code: a.id.slice(0, 8),
-        description: a.description,
-        project_name: a.project.project_name
-      })),
-      projects: projs.map((p) => ({
-        id: p.id,
-        name: p.project_name,
-        function_name: p.function.name
-      })),
-      features: feats.map((f) => ({
-        id: f.id,
-        name: f.feature_name,
-        complexity: f.complexity,
-        version_number: f.version.version_number
-      })),
-      documents: docs.map((d) => ({
-        id: d.id,
-        file_name: d.file_name,
-        document_type: d.document_type,
-        file_hash: d.file_hash
-      }))
-    }
-  };
+  // Note: `complexity` and `document_type` do NOT exist in schema.prisma;
+  // use `feature_name`/`description` for features and `document_name`/`category` for documents.
 }
 ```

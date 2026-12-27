@@ -3,8 +3,9 @@ name: kms-product-tour
 description: >-
   Use this skill when implementing, extending, styling, or debugging the Driver.js Interactive
   Product Tour in the KMS Nuxt 4 frontend, including RBAC/PBAC + Contextual PIC (`user_access`)
-  step filtering, DOM visibility guards, `data-tour` anchor contracts, per-user `localStorage`
-  persistence, Pertamina Corporate popover theming, and auto-start/manual replay lifecycles.
+  step filtering, DOM visibility guards, `data-tour` anchor contracts, hybrid DB (`users.completed_tours`
+  via `PATCH /api/v1/auth/tour-progress`) + `localStorage` fallback persistence, Pertamina Corporate popover
+  theming, and auto-start/manual replay lifecycles.
 ---
 
 # KMS Interactive Product Tour Runbook (`kms-product-tour`)
@@ -20,13 +21,13 @@ The KMS Product Tour runs strictly on the browser (`import.meta.client`) inside 
 ```mermaid
 flowchart LR
     PAGE["Route / Page Loaded\n(isLoading === false)"] --> CTX["Build TourContext\n(useAuth + app.user_access + versionStatus)"]
-    CTX --> GUARD{"Auto-start Eligible?\n(not seen in localStorage\n& no active modal)"}
+    CTX --> GUARD{"Auto-start Eligible?\n(not in completed_tours / localStorage\n& no active modal)"}
     GUARD -->|No| IDLE["Wait for Manual Trigger\n(Header ? Button)"]
     GUARD -->|Yes| FILTER["Filter Tour Registry\n1. when(ctx) === true\n2. DOM rect > 0x0"]
     IDLE -->|User Clicks ?| FILTER
     FILTER -->|>= 1 Valid Step| DRIVER["driver({ ... }).drive()"]
     FILTER -->|0 Valid Steps| ABORT["Skip Silently"]
-    DRIVER -->|Complete / Close / Skip| SAVE["Mark Seen in localStorage\nkms_tour_seen_v1:userId:tourKey"]
+    DRIVER -->|Complete / Close / Skip| SAVE["Sync to DB (PATCH /auth/tour-progress)\n& Cache localStorage kms_tour_seen_v1:userId:tourKey"]
     ROUTE["Route Change\n(route.fullPath)"] --> CLEANUP["Destroy Active Driver Instance"]
 ```
 
@@ -38,7 +39,7 @@ flowchart LR
 |---|---|
 | `frontend/app/types/tour.ts` | Defines `TourKey`, `TourContext`, and `TourStepDefinition` interfaces. |
 | `frontend/app/config/tours.ts` | Central declarative registry of tour steps across all 9 contextual pages + `global` fallback. |
-| `frontend/app/composables/useProductTour.ts` | Singleton `driver.js` controller, RBAC + DOM visibility filter, `localStorage` persistence, auto-start watcher, manual replay, and route-change cleanup. |
+| `frontend/app/composables/useProductTour.ts` | Singleton `driver.js` controller, RBAC + DOM visibility filter, hybrid DB (`PATCH /auth/tour-progress`) + `localStorage` persistence, auto-start watcher, manual replay, and route-change cleanup. |
 | `frontend/app/assets/css/main.css` | Imports `driver.js/dist/driver.css` and defines `.kms-driver-popover` Pertamina Corporate theme overrides. |
 | `frontend/app/components/layout/Header.vue` | Hosts the `?` (`HelpCircle`) replay button and the `"Reset Semua Panduan"` (`RotateCcw`) action inside the Profile dropdown. |
 
@@ -99,7 +100,7 @@ export interface TourStepDefinition {
 
 1. **Zero Hardcoded Role Locks for Administrative Modules:**
    - Never gate `functions`, `roles`, `users`, `projects`, or `audit` tour steps purely on `role === 'ROLE_SUPER_ADMIN'`.
-   - Always evaluate `ctx.isSuperAdmin || ctx.hasPermission('PERMISSION_CODE')` matching `Sidebar.vue` and `middleware/permission.global.ts` (`FUNCTION_VIEW`, `FUNCTION_CREATE`, `manage_roles`, `ROLE_CREATE`, `manage_users`, `USER_CREATE`, `PROJECT_CREATE`, `APPLICATION_CREATE`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`).
+   - Always evaluate `ctx.isSuperAdmin || ctx.hasPermission('PERMISSION_CODE')` matching `Sidebar.vue` and `middleware/permission.global.ts` (`FUNCTION_VIEW`, `FUNCTION_CREATE`, `ROLE_VIEW`, `ROLE_CREATE`, `USER_VIEW`, `USER_CREATE`, `PROJECT_CREATE`, `APPLICATION_CREATE`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`).
 2. **Contextual PIC vs Member vs View-Only on `/applications/[id]`:**
    - Evaluate `ctx.appUserAccess` (`can_submit_version`, `can_manage_members`, `can_create_version`, `is_pic`) and `ctx.isVersionEditable` (`DRAFT` or `REJECTED`).
    - Use dynamic `title`/`description` functions so PIC/Super Admin read action-oriented guidance while View-Only/Auditor/VP users read inspection/export guidance.
@@ -149,19 +150,19 @@ All tour selectors **MUST** use dedicated `data-tour="..."` attributes instead o
 
 ## 5. Lifecycle, Triggering & Persistence Rules
 
-1. **Persistence Key Schema (`localStorage`)**:
-   - Format: `kms_tour_seen_v1:<userId>:<tourKey>` (value `'1'`).
-   - Keyed by `user.id` so switching accounts in the same browser keeps onboarding state isolated per user.
+1. **Hybrid Persistence (`users.completed_tours` DB + `localStorage` Cache)**:
+   - **Database (Primary):** Persisted per user in `users.completed_tours` (`Json?`) via `PATCH /api/v1/auth/tour-progress` (`{ action: 'complete', tour_key }` or `{ action: 'reset' }`) and hydrated from `GET /api/v1/auth/me` (`user.completed_tours: string[]`).
+   - **Local Cache (`localStorage`):** Format `kms_tour_seen_v1:<userId>:<tourKey>` (value `'1'`), keyed by `user.id` so switching accounts in the same browser keeps onboarding state isolated per user and acts as instant offline/fallback cache.
    - Marked as seen inside `driver.js` `onDestroyed` hook — covers completion (`Selesai`), `X` close, `Escape`, and overlay click.
 2. **Auto-Start Timing & Guards (`triggerAutoTour`)**:
-   - Only run when `import.meta.client` is true, `user.value?.id` is present, and `localStorage` does not have the key.
+   - Only run when `import.meta.client` is true, `user.value?.id` is present, and the `tourKey` is not present in `user.completed_tours` or `localStorage`.
    - Pages **MUST** invoke `triggerAutoTour(tourKey, context)` only after initial data loading settles (`!isLoading` / `app` loaded), followed by `await nextTick()` and a short settle delay (~450ms) so skeletons are never highlighted.
    - Abort auto-start if an overlay/modal (`[role="dialog"]`, `.kms-modal-panel`) is currently open or if the document is already running another tour.
 3. **Route-Change Cleanup**:
    - Watch `route.fullPath` (or call `destroyActiveTour()` on navigation) so an active popover/overlay never leaks across pages.
 4. **Manual Replay & Reset**:
    - Header `?` button resolves the active `tourKey` from `route.path` (falling back to `'global'` on routes like `/notifications`) and calls `startTour(tourKey, currentContext, { force: true })`.
-   - Profile dropdown `"Reset Semua Panduan"` removes all `kms_tour_seen_v1:<userId>:*` keys from `localStorage` and shows a confirmation toast.
+   - Profile dropdown `"Reset Semua Panduan"` sends `PATCH /api/v1/auth/tour-progress` (`{ action: 'reset' }`), removes all `kms_tour_seen_v1:<userId>:*` keys from `localStorage`, and shows a confirmation toast.
 
 ---
 

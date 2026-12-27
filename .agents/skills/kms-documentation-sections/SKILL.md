@@ -8,26 +8,24 @@ description: >-
 # KMS 10 Documentation Sections Management Runbook
 
 ## 1. Golden Rule 1: The Immutability Pre-Check
-Before executing **ANY** create, update, or delete operation on any documentation section, the service **MUST** check the target version status:
+Before executing **ANY** create, update, or delete operation on any documentation section, the service **MUST** check the target version status using `VersionHelper.verifyEditableVersion(appId, versionId, tx, true)` (which locks the row with `FOR UPDATE` and allows **both `DRAFT` and `REJECTED`** versions, blocking `IN_REVIEW` and `PUBLISHED`):
 
 ```typescript
-const version = await prisma.application_versions.findUnique({
-  where: { id: versionId },
-  select: { status: true }
-});
+import { VersionHelper } from '@/helpers/version.helper';
+import { VERSION_STATUS } from '@/constants/status';
+import { AppError } from '@/utils/app-error';
 
-if (!version) {
-  const error: any = new Error('Versi aplikasi tidak ditemukan.');
-  error.statusCode = 404;
-  error.errorConstant = 'VERSION_NOT_FOUND';
-  throw error;
+// Inside VersionHelper.verifyEditableVersion(appId, versionId, db = prisma, lock = false):
+if (lock) {
+  await db.$queryRaw`SELECT id FROM application_versions WHERE id = ${versionId} FOR UPDATE`;
 }
+const version = await this.verifyVersionExists(appId, versionId, db);
 
-if (version.status !== 'DRAFT') {
-  const error: any = new Error('Dokumentasi hanya dapat dimodifikasi ketika versi berstatus DRAFT.');
-  error.statusCode = 422;
-  error.errorConstant = 'IMMUTABLE_VERSION';
-  throw error;
+if (version.status !== VERSION_STATUS.DRAFT && version.status !== VERSION_STATUS.REJECTED) {
+  throw AppError.unprocessable(
+    'IMMUTABLE_VERSION',
+    `Dokumentasi versi '${version.version_number}' terkunci dan tidak dapat diubah karena sedang ditinjau atau sudah dipublikasikan.`
+  );
 }
 ```
 
@@ -50,21 +48,35 @@ if (version.status !== 'DRAFT') {
 For 1:N sections (e.g. updating the full list of tech stacks or links during a save), wrap deletion and re-creation in a transaction:
 
 ```typescript
-export async function updateTechStack(versionId: string, items: Array<{ tech_category: string; tech_name: string; version_string?: string }>) {
+export async function updateTechStack(
+  appId: string,
+  versionId: string,
+  items: Array<{ category: string; technology_name: string; value?: string | null }>
+) {
   return await prisma.$transaction(async (tx) => {
-    // 1. Verify DRAFT immutability
-    const version = await tx.application_versions.findUnique({ where: { id: versionId } });
-    if (version?.status !== 'DRAFT') throw new Error('IMMUTABLE_VERSION');
+    // 1. Verify DRAFT or REJECTED immutability with row lock
+    await VersionHelper.verifyEditableVersion(appId, versionId, tx, true);
 
     // 2. Remove existing entries
-    await tx.application_technology_stack.deleteMany({ where: { version_id: versionId } });
-
-    // 3. Batch insert new entries
-    await tx.application_technology_stack.createMany({
-      data: items.map(item => ({ ...item, version_id: versionId }))
+    await tx.application_technology_stack.deleteMany({
+      where: { application_version_id: versionId }
     });
 
-    return await tx.application_technology_stack.findMany({ where: { version_id: versionId } });
+    // 3. Batch insert new entries
+    if (items.length > 0) {
+      await tx.application_technology_stack.createMany({
+        data: items.map((item) => ({
+          application_version_id: versionId,
+          category: item.category,
+          technology_name: item.technology_name,
+          value: item.value ?? null
+        }))
+      });
+    }
+
+    return await tx.application_technology_stack.findMany({
+      where: { application_version_id: versionId }
+    });
   });
 }
 ```

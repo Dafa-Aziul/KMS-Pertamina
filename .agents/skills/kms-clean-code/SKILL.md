@@ -22,17 +22,23 @@ To prevent `src/services/*.service.ts` from becoming bloated 600-line files, str
 2. **`src/helpers/*.helper.ts` (Shared / Heavy Business Sub-Routines)**
    - `src/helpers/approval.helper.ts` (`ApprovalHelper`): Multi-tier sequence calculation (`getCurrentCycleApprovedTiers`, `determineNextPendingTier`, `canUserApproveTier`, `verifyApproverAuthority`).
    - `src/helpers/version.helper.ts` (`VersionHelper`): Immutability guard (`verifyEditableVersion`) and 10-section batch `createMany` deep-cloning (`deepCloneVersionSections`).
-   - `src/helpers/rbac.helper.ts` (`RbacHelper`): Permission ID/code resolution (`resolvePermissionIds`) & project scope checks (`hasFullProjectScope`).
+   - `src/helpers/version-diff.helper.ts` (`VersionDiffHelper`): Cross-version structured diff computation.
+   - `src/helpers/rbac.helper.ts` (`RbacHelper`): Permission ID/code resolution (`resolvePermissions`) & `user_access` builder (`buildUserApplicationAccess`).
+   - `src/helpers/notification.helper.ts` (`NotificationHelper`): 12-type post-commit DB + SSE notification dispatcher.
+   - `src/helpers/ai-ingestion.helper.ts` & `src/helpers/ai-rag.helper.ts`: AI RAG indexing, chunking, retrieval, and guardrails.
+   - `src/helpers/auto-doc.helper.ts`, `soldes-import.helper.ts`, `kms-doc-export.helper.ts`, `section-sync.helper.ts`: Auto-Doc / SolDes / Export sidecar orchestration helpers.
 3. **`src/mappers/*.mapper.ts` (Domain-Separated DTO / JSON Response Formatters)**
    - `src/mappers/project.mapper.ts` (`ProjectMapper`): `toFunctionDto`, `toProjectDto`.
    - `src/mappers/application.mapper.ts` (`ApplicationMapper`): `toApplicationDto`, `toVersionDto`, `toFeatureDto`, `toDocumentDto` (converts `BigInt` `file_size` to `Number`).
    - `src/mappers/approval.mapper.ts` (`ApprovalMapper`): `toApprovalLogDto`, `toPendingInboxItemDto`, `mapGroupByCount`.
    - `src/mappers/rbac.mapper.ts` (`RbacMapper`): `toAuthResponseDto`, `toUserDto`, `toRoleDto`.
+   - `src/mappers/notification.mapper.ts` (`NotificationMapper`): `toNotificationDto`.
 4. **`src/utils/*.ts` (Pure Technical Utilities & `AppError`)**
    - `src/utils/app-error.ts` (`AppError`): Strongly-typed HTTP exception class (`AppError.badRequest`, `AppError.unauthorized`, `AppError.forbidden`, `AppError.notFound`, `AppError.conflict`, `AppError.unprocessable`).
    - `src/utils/resource-scope.ts` (`ResourceScopeHelper`): Centralized Prisma `where` clause builders for 4-tier & assignment-driven scoping.
-   - `src/utils/file-hash.ts`: Streaming SHA-256 (`calculateFileHash`) and post-commit safe file cleanup (`deleteFileSafe`, `deleteDirectorySafe`).
+   - `src/utils/file-hash.ts`: Streaming SHA-256 (`calculateFileHash`), `copyVersionFiles`, `resolveSafeStoragePath`, and safe file cleanup (`deleteFileSafe`, `deleteDirectorySafe`).
    - `src/utils/crypto-integrity.ts`: Canonical JSON SHA-256 & HMAC-SHA256 snapshot signer.
+   - `src/utils/auth-cookie.ts`, `permission-cache.ts`, `sse-manager.ts`, `sidecar-job-store.ts`, `platform-guide-loader.ts`, `ai-provider.ts`, `ai-queue.ts`, `ai-cache.ts`, `ai-audit-logger.ts`, `vector-store.ts`.
 
 ---
 
@@ -66,7 +72,7 @@ To prevent `src/services/*.service.ts` from becoming bloated 600-line files, str
 * **Symptom**: A service file has `private static createError(...)`, `private static format...Dto(...)`, and 150-line helper methods mixed with core business logic.
 * **Refactoring Recipe**:
   1. Replace all `createError` or `const error: any = new Error(...)` with `AppError` from `@/utils/app-error`.
-  2. Move DTO mapping into `DtoHelper` (`@/helpers/dto.helper`).
+  2. Move DTO mapping into domain-separated mappers in `src/mappers/` (`@/mappers`).
   3. Move domain calculation helpers into `@/helpers/<domain>.helper`.
 
 ### Smell 3: Pyramid of Doom (Nested If/Else)
@@ -126,6 +132,6 @@ When refactoring or adding new features:
    ```
 2. **Review Checklist**:
    - Are all imports using `@/*` path aliases (zero `./` or `../`)?
-   - Are DTO mappers and domain helpers placed in `src/helpers/` instead of `src/services/`?
+   - Are DTO mappers placed in `src/mappers/` and domain helpers in `src/helpers/` instead of `src/services/`?
    - Is `AppError` used everywhere instead of untyped `new Error(...)`?
    - Are all user-facing messages in **Bahasa Indonesia**?

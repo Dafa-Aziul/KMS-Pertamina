@@ -6,12 +6,12 @@ Any code modification that violates these rules is considered a **CRITICAL SYSTE
 * A version with status `PUBLISHED` is **PERMANENTLY LOCKED / READ-ONLY**.
 * **NEVER** write an update endpoint or allow mutations on any documentation section belonging to a `PUBLISHED` version.
 * All modifications to existing applications **MUST** occur through the `addVersion` cloning mechanism (with explicit SemVer string and change note).
-* **Single Pipeline Constraint**: An application can have at most **ONE non-published version (`DRAFT` or `IN_REVIEW`)** at any given time to eliminate documentation merge conflicts.
+* **Single Pipeline Constraint**: An application can have at most **ONE non-published version (`DRAFT`, `IN_REVIEW`, or `REJECTED`)** at any given time to eliminate documentation merge conflicts.
 * **Auto-Init v1.0.0**: `POST /applications` automatically initializes Version `1.0.0` in `DRAFT` status and registers `pic_id` to `user_applications`.
 
 ### Golden Rule 2: Multi-Tier Approval Chain Sequence (Strict Assignment & Strict Audit)
 * Approval progression must follow this exact order:
-  $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow \text{Tier 3: MANAGER} \longrightarrow \text{Tier 4: VP}$$
+  $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: PIC\_PROJECT} \longrightarrow \text{Tier 3: MANAGER} \longrightarrow \text{Tier 4: VP}$$
 * **Submission (`POST .../submit`)**: Allowed for `ROLE_SUPER_ADMIN`, `app.pic_id`, `project.pic_project_id`, or assigned app members (`user_applications`). Must validate both 10-section completeness AND approval-chain assignee completeness up to `approval_tier_target` (`422 INCOMPLETE_APPROVAL_CHAIN` if any required slot is unassigned). Sets status to `IN_REVIEW` **without** auto-approving Tier 1 (`PIC`) and notifies Tier 1 (`PIC`).
 * **Strict Assignment Authority (Hardcoded)**: Tier approval authority is hardcoded via explicit assignee match ONLY (`app.pic_id`, `project.pic_project_id`, `project.manager_id`, `project.vp_id`) — **no** `APPROVAL_ACTION_*` PBAC checks, **no** division/function role fallback, and **no `ROLE_SUPER_ADMIN` bypass**.
 * **Approval Inbox (`/approvals`)**: Menu is visible to all logged-in users; `GET /approvals/pending` filters items strictly to versions where the user is in the active approval chain (`SUPER_ADMIN` may monitor all `IN_REVIEW` items read-only in `mode=all_in_review`).

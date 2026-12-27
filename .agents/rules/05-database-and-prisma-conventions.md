@@ -20,9 +20,10 @@ All database operations and models in KMS **MUST** adhere to the following rules
   - Feature sub-entities (`feature_flows`, `feature_screens`, `role_feature_access`).
 * **Protected Entities (`onDelete: Restrict`)**:
   - `functions` cannot be deleted if projects or users are linked.
-  - `roles` cannot be deleted if users or permissions are assigned.
+  - `roles` cannot be deleted if `users` are assigned (`users.role` is `onDelete: Restrict`; `role_permissions` uses `onDelete: Cascade`).
 * **Optional References (`onDelete: SetNull`)**:
   - Approver / creator assignments in `projects` (`pic_project_id`, `manager_id`, `vp_id`).
+  - `applications.pic_id` and `notifications.actor_id`.
 
 ---
 

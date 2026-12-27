@@ -30,7 +30,7 @@ export class ApiResponse {
 ---
 
 ## 2. Standardized Pagination Helper
-* All listing endpoints (`GET /applications`, `GET /projects`, `GET /functions`, `GET /users`, etc.) **MUST** parse query parameters via `parsePaginationParams(req.query)` and return `{ items, meta: buildPaginationMeta(...) }`.
+* All listing endpoints (`GET /applications`, `GET /projects`, `GET /functions`, `GET /users`, etc.) **MUST** parse query parameters via `parsePaginationParams(req.query, defaultSortBy, allowedSortFields)` (passing an explicit `allowedSortFields` whitelist so arbitrary `sortBy` keys cannot reach Prisma `orderBy`) and return `{ items, meta: buildPaginationMeta(...) }`.
 * Database queries in services **MUST** execute `prisma.model.findMany(...)` and `prisma.model.count(...)` concurrently using `Promise.all` to optimize MySQL throughput.
 * Limits: Default `limit: 10`, Maximum `limit: 100` items per page.
 * Case-insensitive multi-column search (`where.OR = [ ... { contains: search } ]`) across text fields.

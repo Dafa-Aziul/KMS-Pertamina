@@ -19,82 +19,94 @@ When a new application is created in KMS:
 ## 1. Preconditions & Validation for `addVersion`
 - Ensure caller has permission `VERSION_CREATE`.
 - Ensure caller has resource access to the target application (`requireResourceAccess('application')`).
-- **Single Pipeline Constraint (Pencegahan Konflik Dokumen)**: Verify that **NO** version with status `DRAFT` or `IN_REVIEW` currently exists for this application. If an active draft exists, reject with `400 ACTIVE_DRAFT_EXISTS` (*"Aplikasi ini masih memiliki versi berjalan (DRAFT atau IN_REVIEW). Harap selesaikan atau batalkan versi tersebut terlebih dahulu."*).
+- **Single Pipeline Constraint (Pencegahan Konflik Dokumen)**: Lock the parent application row (`SELECT id FROM applications WHERE id = ${appId} FOR UPDATE`) inside `prisma.$transaction` and verify that **NO** version with status `DRAFT`, `IN_REVIEW`, or `REJECTED` currently exists for this application. If an active draft/review/rejected version exists, reject with `400 ACTIVE_DRAFT_EXISTS` (*"Aplikasi ini masih memiliki versi '...' yang sedang berjalan. Harap selesaikan versi tersebut terlebih dahulu sebelum membuat versi baru."*).
 - **Manual SemVer Input**: User/PIC explicitly inputs `version_number` (e.g. `1.1.0` or `2.0.0`) and `change_note`.
 - Verify the new version string is unique for this application (`uq_app_version`).
 - Locate the source version to clone from (the currently active `PUBLISHED` version where `is_active = true`).
 
-## 2. The 10 Documentation Sections to Clone
-The cloning process **MUST** copy records across all 10 documentation sections atomically:
-1. `application_about` (Description, vision, architecture overview)
-2. `application_information` (Metadata, category, tier target)
-3. `application_links` (Repository, staging, production, docs URLs)
-4. `application_roles` (Business and technical roles)
-5. `application_features` (Functional capabilities)
-6. `application_architecture` (Diagrams, sequence flows, tech diagrams)
-7. `application_technology_stack` (Languages, frameworks, databases, libraries)
-8. `application_history` (Changelog, release milestones)
-9. `application_teams` (Assigned members, PIC, contributors)
-10. `application_documents` (Attached specification documents, diagrams, checksums)
+## 2. The 10 Documentation Sections to Clone (13 Related Child Tables)
+The cloning process (`VersionHelper.deepCloneVersionSections`) **MUST** copy records across all 10 documentation sections atomically using pre-generated UUIDs and batch `createMany` (zero N+1 loops), followed by `copyVersionFiles(appId, sourceVersionId, newVersionId)` after the transaction commits:
+1. `application_about` (`about`) — Overview, objective, target user
+2. `application_information` (`information`) — Operational & PREMCO metadata
+3. `application_links` (`links`) — Repository, staging, production, docs URLs
+4. `application_roles` (`roles`) + `application_role_attachments` (`role_attachments`) — Roles & Use Case diagrams
+5. `application_features` (`features`) + `feature_flows` (`flows`) + `feature_screens` (`screens`) + `role_feature_access` (`role_accesses`)
+6. `application_architecture_layers` (`layers`) + `application_architecture_diagrams` (`architecture_diagrams`)
+7. `application_technology_stack` (`tech_stacks`) — Categories, technology names, values
+8. `application_development_history` (`history`) — Changelog & release milestones
+9. `application_team_developers` (`team`) — Assigned members & PREMCO cover team roles
+10. `application_documents` (`documents`) — Attached files, checksums, & versioned paths
 
-## 3. Atomic Transaction Flow (`prisma.$transaction`)
+## 3. Atomic Transaction Flow (`prisma.$transaction` + `VersionHelper.deepCloneVersionSections`)
 
 ```typescript
-export async function addVersion(applicationId: string, versionNumber: string, userId: string) {
-  return await prisma.$transaction(async (tx) => {
-    // 1. Fetch current active published version
-    const activeVersion = await tx.application_versions.findFirst({
-      where: { application_id: applicationId, is_active: true },
+import { prisma } from '@/config/database';
+import { VERSION_STATUS } from '@/constants/status';
+import { VersionHelper } from '@/helpers/version.helper';
+import { copyVersionFiles } from '@/utils/file-hash';
+
+export async function addVersion(appId: string, versionNumber: string, userId: string) {
+  let sourceVersionIdToCopy: string | null = null;
+
+  const createdVersion = await prisma.$transaction(async (tx) => {
+    // 1. Pessimistic row lock on parent application to enforce Single Pipeline
+    await tx.$queryRaw`SELECT id FROM applications WHERE id = ${appId} FOR UPDATE`;
+
+    const activePipeline = await tx.application_versions.findFirst({
+      where: {
+        application_id: appId,
+        status: { in: [VERSION_STATUS.DRAFT, VERSION_STATUS.IN_REVIEW, VERSION_STATUS.REJECTED] }
+      }
+    });
+    if (activePipeline) {
+      throw AppError.badRequest('ACTIVE_DRAFT_EXISTS', 'Aplikasi masih memiliki versi berjalan.');
+    }
+
+    // 2. Fetch active source version with all relations
+    const sourceVersion = await tx.application_versions.findFirst({
+      where: { application_id: appId, is_active: true },
       include: {
-        application_about: true,
-        application_information: true,
-        application_links: true,
-        application_roles: true,
-        application_features: true,
-        application_architecture: true,
-        application_technology_stack: true,
-        application_history: true,
-        application_teams: true,
-        application_documents: true,
+        about: true,
+        information: true,
+        links: true,
+        roles: true,
+        role_attachments: true,
+        features: { include: { flows: true, screens: true, role_accesses: true } },
+        layers: true,
+        architecture_diagrams: true,
+        tech_stacks: true,
+        history: true,
+        team: true,
+        documents: true
       }
     });
 
-    if (!activeVersion) {
-      throw new Error('Active source version not found for cloning');
-    }
-
-    // 2. Create new version container in DRAFT state
+    // 3. Create new version container in DRAFT state
     const newVersion = await tx.application_versions.create({
       data: {
-        application_id: applicationId,
+        application_id: appId,
         version_number: versionNumber,
-        status: 'DRAFT',
+        status: VERSION_STATUS.DRAFT,
         is_active: false,
         created_by: userId
       }
     });
 
-    // 3. Clone child rows for all 10 sections
-    // Note: Strip old IDs, foreign keys, timestamps, and set version_id = newVersion.id
-    if (activeVersion.application_about) {
-      const { id, created_at, updated_at, version_id, ...aboutData } = activeVersion.application_about;
-      await tx.application_about.create({
-        data: { ...aboutData, version_id: newVersion.id }
-      });
+    // 4. Batch deep-clone all sections using pre-generated UUIDs & createMany (no N+1 loops)
+    if (sourceVersion) {
+      sourceVersionIdToCopy = sourceVersion.id;
+      await VersionHelper.deepCloneVersionSections(tx, sourceVersion, newVersion.id);
     }
-
-    // Clone array sections (links, roles, features, tech stack, documents, etc.)
-    for (const link of activeVersion.application_links) {
-      const { id, created_at, updated_at, version_id, ...linkData } = link;
-      await tx.application_links.create({
-        data: { ...linkData, version_id: newVersion.id }
-      });
-    }
-
-    // Repeat for remaining sections...
 
     return newVersion;
   });
+
+  // 5. Copy physical public & private version files AFTER commit
+  if (sourceVersionIdToCopy) {
+    await copyVersionFiles(appId, sourceVersionIdToCopy, createdVersion.id);
+  }
+
+  return createdVersion;
 }
 ```
 
