@@ -17,7 +17,10 @@ export class VersionHelper {
     return version;
   }
 
-  static async verifyEditableVersion(appId: string, versionId: string, db: any = prisma) {
+  static async verifyEditableVersion(appId: string, versionId: string, db: any = prisma, lock = false) {
+    if (lock) {
+      await db.$queryRaw`SELECT id FROM application_versions WHERE id = ${versionId} FOR UPDATE`;
+    }
     const version = await this.verifyVersionExists(appId, versionId, db);
 
     if (version.status !== VERSION_STATUS.DRAFT && version.status !== VERSION_STATUS.REJECTED) {

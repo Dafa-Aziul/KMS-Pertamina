@@ -1,4 +1,4 @@
-   # 🏢 Knowledge Management System (KMS) — Pertamina
+# 🏢 Knowledge Management System (KMS) — Pertamina
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-v20+-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -92,11 +92,20 @@ APPLICATION VERSION (Snapshot container: DRAFT -> IN_REVIEW -> PUBLISHED)
 6. **Omnibox Global Search Engine**
    - Pencarian cepat terpadu secara konkuren melintasi Applications, Projects, Features, dan Documents.
 
-7. **Hybrid RAG AI Knowledge Assistant (LanceDB + Gemini API + SSE Streaming)**
-   - Tanya-jawab cerdas berbasis 10 seksi dokumentasi database dan berkas lampiran fisik (PDF/DOCX).
+7. **Hybrid RAG AI Knowledge Assistant (LanceDB + Gemini/OpenRouter + SSE Streaming)**
+   - Tanya-jawab cerdas berbasis 10 seksi dokumentasi database, berkas lampiran fisik (PDF/DOCX), dan panduan resmi fitur platform (`docs/platform-guide/*.md`).
    - Keamanan ketat berbasis peran (*Strict Zero-Trust RBAC*): Menjamin 0% kebocoran data antar divisi/aplikasi dengan menyaring vektor via `ResourceScopeHelper`.
    - Aliran teks *real-time* via Server-Sent Events (SSE) dengan kartu sitasi bernomor `[1]`, `[2]` yang dapat diklik langsung (*deep-linked*) menuju tab aplikasi terkait.
-   - Pertahanan 3 lapis (*3-Layer Guardrails*): Cosine similarity gate (`>= 0.55`), penolakan permintaan koding/OOT, dan mitigasi pembajakan prompt (*XML Sandboxing*).
+   - Pertahanan 3 lapis (*3-Layer Guardrails*): Cosine similarity gate (`>= 0.40` cloud Gemini / `>= 0.05` local fallback), penolakan permintaan koding/OOT, dan mitigasi pembajakan prompt (*XML Sandboxing*).
+
+8. **Auto Document Generator, SolDes Import, & KMS 10-Section Export (`auto_doc/`)**
+   - Terintegrasi dengan sidecar Python FastAPI (`auto_doc/`) untuk menghasilkan **SDD & UAT `.docx`** standar PREMCO serta bundel `.drawio.zip` dari repository GitHub/ZIP (`POST .../documents/auto-generate`).
+   - **SolDes Import**: Ekstraksi berkas `.pdf`/`.docx` SolDes (maks 100 MB) menjadi preview 10 seksi & pemetaan gambar sebelum diterapkan ke database secara atomik.
+   - **KMS 10-Section Export**: Ekspor snapshot 10 seksi KMS ke `.docx` (`AI_ENRICHED` atau `DIRECT_EXPORT` 0-LLM, termasuk unduhan read-only pada versi `PUBLISHED`).
+
+9. **Version Compare & Interactive Product Tour (Driver.js)**
+   - Perbandingan perbedaan antarversi secara visual (`GET .../versions/compare` + `VersionDiffBanner.vue`).
+   - Tur panduan interaktif RBAC-aware berbasis Driver.js dengan persistensi progres di database (`users.completed_tours` via `PATCH /api/v1/auth/tour-progress`).
 
 ---
 
@@ -110,7 +119,7 @@ APPLICATION VERSION (Snapshot container: DRAFT -> IN_REVIEW -> PUBLISHED)
 - **AI & Vector Engine**: [Google Gemini API](https://ai.google.dev/) (`@google/genai`), [LanceDB Embedded](https://lancedb.com/) (`@lancedb/lancedb` in-process, zero Docker), `unpdf`, `mammoth`
 - **Keamanan**: `bcryptjs` (hashing password), `jsonwebtoken` (HttpOnly JWT Cookie), `helmet`, `cors`, `express-rate-limit`
 - **Upload & Hashing**: `multer` dengan verifikasi *streaming SHA-256 checksum*
-- **Dokumentasi API**: Swagger UI Express (`swagger-ui-express` & `yamljs`)
+- **Dokumentasi API**: Swagger UI Express (`swagger-ui-express`, aktif hanya pada `NODE_ENV !== 'production'`)
 
 ### 4-Pillar Clean Architecture
 Struktur backend memisahkan tanggung jawab kode secara modular:
@@ -131,22 +140,36 @@ KMS-Pertamina/
 ├── backend/                  # Source code Backend API (Node.js, Express, Prisma)
 │   ├── src/                  # Controllers, Services, Helpers, Mappers, Routes, Middlewares
 │   ├── prisma/               # schema.prisma, migrations/, seed.ts
-│   ├── tests/                # Automated 6-phase test suite (run-phases.ts)
+│   ├── tests/                # 6-phase E2E runner (run-phases.ts) + unit/security tests
 │   ├── storage/              # Local storage direktori upload (public/ & private/)
 │   ├── scripts/              # Build alias resolver (resolve-paths.js)
 │   ├── package.json          # Dependencies & build scripts backend
 │   ├── tsconfig.json         # Konfigurasi TypeScript backend
-│   └── .env.example          # Template konfigurasi environment backend
+│   ├── .env.example          # Template konfigurasi environment backend
+│   └── README.md             # Dokumentasi teknis & setup backend
 │
-├── frontend/                 # Workspace khusus Frontend (React / Vite / Next.js)
-│   └── README.md             # Panduan setup & integrasi frontend untuk rekan developer
+├── frontend/                 # Aplikasi SPA Frontend (Nuxt 4 + Vue 3.5 + Tailwind CSS)
+│   ├── app/                  # 14 pages, components, 18 composables, middleware, utils
+│   ├── tests/                # Frontend unit tests (node --test tests/*.test.ts)
+│   ├── nuxt.config.ts        # Konfigurasi Nuxt 4 SPA (ssr: false)
+│   └── README.md             # Panduan setup, struktur, & testing frontend
+│
+├── auto_doc/                 # Python FastAPI Sidecar Auto-Document Generator (SDD, UAT, SolDes Import/Export)
+│   ├── app/                  # FastAPI routes, Tree-sitter parser, dual-LLM, BPMN 2.0/PlantUML renderer, templates
+│   ├── tools/                # Binary lokal plantuml.jar (di-gitignore)
+│   ├── requirements.txt      # Dependencies Python sidecar
+│   ├── .env.example          # Template konfigurasi environment sidecar
+│   ├── README.md             # Panduan setup & daftar endpoint sidecar
+│   └── ARCHITECTURE.md       # Kontrak A/B, DocumentMetadata, & arsitektur renderer
 │
 ├── docs/                     # Pusat Dokumentasi Bersama
 │   ├── AI_CHATBOT_ARCHITECTURE.md # Master arsitektur 7-layer RAG & panduan AI Assistant
-│   └── frontend/             # 32 berkas panduan lengkap integrasi API & UI
-│       ├── endpoints/        # Spesifikasi 15 controller REST & SSE API (termasuk ai.md)
-│       ├── flows/            # 12 alur sequence integrasi (termasuk 12-ai-chatbot-assistant.md)
-│       ├── 00-api-client.md  # Setup Axios/Fetch (credentials: 'include')
+│   ├── REFACTOR_PLAN.md      # Rencana & status refactoring serta security hardening
+│   ├── platform-guide/       # 10 panduan fitur pengguna (di-index oleh AI RAG)
+│   └── frontend/             # 36 berkas panduan lengkap integrasi API & UI
+│       ├── endpoints/        # Spesifikasi 16 modul REST & SSE API (termasuk ai.md & auto-doc.md)
+│       ├── flows/            # 14 alur sequence integrasi (termasuk 12-ai, 13-tour, 14-auto-doc)
+│       ├── 00-api-client-setup.md # Setup fetch/useApi (credentials: 'include')
 │       └── KNOWN-ISSUES.md   # Catatan resolusi bug & pembaruan sistem
 │
 ├── .agents/                  # Manual operasional, aturan tata kelola, dan skills AI
@@ -163,6 +186,7 @@ KMS-Pertamina/
 - **Node.js**: v20.x atau lebih tinggi
 - **MySQL Server**: v8.0 atau MariaDB 10.4+ (aktif di port `3306`)
 - **Git**
+- **Opsional (Auto-Doc Sidecar `auto_doc/`)**: Python `3.11+`, Java `17+` (JRE untuk PlantUML), dan Pandoc
 
 ### Setup Backend
 
@@ -213,9 +237,9 @@ npm run prisma:seed
 ```
 
 > **Akun Default Super Admin (Hasil Seeder):**
-> - **Username**: `superadmin`
-> - **Password**: `admin123`
-> - **Peran**: `SUPER_ADMIN` (Akses penuh ke seluruh modul sistem)
+> - **Email**: `admin@kms.local`
+> - **Password**: `AdminPassword123!`
+> - **Peran**: `ROLE_SUPER_ADMIN` (Akses penuh ke seluruh modul sistem; divisi `IT Digital Development`)
 
 ### Menjalankan Server & Pengujian
 
@@ -235,42 +259,53 @@ npm test
 
 Server backend akan aktif di: **`http://localhost:5000`**
 
+### Setup Auto-Doc Sidecar (Opsional)
+
+Untuk mengaktifkan fitur Auto-Generate SDD/UAT, Import SolDes (`.pdf`/`.docx`), dan Export KMS 10-Section ke `.docx`, jalankan sidecar FastAPI di `auto_doc/` (panduan lengkap di **[`auto_doc/README.md`](auto_doc/README.md)**):
+
+```powershell
+cd auto_doc
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env   # Isi minimal ANTHROPIC_API_KEY atau GEMINI_API_KEY
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Pastikan `backend/.env` menyetel `AUTO_DOC_SERVICE_URL="http://127.0.0.1:8000"`.
+
 ---
 
 ## 📖 Dokumentasi API & Swagger UI
 
-API KMS dilengkapi dengan dokumentasi interaktif **OpenAPI 3.0 / Swagger UI** yang dapat diakses langsung melalui browser:
+API KMS dilengkapi dengan dokumentasi interaktif **OpenAPI 3.0 / Swagger UI** (aktif pada mode non-produksi, `NODE_ENV !== 'production'`):
 
 👉 **[http://localhost:5000/api-docs](http://localhost:5000/api-docs)**
 
 Fitur Swagger UI:
 - **Katalog Izin Lengkap**: Setiap endpoint diberi tag `[Izin: PERMISSION_CODE]` sehingga kebutuhan hak akses langsung terlihat.
-- **Try It Out**: Uji coba endpoint langsung dari browser dengan session cookie yang tersimpan otomatis.
-- **Upload Specification**: Informasi batas ukuran file dokumen (25MB, format PDF/DOCX/XLSX) dan gambar (10MB, format JPG/PNG/WEBP).
+- **Try It Out**: Uji coba endpoint langsung dari browser dengan session cookie `kms_token` yang tersimpan otomatis.
+- **Upload Specification**: Gambar banner/icon/flow/screen maks **10 MB** (`JPG/PNG/WEBP`, tanpa SVG), lampiran diagram Section 4 & 6 maks **15 MB/file** (`PNG/JPG/WEBP/PDF`, maks 10 file), dan dokumen teknis Section 10 / SolDes maks **100 MB** (`PDF/DOCX/DOC/XLSX/XLS/ZIP/PNG/JPEG`).
 
 ---
 
 ## 🎨 Area Kerja Frontend
 
-Bagi rekan pengembang yang bertugas mengembangkan antarmuka (*frontend*):
+Aplikasi frontend sudah dibangun menggunakan **Nuxt 4 (`^4.6.3`, SPA `ssr: false`)**, **Vue 3 (`^3.5.44`)**, **Tailwind CSS**, **TanStack Vue Query**, **Driver.js**, dan **DOMPurify + Marked**.
 
-1. Masuk ke direktori **`frontend/`**:
-   ```bash
-   cd frontend
-   ```
-2. Inisialisasi atau pasang framework/stack pilihan Anda (Next.js, Vite/React, Vue/Nuxt, Svelte, dsb.) langsung di direktori ini.
-3. **Koneksi Kritis API**:
-   - **Base URL API**: `http://localhost:5000/api/v1`
-   - **Autentikasi**: Wajib menyertakan opsi kredensial cookie:
-     ```typescript
-     // Axios
-     axios.defaults.withCredentials = true;
+```powershell
+cd frontend
+npm install
+npm run dev         # Development server di http://localhost:3000
+npm run typecheck   # Validasi tipe TypeScript (vue-tsc)
+npm test            # Unit test frontend (node --test tests/*.test.ts)
+npm run build       # Build produksi
+```
 
-     // Native Fetch
-     fetch('http://localhost:5000/api/v1/auth/me', { credentials: 'include' });
-     ```
-   - **Real-Time Notification Stream**: Hubungkan ke `GET /api/v1/notifications/stream` menggunakan `EventSource`.
-4. **Panduan Lengkap**: Buka dan pelajari berkas di folder **[`docs/frontend/`](docs/frontend/README.md)** untuk melihat 14 panduan controller dan 11 panduan alur UI.
+- **Environment Variable:** `NUXT_PUBLIC_API_BASE` (default: `http://localhost:5000/api/v1`)
+- **Autentikasi:** Cookie HttpOnly `kms_token` melalui `credentials: 'include'` (ditangani oleh `app/composables/useApi.ts`).
+- **Real-Time Notification Stream:** Terhubung ke `GET /api/v1/notifications/stream` menggunakan `EventSource` dengan `{ withCredentials: true }`.
+- **Panduan Lengkap:** Lihat **[`frontend/README.md`](frontend/README.md)** dan **[`docs/frontend/README.md`](docs/frontend/README.md)** (16 panduan modul endpoint & 14 panduan alur UI).
 
 ---
 

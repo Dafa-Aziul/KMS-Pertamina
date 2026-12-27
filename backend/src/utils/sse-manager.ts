@@ -57,7 +57,7 @@ export class SseManager {
 
     // Send retry interval and initial connected event
     res.write('retry: 3000\n');
-    this.writeEvent(res, 'connected', {
+    this.writeEvent(userId, res, 'connected', {
       status: 'CONNECTED',
       user_id: userId,
       connected_at: new Date().toISOString(),
@@ -80,12 +80,12 @@ export class SseManager {
     }
   }
 
-  private static writeEvent(res: Response, eventName: string, payload: unknown): void {
+  private static writeEvent(userId: string, res: Response, eventName: string, payload: unknown): void {
     try {
       const serialized = JSON.stringify(payload);
       res.write(`event: ${eventName}\ndata: ${serialized}\n\n`);
     } catch {
-
+      this.removeClient(userId, res);
     }
   }
 
@@ -93,8 +93,8 @@ export class SseManager {
     const userResponses = this.clients.get(userId);
     if (!userResponses || userResponses.size === 0) return;
 
-    for (const res of userResponses) {
-      this.writeEvent(res, eventName, payload);
+    for (const res of Array.from(userResponses)) {
+      this.writeEvent(userId, res, eventName, payload);
     }
   }
 

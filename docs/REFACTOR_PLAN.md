@@ -1,5 +1,9 @@
 # KMS Refactoring, Security Hardening & Anti-`if/else` Plan
 
+> **Status Implementasi (Sinkronisasi Terakhir: Desember 2026):**
+> Mayoritas rencana di bawah sudah **SELESAI** diterapkan pada codebase (termasuk Phase 1 security hardening, Phase 2 concurrency & SSE stability, Phase 3 `useJobPoller.ts`, Phase 4.2 `section-sync.helper.ts`, Phase 4.3 split controllers `auto-doc`/`soldes-import`/`kms-doc-export`, Phase 5 dead-code/dependency cleanup, serta unit/security test suites di `backend/tests/` & `frontend/tests/`).
+> **Catatan Phase 4.1:** File terpisah `useApplicationSectionsCrud.ts` **sengaja ditunda/dilewati**, namun rantai `else if` di `applications/[id].vue` sudah turun drastis menjadi tinggal `1` kemunculan.
+
 > **Panduan untuk Eksekutor (Junior Programmer / Model Lebih Kecil):**
 > Kerjakan **urut dari Fase 0 ke Fase 5**. Jangan lompat fase, jangan ubah file di luar daftar tugas fase yang sedang dikerjakan, dan **wajib jalankan verifikasi di akhir setiap fase** sebelum `git commit`.
 
@@ -148,7 +152,7 @@ npx nuxt typecheck
   - **Langkah:**
     1. Wajibkan `existingMeta` ada **dan** `existingMeta.appId === appId && existingMeta.versionId === versionId` di `getJobStatusAndFinalize`, `getSoldesParseStatus`, `applySoldesImport`, dan `getGenerateFromSectionsStatus`. Jika tidak ada atau berbeda, lempar `AppError.notFound('JOB_NOT_FOUND', 'Job tidak ditemukan untuk versi aplikasi ini.')`.
     2. Di `kms-doc-export.service.ts`, panggil ulang `VersionHelper.verifyEditableVersion(appId, versionId)` sebelum menyimpan `.docx`/diagram ke Section 10 / DB (`L243–310`).
-    3. Di `documentation.routes.ts` (baris 333 dan 371), naikkan guard dari `PERMISSIONS.VERSION_VIEW` ke `PERMISSIONS.DOC_SECTION_DOCUMENTS_UPLOAD`.
+    3. Di `documentation.routes.ts` (baris 335 dan 368): `GET /documents/auto-generate/:jobId` memakai `PERMISSIONS.DOC_SECTION_FILES_UPLOAD`, sedangkan `POST/GET/download /documents/generate-from-sections*` **sengaja** memakai `PERMISSIONS.VERSION_VIEW` agar pengguna dengan akses baca tetap bisa mengekspor dokumen *read-only* dari versi `PUBLISHED`.
 
 - [ ] **1.5 Fix Kebocoran RBAC AI Chat + SSRF `repo_url` + Prompt Escape**
   - **File:**
@@ -236,7 +240,7 @@ cd d:\Magang\KMS\backend; npx tsc --noEmit; npm run build; npm test
     3. Di `projects/index.vue:403`: panggil `loadFunctions()` hanya jika `canFilterByFunction.value` bernilai `true`.
     4. Di `users.vue` & `roles.vue`: hapus manual `loadUsers()` / `loadRoles()` yang menduplikasi reactive `useQuery`.
 
-- [ ] **3.3 Ekstrak `frontend/app/composables/useJobPoller.ts` (Anti-Leak)**
+- [x] **3.3 Ekstrak `frontend/app/composables/useJobPoller.ts` (Anti-Leak)**
   - **Buat file baru:** `frontend/app/composables/useJobPoller.ts` (~45 baris) yang mengatur `isRunning`, `elapsedSeconds`, `setInterval(1000)`, `AbortController`, dan `onUnmounted(() => stop())`.
   - **Ganti 3 loop polling duplikat di:** `applications/[id].vue`, `GenerateFromSectionsTab.vue`, dan `SoldesImportModal.vue`.
 
@@ -251,7 +255,7 @@ cd d:\Magang\KMS\frontend; npx nuxt typecheck; npm run build
 
 > **Target:** Pangkas 45 rantai `else if` di `applications/[id].vue`, ratakan nesting 6–7 level di helper backend jadi <= 3 level, dan pisahkan controller yang gemuk.
 
-- [ ] **4.1 Pangkas 5 Rantai `if / else if` di `applications/[id].vue` (45 `else if` -> 0 `else if`)**
+- [ ] **4.1 Pangkas 5 Rantai `if / else if` di `applications/[id].vue` (Ditunda sebagai file terpisah; `else if` aktual kini tersisa 1)**
   - **Buat file baru:** `frontend/app/composables/useApplicationSectionsCrud.ts`
   - **Langkah (kerjakan berurutan agar aman):**
     1. **Lookup Map Hapus (`DELETE_TARGET`)**: ganti 50 baris `if/else if` di `confirmDeleteSectionItem` (`L2203-2253`) dengan:
@@ -272,14 +276,14 @@ cd d:\Magang\KMS\frontend; npx nuxt typecheck; npm run build
     2. **Helper List Section Generik (`saveListSection`)**: gabungkan pola duplikat `if (editingItemId) PUT { items } else POST item` untuk 6 tab (`links`, `tech_stacks`, `architecture`, `roles`, `history`, `team`) jadi 1 fungsi kecil.
     3. **Section Dispatch Table (`SECTION_HANDLERS`)**: pindahkan `openEditItemModal`, `openSectionEditor`, `validateSectionForm`, dan `handleSaveSection` ke `Record<SectionTabKey, { initCreate, initEdit?, validate, save }>`. Fungsi di `.vue` cukup memanggil `SECTION_HANDLERS[activeTab.value]?.save()`.
 
-- [ ] **4.2 Ratakan Nesting 6–7 Level di `soldes-import.helper.ts` & `auto-doc.helper.ts`**
+- [x] **4.2 Ratakan Nesting 6–7 Level di `soldes-import.helper.ts` & `auto-doc.helper.ts`**
   - **Buat file baru:** `backend/src/helpers/section-sync.helper.ts`
   - **Langkah:**
     1. Pindahkan logika duplikat ke `section-sync.helper.ts`: `mergeField(current, incoming, isOverwrite)`, `syncAboutSection(...)`, dan `savePublicImageAsset(...)`.
     2. Pecah tiap `if (sectionSet.has(N))` di `soldes-import.helper.ts` dan `auto-doc.helper.ts` menjadi helper kecil per section dengan **early return** (`if (!items.length) return 0;`), dan naikkan timeout transaksi ke `{ timeout: 30000 }`.
     3. Hapus hardcoded path Windows `d:/Magang/KMS/frontend/public/images/LogoPertaminaBlue.png` (`auto-doc.helper.ts:36`) — ganti dengan `process.env.CORPORATE_LOGO_PATH` atau `path.resolve(process.cwd(), '../frontend/public/images/LogoPertaminaBlue.png')`.
 
-- [ ] **4.3 Ringkas `if/else if` & Nesting di `rbac.helper.ts`, `project.service.ts`, `ai-provider.ts` & Pecah `documentation.controller.ts`**
+- [x] **4.3 Ringkas `if/else if` & Nesting di `rbac.helper.ts`, `project.service.ts`, `ai-provider.ts` & Pecah `documentation.controller.ts`**
   - **Langkah:**
     1. `rbac.helper.ts:153-160`: ganti 6 `if/else if` dengan lookup array prioritas:
        ```ts
@@ -313,12 +317,12 @@ git -C "d:\Magang\KMS" grep -n "from '\." -- backend/src
 
 > **Target:** Hapus ~700+ baris dead code terverifikasi dan 3 package tidak terpakai.
 
-- [ ] **5.1 Frontend Cleanup**
+- [x] **5.1 Frontend Cleanup**
   - Hapus file mati: `frontend/app/components/search/OmniboxModal.vue`, `frontend/app/composables/useAdminQueries.ts`, `frontend/app/components/skeletons/AppShellSkeleton.vue`.
   - Bersihkan import `OmniboxModal` + `isSearchOpen` di `frontend/app/layouts/default.vue`, emit `open-search` di `Header.vue`, dan export `useProjectDetail` di `useProjectQueries.ts`.
   - Hapus `"geist"` dari `frontend/package.json`.
 
-- [ ] **5.2 Backend Cleanup**
+- [x] **5.2 Backend Cleanup**
   - Hapus `"yamljs"` dan `"@types/yamljs"` dari `backend/package.json`.
   - Hapus 4 konstanta mati `APPROVAL_ACTION_*` di `backend/src/constants/permissions.ts` dan filter manualnya di `backend/src/services/role.service.ts`.
   - Perbarui pesan sukses kadaluarsa di `backend/src/controllers/application.controller.ts:222`, dan delegasikan `catch` di `backend/src/controllers/auth.controller.ts` langsung ke `next(err)`.

@@ -85,7 +85,7 @@ export function requireResourceAccess(targetType: 'project' | 'application') {
 
         // Custom Roles (e.g. ROLE_INTERN, Auditor, Viewer, Staff): Division-level read access
         if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.PIC_PROJECT) {
-          if (app.project.function_id === functionId) {
+          if (req.method === 'GET' && app.project.function_id === functionId) {
             next();
             return;
           }

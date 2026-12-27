@@ -4,6 +4,7 @@ import path from 'path';
 import { prisma } from '@/config/database';
 import { AutoDocHelper } from '@/helpers/auto-doc.helper';
 import { syncAboutSection } from '@/helpers/section-sync.helper';
+import { VersionHelper } from '@/helpers/version.helper';
 import { calculateFileHash } from '@/utils/file-hash';
 import { SoldesImageMappingInput } from '@/validations/documentation.validation';
 
@@ -151,6 +152,7 @@ export class SoldesImportHelper {
 
     // 2. Atomic Prisma transaction across Sections 1-9
     const summary = await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx, true);
       const counts = {
         about_updated: false,
         information_updated: false,
@@ -168,7 +170,7 @@ export class SoldesImportHelper {
         section_10_attached: false
       };
 
-      // --- SECTION 1: ABOUT ---
+      // Section 1: About
       if (sectionSet.has(1) && parsedData?.section_1_about) {
         const sec1 = parsedData.section_1_about;
         counts.about_updated = await syncAboutSection(
@@ -183,7 +185,7 @@ export class SoldesImportHelper {
         );
       }
 
-      // --- SECTION 2: INFORMATION ---
+      // Section 2: Information
       if (sectionSet.has(2) && parsedData?.section_2_information) {
         const s2 = parsedData.section_2_information;
         const incoming: Record<string, any> = {
@@ -242,7 +244,7 @@ export class SoldesImportHelper {
         }
       }
 
-      // --- SECTION 3: LINKS ---
+      // Section 3: Links
       if (sectionSet.has(3)) {
         const linksList: Array<{ link_type?: string; label?: string; url?: string }> =
           parsedData?.section_3_links || [];
@@ -270,7 +272,7 @@ export class SoldesImportHelper {
         }
       }
 
-      // --- SECTION 4: ROLES & USE CASE ATTACHMENTS ---
+      // Section 4: Roles and use case attachments
       const rolesList: Array<{ role_name?: string; access_level?: string; description?: string }> =
         parsedData?.section_4_roles || [];
 
@@ -330,7 +332,7 @@ export class SoldesImportHelper {
         }
       }
 
-      // --- SECTION 5: FEATURES, ROLE ACCESS, FLOWS & SCREENS ---
+      // Section 5: Features, role access, flows, and screens
       if (sectionSet.has(5)) {
         const featList: Array<{ feature_name?: string; description?: string; role_names?: string[] }> =
           parsedData?.section_5_features || [];
@@ -471,7 +473,7 @@ export class SoldesImportHelper {
         }
       }
 
-      // --- SECTION 6: ARCHITECTURE LAYERS & DIAGRAMS ---
+      // Section 6: Architecture layers and diagrams
       if (sectionSet.has(6)) {
         const layersList: Array<{
           layer_order?: number;
@@ -538,7 +540,7 @@ export class SoldesImportHelper {
         }
       }
 
-      // --- SECTION 7: TECHNOLOGY STACK ---
+      // Section 7: Technology stack
       if (sectionSet.has(7)) {
         const techList: Array<{ category?: string; technology_name?: string; value?: string }> =
           parsedData?.section_7_tech_stack || [];
@@ -581,7 +583,7 @@ export class SoldesImportHelper {
         }
       }
 
-      // --- SECTION 8: DEVELOPMENT HISTORY ---
+      // Section 8: Development history
       if (sectionSet.has(8)) {
         const histList: Array<{ history_date?: string; title?: string; description?: string }> =
           parsedData?.section_8_history || [];
@@ -612,7 +614,7 @@ export class SoldesImportHelper {
         }
       }
 
-      // --- SECTION 9: TEAM ---
+      // Section 9: Team
       if (sectionSet.has(9)) {
         const teamList: Array<{ name?: string; role?: string; contact?: string }> =
           parsedData?.section_9_team || [];
@@ -652,7 +654,7 @@ export class SoldesImportHelper {
       return counts;
     }, { timeout: 30000 });
 
-    // --- SECTION 10: ATTACH ORIGINAL SOLDES DOCUMENT (SHA-256) ---
+    // Section 10: Attach original SolDes document (SHA-256)
     let attachedDocument = null;
     if (sectionSet.has(10) && originalFile && originalFile.buffer.length > 0) {
       const baseName = path.basename(originalFile.fileName, path.extname(originalFile.fileName));

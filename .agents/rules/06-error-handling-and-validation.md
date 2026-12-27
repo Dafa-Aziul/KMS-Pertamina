@@ -8,7 +8,7 @@ All incoming `POST`, `PUT`, and `PATCH` requests **MUST** validate their payload
 ```typescript
 import { z } from 'zod';
 import { Request, Response, NextFunction } from 'express';
-import { ApiResponse } from '../utils/api-response';
+import { ApiResponse } from '@/utils/api-response';
 
 export function validateBody(schema: z.ZodSchema) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -40,6 +40,8 @@ export function validateBody(schema: z.ZodSchema) {
 | `403 Forbidden` | Access Denied | Missing required role permission or not assigned to resource. |
 | `404 Not Found` | Not Found | Entity ID not found in database. |
 | `409 Conflict` | Unique Violation | Unique key duplicate (e.g. email or semver number already exists). |
+| `422 Unprocessable Entity` | Validation / Domain State Error | Zod schema validation failure, immutable version, incomplete approval chain, or tamper detected. |
+| `429 Too Many Requests` | Rate Limit Exceeded | Request exceeded tiered `express-rate-limit` threshold. |
 | `500 Server Error` | Internal Failure | Unexpected uncaught runtime exceptions. |
 
 ---
@@ -47,7 +49,7 @@ export function validateBody(schema: z.ZodSchema) {
 ## 3. Global Error Boundary Middleware (`src/middlewares/error.middleware.ts`)
 ```typescript
 import { Request, Response, NextFunction } from 'express';
-import { ApiResponse } from '../utils/api-response';
+import { ApiResponse } from '@/utils/api-response';
 
 export function errorHandler(err: any, req: Request, res: Response, next: NextFunction) {
   console.error('Unhandled Exception:', err);
@@ -69,7 +71,7 @@ export function errorHandler(err: any, req: Request, res: Response, next: NextFu
 
   const statusCode = err.statusCode || 500;
   const message = err.message || 'An unexpected internal server error occurred.';
-  const errorConstant = err.errorCode || 'INTERNAL_SERVER_ERROR';
+  const errorConstant = err.errorConstant || 'APP_ERROR';
 
   return ApiResponse.error(res, message, errorConstant, statusCode);
 }

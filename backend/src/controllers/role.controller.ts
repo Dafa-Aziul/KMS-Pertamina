@@ -39,7 +39,7 @@ export class RoleController {
   static async create(req: Request, res: Response, next: NextFunction) {
     try {
       const validated = createRoleSchema.parse(req.body);
-      const data = await RoleService.createRole(validated);
+      const data = await RoleService.createRole(validated, req.user);
       return ApiResponse.success(
         res,
         'Peran baru berhasil dibuat dan PermissionCache telah diperbarui.',
@@ -66,7 +66,7 @@ export class RoleController {
     try {
       const { roleId } = req.params;
       const validated = updateRolePermissionsSchema.parse(req.body);
-      const data = await RoleService.updateRolePermissions(roleId, validated);
+      const data = await RoleService.updateRolePermissions(roleId, validated, req.user);
       return ApiResponse.success(
         res,
         'Hak akses peran berhasil diperbarui secara dinamis dan disinkronkan ke memori (PermissionCache).',

@@ -13,7 +13,7 @@ This skill outlines the strict sequence and cryptographic integrity steps requir
 ## 1. Approval Progression Pipeline & Submission Rules
 
 Approval progression must follow the sequential order:
-$$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow \text{Tier 3: MANAGER} \longrightarrow \text{Tier 4: VP}$$
+$$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: PIC\_PROJECT} \longrightarrow \text{Tier 3: MANAGER} \longrightarrow \text{Tier 4: VP}$$
 
 - **Submission (`POST /api/v1/applications/:appId/versions/:versionId/submit`)**:
   - Allowed callers: `ROLE_SUPER_ADMIN`, Application `pic_id`, assigned Application Members (`user_applications`), or Project `pic_project_id`. (Guarded by `authGuard` + `requireResourceAccess('application')` + `VersionService.submitForReview`, with no `requirePermission(VERSION_SUBMIT)` blocking app members).
@@ -36,7 +36,7 @@ $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow
    - Verify target application version status is `IN_REVIEW` (reject if `PUBLISHED` or `DRAFT`).
 
 2. **Sequential Precedence Check**:
-   - Query `version_approval_logs` for `version_id`.
+   - Query `version_approval_logs` for `application_version_id`.
    - Ensure the previous tier is marked `APPROVED`.
    - Ensure the current tier has not already been approved or rejected.
 
@@ -47,34 +47,33 @@ $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow
    - Calculate `signature_hash`: HMAC-SHA256 using `process.env.APP_CRYPTO_SECRET`.
    - Extract `ip_address` and `user_agent` from request headers for non-repudiation.
 
-4. **Atomic Write & Auto-Publish Check (`prisma.$transaction`)**:
+4. **Atomic Write & Auto-Publish Check (`prisma.$transaction` with Row Lock)**:
    ```typescript
    await prisma.$transaction(async (tx) => {
+     // 0. Acquire pessimistic row lock to prevent concurrent tier race conditions
+     await tx.$queryRaw`SELECT id FROM application_versions WHERE id = ${versionId} FOR UPDATE`;
+
      // 1. Record approval log
      await tx.version_approval_logs.create({
        data: {
-         version_id: versionId,
-         approver_id: userId,
-         approval_tier: tier,
-         status: 'APPROVED',
-         note: note || null,
-         content_hash: contentHash,
-         signature_hash: signatureHash,
-         ip_address: ipAddress,
-         user_agent: userAgent
+         application_version_id: versionId,
+         tier_level: pendingTier,
+         approver_id: user.userId,
+         action: input.action, // 'APPROVED' | 'REJECTED'
+         approval_code: integrity.approvalCode,
+         content_hash: integrity.contentHash,
+         signature_hash: integrity.signatureHash,
+         ip_address: auditMeta.ipAddress,
+         user_agent: auditMeta.userAgent,
+         comments: input.comments ?? null
        }
      });
 
-     // 2. Check if reached application approval_tier_target
-     const application = await tx.applications.findUnique({
-       where: { id: appId },
-       select: { approval_tier_target: true }
-     });
-
-     if (application.approval_tier_target === tier) {
+     // 2. Check if reached application approval_tier_target (no nextPendingTier)
+     if (input.action === APPROVAL_ACTION.APPROVED && !nextPendingTier) {
        // Deactivate old active version
        await tx.application_versions.updateMany({
-         where: { application_id: appId, is_active: true },
+         where: { application_id: version.application_id, is_active: true },
          data: { is_active: false }
        });
 
@@ -82,21 +81,24 @@ $$\text{Tier 1: PIC} \longrightarrow \text{Tier 2: TEAM\_LEADER} \longrightarrow
        await tx.application_versions.update({
          where: { id: versionId },
          data: {
-           status: 'PUBLISHED',
-           is_active: true,
-           published_at: new Date()
+           status: VERSION_STATUS.PUBLISHED,
+           is_active: true
          }
        });
      }
+   }, {
+     maxWait: 5000,
+     timeout: 15000,
+     isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted
    });
    ```
 
-5. **Post-Commit Real-Time Notification Dispatch (`NotificationHelper`)**:
+5. **Post-Commit Real-Time Notification Dispatch (`NotificationHelper`) & AI Indexing**:
    - `NotificationHelper.resolveTierApproverUserIds` targets **only** the explicitly assigned user (`pic_id`, `pic_project_id`, `manager_id`, `vp_id`) with zero division-wide fallback broadcast.
    - After `prisma.$transaction` commits:
      - On `submitForReview`: Dispatches `APPROVAL_REQUIRED` (or `VERSION_RESUBMITTED` if previously `REJECTED`) to **Tier 1 (`PIC`)** and any prior rejector.
      - On `APPROVED` (intermediate tier): Dispatches `APPROVAL_REQUIRED` to the next tier approver + `VERSION_APPROVED` to the PIC & author.
-     - On `APPROVED` (final tier): Dispatches `VERSION_PUBLISHED` to PIC, author, application members, and project leadership.
+     - On `APPROVED` (final tier): Dispatches `VERSION_PUBLISHED` to PIC, author, application members, and project leadership, AND calls **`AiIngestionQueue.enqueueVersion(versionId)`** (fire-and-forget post-commit vector indexing).
      - On `REJECTED`: Dispatches `VERSION_REJECTED` (including rejection `comments`) to PIC, author, application members, and prior-tier approvers.
      - On `GET /approvals/:versionId/verify` detecting `TAMPER_DETECTED`: Dispatches `SECURITY_TAMPER_ALERT` to all Super Admins, PIC, and project leadership.
 

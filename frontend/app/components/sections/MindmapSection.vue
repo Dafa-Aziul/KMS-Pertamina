@@ -28,8 +28,11 @@ const mindmapData = ref<any>(null)
 const isLoading = ref(true)
 const errorMessage = ref('')
 
+let mindmapReqSeq = 0
+
 const loadMindmap = async () => {
   if (!props.appId) return
+  const seq = ++mindmapReqSeq
   isLoading.value = true
   errorMessage.value = ''
 
@@ -38,16 +41,20 @@ const loadMindmap = async () => {
       ? `/applications/${props.appId}/versions/${props.versionId}/mindmap`
       : `/applications/${props.appId}/mindmap`
     const res = await fetchApi<any>(url)
+    if (seq !== mindmapReqSeq) return
     if (res.success && res.data) {
       mindmapData.value = res.data
     } else {
       mindmapData.value = null
     }
   } catch (err: any) {
+    if (seq !== mindmapReqSeq) return
     errorMessage.value = err.message || 'Gagal memuat visualisasi Virtual Mindmap aplikasi.'
     mindmapData.value = null
   } finally {
-    isLoading.value = false
+    if (seq === mindmapReqSeq) {
+      isLoading.value = false
+    }
   }
 }
 
@@ -232,7 +239,7 @@ defineExpose({
       </div>
     </div>
 
-    <!-- 4-COLUMN TREE DIAGRAM -->
+    <!-- Tree diagram 4 kolom -->
     <div v-else-if="mindmapData" class="py-2">
       <!-- Root Application Node -->
       <div class="flex flex-col items-center">

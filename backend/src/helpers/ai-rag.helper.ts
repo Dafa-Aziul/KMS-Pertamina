@@ -7,6 +7,10 @@ import { UserSession } from '@/middlewares/auth.middleware';
 import { ResourceScopeHelper } from '@/utils/resource-scope';
 import { AiCitationItem } from '@/utils/ai-cache';
 import { ScoredKnowledgeChunk } from '@/utils/vector-store';
+import {
+  resolvePlatformGuideDir,
+  parsePlatformGuideMarkdown
+} from '@/utils/platform-guide-loader';
 
 export interface UserAppContext {
   hasAssignedApps: boolean;
@@ -435,24 +439,6 @@ export class AiRagHelper {
         return 'Saat ini belum ada aplikasi yang terdaftar di KMS. Silakan daftarkan proyek dan aplikasi baru terlebih dahulu melalui menu Proyek & Aplikasi.';
       }
 
-      // Check if the query mentioned an application that actually exists in KMS but user lacks access to
-      try {
-        const otherApp = await prisma.applications.findFirst({
-          where: {
-            application_name: {
-              contains: userMessage.trim().slice(0, 30)
-            }
-          },
-          select: { application_name: true }
-        });
-
-        if (otherApp) {
-          return `Akun Anda saat ini belum ditugaskan ke aplikasi **${otherApp.application_name}**. Silakan hubungi PIC Project, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi tersebut agar dapat mengakses dokumentasinya.`;
-        }
-      } catch {
-        // Graceful fallback if database lookup fails
-      }
-
       return 'Maaf, akun Anda saat ini belum ditugaskan ke aplikasi mana pun di dalam KMS, dan pertanyaan Anda tidak merujuk pada tata cara penggunaan fitur platform KMS. Silakan hubungi PIC Project, Manager, atau Administrator untuk mendaftarkan akun Anda ke aplikasi terkait.';
     }
 
@@ -520,59 +506,16 @@ export class AiRagHelper {
       return this.platformGuidesCache;
     }
 
-    const candidateDirs = [
-      path.resolve(process.cwd(), 'docs/platform-guide'),
-      path.resolve(process.cwd(), '../docs/platform-guide')
-    ];
-    const guideDir = candidateDirs.find((d) => fs.existsSync(d));
+    const guideDir = resolvePlatformGuideDir();
     if (!guideDir) {
       return [];
     }
 
     const files = fs.readdirSync(guideDir).filter((f) => f.endsWith('.md'));
-    const guides = [];
-
-    for (const file of files) {
-      const fullPath = path.join(guideDir, file);
-      const raw = fs.readFileSync(fullPath, 'utf-8');
-
-      const match = raw.match(/^---\s*([\s\S]*?)\s*---\s*([\s\S]*)$/);
-      let title = path.basename(file, '.md').replace(/^\d+-/, '').replace(/-/g, ' ');
-      let allowedRoles = ['ALL'];
-      let targetRoute = '/';
-      let body = raw;
-
-      if (match) {
-        const yamlContent = match[1];
-        body = match[2].trim();
-
-        const titleMatch = yamlContent.match(/title:\s*["']?([^"'\n\r]+)["']?/);
-        if (titleMatch) title = titleMatch[1].trim();
-
-        const routeMatch = yamlContent.match(/target_route:\s*["']?([^"'\n\r]+)["']?/);
-        if (routeMatch) targetRoute = routeMatch[1].trim();
-
-        const rolesMatch = yamlContent.match(/allowed_roles:\s*\[(.*?)\]/);
-        if (rolesMatch) {
-          allowedRoles = rolesMatch[1]
-            .split(',')
-            .map((r) => r.replace(/["'\s]/g, ''))
-            .filter(Boolean);
-        }
-      }
-
-      const titleWords = title.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
-      const fileWords = file.toLowerCase().replace('.md', '').split(/[-_]/).filter((w) => w.length >= 3);
-      const keywords = Array.from(new Set([...titleWords, ...fileWords]));
-
-      guides.push({
-        title,
-        allowedRoles,
-        targetRoute,
-        content: body,
-        keywords
-      });
-    }
+    const guides = files.map((file) => {
+      const raw = fs.readFileSync(path.join(guideDir, file), 'utf-8');
+      return parsePlatformGuideMarkdown(file, raw);
+    });
 
     this.platformGuidesCache = guides;
     return guides;

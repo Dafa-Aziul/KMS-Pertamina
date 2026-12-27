@@ -62,78 +62,107 @@ const downloadDoc = async (doc: any) => {
       </button>
     </div>
 
-    <div
-      v-for="doc in documents"
-      :key="doc.id"
-      class="flex flex-col justify-between gap-4 rounded-2xl border p-5 shadow-2xs transition sm:flex-row sm:items-center"
-      :class="[
-        doc.id === highlightDocId
-          ? 'border-[#0066b3] bg-blue-50/30 ring-2 ring-[#0066b3]/30'
-          : 'border-slate-200/80 bg-white hover:border-blue-300'
-      ]"
-    >
-      <div class="flex items-start gap-3.5 min-w-0">
-        <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#0066b3] border border-blue-100 shadow-2xs">
-          <FileText class="h-5 w-5" />
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h4 class="text-sm font-bold text-slate-900">{{ doc.document_name }}</h4>
-            <span class="rounded-[30px] border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 font-mono text-xs font-bold text-[#0066b3]">
-              {{ doc.category }}
-            </span>
-            <span v-if="doc.version_number" class="rounded-[30px] border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-600">
-              v{{ doc.version_number }}
-            </span>
-            <span v-if="doc.id === highlightDocId" class="rounded-[30px] bg-[#0066b3] text-white px-2.5 py-0.5 text-xs font-semibold animate-pulse">
-              Rujukan Terpilih
-            </span>
-          </div>
-
-          <p v-if="doc.summary" class="mt-1 line-clamp-2 text-xs text-slate-600">
-            {{ doc.summary }}
-          </p>
-
-          <div class="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium">
-            <span>{{ doc.file_name }}</span>
-            <span>•</span>
-            <span>{{ formatFileSize(doc.file_size) }}</span>
-            <span v-if="doc.total_pages">• {{ doc.total_pages }} Halaman</span>
-            <span>•</span>
-            <span>Diperbarui {{ formatDate(doc.last_updated) }}</span>
-          </div>
-
-          <!-- Cryptographic SHA-256 Fingerprint -->
-          <div v-if="doc.file_hash" class="mt-2.5 flex items-center gap-2 font-mono text-xs text-slate-600">
-            <ShieldCheck class="h-4 w-4 shrink-0 text-emerald-600" />
-            <span class="truncate rounded-lg border border-slate-200/60 bg-slate-50 px-2 py-0.5 text-slate-700 max-w-sm" :title="doc.file_hash">
-              SHA-256: {{ doc.file_hash.slice(0, 16) }}...{{ doc.file_hash.slice(-8) }}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Action Buttons -->
-      <div class="shrink-0 flex items-center gap-2 self-end sm:self-center">
-        <button
-          type="button"
-          :disabled="isDownloading === doc.id"
-          class="button button-secondary text-xs h-9 px-3.5 rounded-xl shadow-2xs cursor-pointer"
-          @click="downloadDoc(doc)"
-        >
-          <Download class="h-3.5 w-3.5" :class="{ 'animate-bounce': isDownloading === doc.id }" />
-          <span>{{ isDownloading === doc.id ? 'Mengunduh...' : 'Unduh Berkas' }}</span>
-        </button>
-
-        <button
-          v-if="editable"
-          type="button"
-          @click="emit('delete', doc)"
-          class="p-2 rounded-xl border border-red-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-          title="Hapus berkas dokumen draf ini"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-        </button>
+    <div class="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[820px] border-collapse text-left">
+          <thead>
+            <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th scope="col" class="px-4 py-3 w-[48px]">No</th>
+              <th scope="col" class="px-4 py-3 w-[28%]">Nama Dokumen &amp; Ringkasan</th>
+              <th scope="col" class="px-4 py-3 w-[15%]">Kategori &amp; Versi</th>
+              <th scope="col" class="px-4 py-3 w-[22%]">Info Berkas</th>
+              <th scope="col" class="px-4 py-3 w-[18%]">Integritas SHA-256</th>
+              <th scope="col" class="px-4 py-3 w-[132px] text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+            <tr
+              v-for="(doc, idx) in documents"
+              :key="doc.id"
+              class="align-top transition-colors hover:bg-blue-50/30"
+              :class="[
+                doc.id === highlightDocId
+                  ? 'bg-blue-50/50 ring-1 ring-inset ring-[#0066b3]/40'
+                  : idx % 2 === 1
+                    ? 'bg-slate-50/40'
+                    : 'bg-white',
+              ]"
+            >
+              <td class="px-4 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                {{ idx + 1 }}
+              </td>
+              <td class="px-4 py-3.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-semibold text-slate-900 leading-snug">{{ doc.document_name }}</span>
+                  <span
+                    v-if="doc.id === highlightDocId"
+                    class="rounded-md bg-[#0066b3] px-2 py-0.5 text-[10px] font-semibold text-white"
+                  >
+                    Rujukan Terpilih
+                  </span>
+                </div>
+                <p v-if="doc.summary" class="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                  {{ doc.summary }}
+                </p>
+              </td>
+              <td class="px-4 py-3.5 whitespace-nowrap">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="inline-flex items-center rounded-md border border-blue-200/80 bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-bold text-[#0066b3]">
+                    {{ doc.category }}
+                  </span>
+                  <span
+                    v-if="doc.version_number"
+                    class="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-600"
+                  >
+                    v{{ doc.version_number }}
+                  </span>
+                </div>
+              </td>
+              <td class="px-4 py-3.5 text-xs text-slate-600">
+                <p class="font-medium text-slate-800 break-all">{{ doc.file_name }}</p>
+                <p class="mt-0.5 text-[11px] text-slate-500">
+                  {{ formatFileSize(doc.file_size) }}
+                  <template v-if="doc.total_pages"> · {{ doc.total_pages }} Hal</template>
+                </p>
+                <p class="mt-0.5 text-[11px] text-slate-400">
+                  Diperbarui {{ formatDate(doc.last_updated) }}
+                </p>
+              </td>
+              <td class="px-4 py-3.5">
+                <div v-if="doc.file_hash" class="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600" :title="doc.file_hash">
+                  <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <span class="rounded border border-slate-200/70 bg-slate-50 px-1.5 py-0.5">
+                    {{ doc.file_hash.slice(0, 10) }}...{{ doc.file_hash.slice(-6) }}
+                  </span>
+                </div>
+                <span v-else class="text-xs text-slate-400">-</span>
+              </td>
+              <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    :disabled="isDownloading === doc.id"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#0066b3]/40 hover:bg-blue-50/50 hover:text-[#0066b3] transition cursor-pointer disabled:opacity-60"
+                    @click="downloadDoc(doc)"
+                  >
+                    <Download class="h-3.5 w-3.5" :class="{ 'animate-bounce': isDownloading === doc.id }" aria-hidden="true" />
+                    <span>{{ isDownloading === doc.id ? 'Unduh...' : 'Unduh' }}</span>
+                  </button>
+                  <button
+                    v-if="editable"
+                    type="button"
+                    @click="emit('delete', doc)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    title="Hapus berkas dokumen draf ini"
+                    aria-label="Hapus dokumen"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

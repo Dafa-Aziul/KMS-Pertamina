@@ -16,7 +16,7 @@ export interface UserApplicationAccessDto {
   can_edit_sections: boolean;
 }
 
-const DOC_EDIT_PERMISSIONS = [
+export const DOC_EDIT_PERMISSIONS = [
   PERMISSIONS.DOC_SECTION_ABOUT_EDIT,
   PERMISSIONS.DOC_SECTION_INFO_EDIT,
   PERMISSIONS.DOC_SECTION_LINKS_EDIT,
@@ -37,6 +37,13 @@ export const CONTEXTUAL_PIC_EXCLUSIVE_PERMISSIONS: Set<string> = new Set([
   PERMISSIONS.VERSION_DELETE
 ]);
 
+export const CONTEXTUAL_VIEWER_BLOCKED_PERMISSIONS: Set<string> = new Set([
+  ...CONTEXTUAL_PIC_EXCLUSIVE_PERMISSIONS,
+  ...DOC_EDIT_PERMISSIONS,
+  PERMISSIONS.APPLICATION_DELETE,
+  PERMISSIONS.VERSION_SUBMIT
+]);
+
 export const CONTEXTUAL_PIC_GRANTED_PERMISSIONS: Set<string> = new Set([
   PERMISSIONS.PROJECT_VIEW,
   PERMISSIONS.APPLICATION_VIEW,
@@ -51,11 +58,11 @@ export const CONTEXTUAL_PIC_GRANTED_PERMISSIONS: Set<string> = new Set([
 ]);
 
 export class RbacHelper {
-  static async resolvePermissionIds(
+  static async resolvePermissions(
     tx: any,
     permissionIds?: string[],
     permissionCodes?: string[]
-  ): Promise<string[]> {
+  ): Promise<Array<{ id: string; permission_code: string }>> {
     const orFilters: any[] = [];
     if (permissionIds && permissionIds.length > 0) {
       orFilters.push({ id: { in: permissionIds } });
@@ -66,12 +73,19 @@ export class RbacHelper {
 
     if (orFilters.length === 0) return [];
 
-    const matched = await tx.permissions.findMany({
+    return tx.permissions.findMany({
       where: { OR: orFilters },
-      select: { id: true }
+      select: { id: true, permission_code: true }
     });
+  }
 
-    return matched.map((p: { id: string }) => p.id);
+  static async resolvePermissionIds(
+    tx: any,
+    permissionIds?: string[],
+    permissionCodes?: string[]
+  ): Promise<string[]> {
+    const matched = await this.resolvePermissions(tx, permissionIds, permissionCodes);
+    return matched.map((p) => p.id);
   }
 
   static hasFullProjectScope(

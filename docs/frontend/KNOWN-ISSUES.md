@@ -7,7 +7,7 @@ Dokumen ini mencatat temuan teknis, ketidaksinkronan kecil (antara spesifikasi/S
 ## 1. [RESOLVED / FIXED] Permission Edit Nama Role (`PUT /roles/:roleId`) Memakai `ROLE_UPDATE`
 - **Lokasi Kode:** `src/constants/permissions.ts:56`, `src/routes/role.routes.ts:37`, `prisma/seed.ts:62`
 - **Status:** **SUDAH DIPERBAIKI (v2.0.0-PROD)**
-- **Perubahan:** Konstanta granular permission `ROLE_UPDATE` telah ditambahkan secara formal ke katalog master PBAC dan dipasang pada rute `PUT /roles/:roleId`. Setelah penghapusan `PROJECT_ASSIGN_USER` (karena anggota tim ditugaskan murni per aplikasi), total permission granular KMS kini berjumlah **43 kode**.
+- **Perubahan:** Konstanta granular permission `ROLE_UPDATE` telah ditambahkan secara formal ke katalog master PBAC dan dipasang pada rute `PUT /roles/:roleId`. Setelah penghapusan `PROJECT_ASSIGN_USER` serta 4 permission lama `APPROVAL_ACTION_*` (karena approval 4-tier kini hardcoded berbasis assignment), total permission granular aktif KMS kini berjumlah **39 kode**.
 - **Dampak ke Frontend:** User wajib memiliki permission `ROLE_UPDATE` (atau `ROLE_SUPER_ADMIN`) untuk mengedit nama dan deskripsi peran.
 - **Saran UI:** Tampilkan tombol edit role jika `can('ROLE_UPDATE')`.
 
@@ -22,22 +22,25 @@ Dokumen ini mencatat temuan teknis, ketidaksinkronan kecil (antara spesifikasi/S
 
 ---
 
-## 3. [DESAIN VALID] Perbedaan Alur Upload Banner Proyek vs Ikon Aplikasi
-- **Lokasi Kode:** `src/routes/application.routes.ts:36` vs `src/routes/project.routes.ts:28, 64`
-- **Temuan:**
-  - `POST /applications` **sudah memasang middleware Multer** (`uploadImage('app-icon').single('icon')`) langsung di endpoint create utama. Artinya create aplikasi dan upload ikon bisa dalam 1 request `multipart/form-data`.
-  - `POST /projects` **hanya menerima JSON murni**. Untuk mengunggah gambar banner proyek, frontend **wajib** melakukan 2 langkah: panggil `POST /projects` terlebih dahulu untuk mendapatkan `projectId`, lalu panggil `POST /projects/:projectId/upload-image` dengan `multipart/form-data` (field `image`).
-- **Dampak ke Frontend:** Jangan mencoba mengirim `FormData` langsung ke `POST /projects`.
+## 3. [RESOLVED / FIXED] Upload Multipart Banner Proyek & Ikon Aplikasi Kini Terpadu
+- **Lokasi Kode:** `src/routes/project.routes.ts` & `src/routes/application.routes.ts`
+- **Status:** **SUDAH DIPERBAIKI**
+- **Perubahan:**
+  - Kedua endpoint `POST/PUT /projects` (field `image`) dan `POST/PUT /applications` (field `icon`) kini langsung memasang middleware `uploadImage` dan menerima `application/json` maupun `multipart/form-data` dalam 1 request tunggal (pre-generate UUID sebelum Multer menyimpan file pada `POST`).
+  - Endpoint legacy `POST /projects/:projectId/upload-image` dan `POST /applications/:appId/upload-icon` telah **dihapus**.
+- **Dampak ke Frontend:** Kirim `FormData` langsung ke `POST /projects` / `PUT /projects/:projectId` (field `image`) atau `POST /applications` / `PUT /applications/:appId` (field `icon`).
 
 ---
 
-## 4. [Severity: MEDIUM] Batas Ukuran File Upload Berbeda Antara Gambar dan Dokumen
-- **Lokasi Kode:** `src/middlewares/upload.middleware.ts:70, 84`
+## 4. [Severity: MEDIUM] Batas Ukuran & Format File Upload Berbeda per Kategori
+- **Lokasi Kode:** `src/middlewares/upload.middleware.ts`
 - **Temuan:**
-  - Seluruh upload gambar (`uploadImage` untuk banner proyek, icon aplikasi, screen mockup, dan flow diagram) memiliki batas **10 MB** (`fileSize: 10 * 1024 * 1024`).
-  - Upload dokumen teknis Section 10 (`uploadDocument`) memiliki batas **25 MB** (`fileSize: 25 * 1024 * 1024`).
-- **Dampak ke Frontend:** Jika frontend mengizinkan upload gambar > 10 MB, backend akan mengembalikan `400 FILE_TOO_LARGE`.
-- **Saran UI:** Validasi ukuran `file.size` di sisi klien sesuai peruntukannya (10 MB untuk image, 25 MB untuk dokumen Section 10).
+  - `uploadImage` (banner proyek, icon aplikasi, screen mockup, dan flow diagram): maks **10 MB**, hanya **JPEG, PNG, WEBP** (**tanpa `.svg`**), disimpan di Public `/storage/public/...`.
+  - `uploadRoleUseCaseFiles` (`POST .../role-usecases`, field `files` maks 10) & `uploadArchitectureDiagramFiles` (`POST .../architecture-diagrams`, field `files` maks 10): maks **15 MB/file**, format **PNG, JPG, WEBP, PDF**, disimpan di Public `/storage/public/...`.
+  - `uploadDocument` (`POST .../documents`, field `file`): maks **100 MB**, format `.pdf, .docx, .doc, .xlsx, .xls, .zip, .png, .jpg, .jpeg`, disimpan di Private `/storage/private/...`.
+  - `uploadSoldesTemp` (`POST .../soldes/parse`, field `file`): maks **100 MB**, format `.docx, .pdf`, disimpan sementara di Private `/storage/private/_tmp/soldes/`.
+- **Dampak ke Frontend:** Jika frontend mengizinkan upload melebihi batas atau mengirim `.svg` ke `uploadImage`, backend akan mengembalikan `400 FILE_TOO_LARGE` atau `400 INVALID_FILE_FORMAT`.
+- **Saran UI:** Validasi ukuran `file.size` dan MIME/ekstensi di sisi klien sesuai kategori upload di atas.
 
 ---
 
@@ -61,8 +64,9 @@ Dokumen ini mencatat temuan teknis, ketidaksinkronan kecil (antara spesifikasi/S
 
 ---
 
-## 7. [Severity: INFO] Perubahan Role/Divisi User Memerlukan Relogin untuk Memperbarui Payload Cookie JWT
-- **Lokasi Kode:** `src/services/user.service.ts:280` & `src/middlewares/auth.middleware.ts:33`
-- **Temuan:** Token JWT di dalam cookie `kms_token` membawa klaim `{ userId, email, name, roleId, roleCode, functionId }`. Jika Admin mengubah `role_id` atau `function_id` user via `PUT /users/:userId`, data di database ter-update seketika, namun isi token JWT di browser user tersebut masih membawa nilai lama sampai cookie tersebut expired (24 jam) atau user relogin.
-- **Pengecualian:** Status `ACTIVE` / `INACTIVE` dan perubahan hak akses permission pada suatu role (`PUT /roles/:roleId/permissions`) langsung berlaku instan (0 ms) tanpa perlu relogin karena divalidasi langsung melalui memori RAM `PermissionCache`.
-- **Saran UI:** Jika user mengedit profil/role akunnya sendiri atau admin mengedit role akun yang sedang login, sarankan untuk logout dan login kembali agar klaim JWT tersinkronisasi sempurna.
+## 7. [RESOLVED / FIXED] Perubahan Role, Divisi, atau Password User Langsung Menginvalidasi JWT Lama
+- **Lokasi Kode:** `src/services/user.service.ts`, `src/services/auth.service.ts`, `src/utils/permission-cache.ts`, `src/middlewares/auth.middleware.ts`
+- **Status:** **SUDAH DIPERBAIKI**
+- **Perubahan:** Ketika Admin mengubah `role_id`, `function_id`, atau password user melalui `PUT /users/:userId` (atau menghapus akun / saat user logout / saat user mengganti password), server memanggil `PermissionCache.invalidateUserSession(userId)`. Pada request berikutnya, `authGuard` mengecek `PermissionCache.isTokenStale(decoded.userId, decoded.iat)` secara 0 ms; token lama langsung ditolak dengan **`401 SESSION_INVALIDATED`** dan cookie `kms_token` dihapus.
+- **Pengecualian:** Perubahan hak akses permission pada suatu role (`PUT /roles/:roleId/permissions`) dan perubahan status `ACTIVE`/`INACTIVE` tetap langsung berlaku instan (0 ms) melalui `PermissionCache` tanpa perlu relogin (status `INACTIVE` menghasilkan `403 ACCOUNT_DEACTIVATED`). Saat user mengganti password sendiri via `PATCH /auth/change-password`, server otomatis menerbitkan cookie baru agar tab saat ini tetap login sementara sesi lama di perangkat lain langsung dicabut.
+- **Saran UI:** Tangani `401 SESSION_INVALIDATED` di API client global dengan menghapus state lokal dan mengarahkan user kembali ke `/login`.

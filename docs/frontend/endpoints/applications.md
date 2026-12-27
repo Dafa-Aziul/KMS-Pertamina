@@ -15,11 +15,10 @@ Untuk endpoint siklus versi (`/applications/:appId/versions...`) lihat [endpoint
 | `GET` | `/applications` | `authGuard` · `APPLICATION_VIEW` (ter-scope) | Daftar aplikasi yang berhak diakses user + info `active_version` & `user_access` |
 | `POST` | `/applications` | `authGuard` · `APPLICATION_CREATE` | Buat aplikasi baru (bisa JSON atau `multipart/form-data` dengan field `icon`) + auto-init versi `1.0.0` `DRAFT` |
 | `GET` | `/applications/:appId` | `authGuard` · `APPLICATION_VIEW` · `requireResourceAccess('application')` | Detail aplikasi beserta semua versi (`all_versions`), anggota (`members`), dan `user_access` kontekstual |
-| `PUT` | `/applications/:appId` | `authGuard` · `APPLICATION_UPDATE` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Edit metadata aplikasi, ganti PIC, ubah `approval_tier_target` atau `development_status` |
+| `PUT` | `/applications/:appId` | `authGuard` · `APPLICATION_UPDATE` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Edit metadata aplikasi, ganti PIC, ubah `approval_tier_target`/`development_status`, & ganti ikon (`multipart/form-data` field `icon` opsional) |
 | `DELETE` | `/applications/:appId` | `authGuard` · `APPLICATION_DELETE` · `requireResourceAccess('application')` | Hapus aplikasi (ditolak jika sudah punya versi `PUBLISHED`) |
 | `POST` | `/applications/:appId/users` | `authGuard` · `APPLICATION_ASSIGN_USER` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Tambah anggota tim / intern ke aplikasi |
 | `DELETE` | `/applications/:appId/users/:userId` | `authGuard` · `APPLICATION_ASSIGN_USER` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Hapus anggota dari aplikasi (tidak bisa menghapus PIC utama) |
-| `POST` | `/applications/:appId/upload-icon` | `authGuard` · `APPLICATION_UPDATE` (atau PIC Kontekstual) · `requireResourceAccess('application')` | Upload / ganti ikon aplikasi (`multipart/form-data`, field `icon`) |
 
 ---
 
@@ -120,7 +119,7 @@ Untuk endpoint siklus versi (`/applications/:appId/versions...`) lihat [endpoint
 | `approval_tier_target` | `enum` | Tidak | `PIC` \| `PIC_PROJECT` \| `MANAGER` \| `VP` (Default: `PIC_PROJECT`) |
 | `development_status` | `enum` | Tidak | `DEVELOPMENT` \| `PRODUCTION` \| `MAINTENANCE` \| `DEPRECATED` (Default: `DEVELOPMENT`) |
 | `description` | `string \| null` | Tidak | Deskripsi singkat aplikasi |
-| `icon` | `File` | Tidak | Hanya jika `multipart/form-data`: gambar `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg` (maks 25 MB) |
+| `icon` | `File` | Tidak | Hanya jika `multipart/form-data`: gambar **JPEG, PNG, atau WEBP** (tanpa `.svg`, maks **10 MB**) |
 
 #### Contoh Response Sukses (`201 Created`)
 Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DRAFT` yang baru dibuat, panggil `GET /applications/:appId` (lihat `all_versions[0].id`) atau `GET /applications/:appId/versions`.
@@ -216,7 +215,7 @@ Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DR
   - Jika `pic_id` berubah: PIC baru otomatis ditambahkan ke `user_applications`, dikirimi notifikasi `APPLICATION_ASSIGNED`, dan PIC lama dikirimi `APPLICATION_UNASSIGNED`.
   - Jika `development_status` berubah: seluruh stakeholder aplikasi menerima notifikasi `APPLICATION_STATUS_CHANGED`.
 - **Auth/Guard:** `authGuard` · permission `APPLICATION_UPDATE` · `requireResourceAccess('application')`
-- **Content-Type:** `application/json`
+- **Content-Type:** `application/json` atau `multipart/form-data` (field file: **`icon`**, JPEG/PNG/WEBP, tanpa `.svg`, maks **10 MB**)
 
 #### Request Body (Semua Opsional)
 
@@ -228,6 +227,7 @@ Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DR
 | `approval_tier_target` | `enum` | `PIC` \| `PIC_PROJECT` \| `MANAGER` \| `VP` |
 | `development_status` | `enum` | `DEVELOPMENT` \| `PRODUCTION` \| `MAINTENANCE` \| `DEPRECATED` |
 | `description` | `string \| null` | Deskripsi aplikasi |
+| `icon` | `File` | Hanya jika `multipart/form-data`: gambar **JPEG, PNG, atau WEBP** (tanpa `.svg`, maks **10 MB**) |
 
 ---
 
@@ -273,16 +273,5 @@ Mengembalikan objek `ApplicationItemDto`. Untuk mendapatkan ID versi `1.0.0` `DR
 | `400` | `CANNOT_REMOVE_PIC` | `userId` yang akan dihapus adalah `pic_id` aplikasi saat ini |
 | `404` | `MEMBER_NOT_FOUND` | User tidak terdaftar sebagai anggota aplikasi |
 
----
-
-### `POST /applications/:appId/upload-icon` — Upload / Ganti Ikon Aplikasi
-
-- **Tujuan:** Mengunggah atau mengganti ikon aplikasi setelah aplikasi dibuat.
-- **Auth/Guard:** `authGuard` · permission `APPLICATION_UPDATE` · `requireResourceAccess('application')`
-- **Content-Type:** `multipart/form-data` (field name: **`icon`**)
-
-#### Form Data Field
-
-| Field | Tipe | Wajib? | Format & Ukuran |
-|---|---|---|---|
-| `icon` | `File` | Ya | `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg` (maks **25 MB**) |
+> [!NOTE]
+> Endpoint legacy `POST /applications/:appId/upload-icon` telah **dihapus**. Upload maupun penggantian ikon aplikasi dilakukan langsung melalui `POST /applications` dan `PUT /applications/:appId` menggunakan `multipart/form-data` (field `icon`).

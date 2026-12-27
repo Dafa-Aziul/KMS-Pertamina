@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import {
   ShieldCheck,
   ShieldAlert,
@@ -10,17 +10,13 @@ import {
   XCircle,
   AlertTriangle,
   Clock,
-  Lock,
-  ExternalLink,
 } from 'lucide-vue-next'
 import { useApi } from '~/composables/useApi'
-import EmptyState from '~/components/ui/EmptyState.vue'
+import { formatDate as formatDateUtil } from '~/utils/format'
 
 const props = defineProps<{
-  appId: string
   versionId: string
   versionNumber?: string
-  status?: string
 }>()
 
 const { fetchApi } = useApi()
@@ -29,23 +25,33 @@ const verificationData = ref<any>(null)
 const isLoading = ref(false)
 const error = ref<string | null>(null)
 
+let verifyReqSeq = 0
+
 const runVerification = async () => {
   if (!props.versionId) return
+  const seq = ++verifyReqSeq
+  const targetVersionId = props.versionId
   isLoading.value = true
   error.value = null
   try {
-    const res = await fetchApi<any>(`/approvals/${props.versionId}/verify`)
+    const res = await fetchApi<any>(`/approvals/${targetVersionId}/verify`)
+    if (seq !== verifyReqSeq || props.versionId !== targetVersionId) return
     verificationData.value = res.data
   } catch (err: any) {
+    if (seq !== verifyReqSeq || props.versionId !== targetVersionId) return
     error.value = err.message || 'Gagal menjalankan audit verifikasi integritas kriptografi.'
   } finally {
-    isLoading.value = false
+    if (seq === verifyReqSeq) {
+      isLoading.value = false
+    }
   }
 }
 
 watch(
   () => props.versionId,
   () => {
+    verifyReqSeq++
+    isLoading.value = false
     verificationData.value = null
     error.value = null
   }
@@ -53,14 +59,8 @@ watch(
 
 const formatDate = (val: string | Date | null) => {
   if (!val) return '-'
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date(val))
+  const str = val instanceof Date ? val.toISOString() : val
+  return formatDateUtil(str, true)
 }
 </script>
 

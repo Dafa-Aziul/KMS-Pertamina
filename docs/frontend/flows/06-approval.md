@@ -25,18 +25,18 @@ stateDiagram-v2
     
     state IN_REVIEW {
         [*] --> Menunggu_Tier_1_PIC
-        Menunggu_Tier_1_PIC --> Menunggu_Tier_2_TL: PIC Approve (Target >= PIC_PROJECT)
+        Menunggu_Tier_1_PIC --> Menunggu_Tier_2_PIC_PROJECT: PIC Approve (Target >= PIC_PROJECT)
         Menunggu_Tier_1_PIC --> Auto_Publish: PIC Approve (Target == PIC)
-        Menunggu_Tier_2_TL --> Menunggu_Tier_3_MGR: PIC Project Approve (Target >= MGR)
-        Menunggu_Tier_2_TL --> Auto_Publish: PIC Project Approve (Target == PIC_PROJECT)
+        Menunggu_Tier_2_PIC_PROJECT --> Menunggu_Tier_3_MGR: PIC Project Approve (Target >= MGR)
+        Menunggu_Tier_2_PIC_PROJECT --> Auto_Publish: PIC Project Approve (Target == PIC_PROJECT)
         Menunggu_Tier_3_MGR --> Menunggu_Tier_4_VP: MGR Approve (Target == VP)
         Menunggu_Tier_3_MGR --> Auto_Publish: MGR Approve (Target == MGR)
         Menunggu_Tier_4_VP --> Auto_Publish: VP Approve
     }
 
     IN_REVIEW --> REJECTED: Reject di Tier mana pun (+ alasan wajib)
-    REJECTED --> DRAFT: Revisi 10 Section oleh PIC / Member
-    DRAFT --> IN_REVIEW: Resubmit
+    REJECTED --> REJECTED: Revisi 10 Section oleh PIC / Member
+    REJECTED --> IN_REVIEW: Resubmit (tanpa kembali ke DRAFT)
     Auto_Publish --> PUBLISHED: is_active = true & Versi lama dikunci
     PUBLISHED --> [*]
 ```
@@ -80,9 +80,12 @@ sequenceDiagram
      - `current_pending_tier`: tier yang sedang berjalan (misal `"PIC_PROJECT"`).
      - `can_act_now`: boolean penentu apakah tombol **Approve** dan **Reject** aktif.
 
-2. **Form Konfirmasi Aksi (Modal Approve / Reject)**
-   - Jika **Approve**: input `comments` opsional.
-   - Jika **Reject**: input `comments` **wajib diisi minimal 5 karakter** (beri validasi di form sebelum tombol submit diklik).
+2. **Form Konfirmasi Aksi & Silent Pre-Approval Tamper Check (`AppApprovalActionModal.vue` + `useApprovalIntegrityCheck.ts`)**
+   - Jika **Approve** pada **Tier 2+ (`PIC_PROJECT`, `MANAGER`, `VP`)**, frontend otomatis menjalankan pengecekan integritas diam-diam sebelum approver menekan konfirmasi:
+     `GET /api/v1/approvals/:versionId/verify?notify=false` melalui composable `frontend/app/composables/useApprovalIntegrityCheck.ts`.
+   - Jika `is_verified === false`, peringatan **`tamperWarning`** langsung tampil (menunjukkan status `snapshotMatch` & `allFilesIntact`) dan tombol **Setujui** dinonaktifkan sehingga approver hanya dapat menolak versi atau memeriksa tab Audit Kriptografi. *(Jika user tidak memiliki izin `APPROVAL_VERIFY_INTEGRITY` / `403`, guard otoritatif backend tetap berjalan saat submit aksi).*
+   - Jika aksi `POST /approvals/:versionId/action` mengembalikan error code **`TAMPER_DETECTED`**, helper `setTamperWarningFromError(err)` menangkap error tersebut dan menampilkan peringatan yang sama.
+   - Input `comments` opsional untuk **Approve**, dan **wajib diisi minimal 5 karakter** untuk **Reject**.
 
 3. **Verifikasi Integritas Kriptografi (`GET /approvals/:versionId/verify`)**
    - Pada halaman detail versi atau riwayat audit, sediakan tombol **"Verifikasi Keaslian Dokumen (Audit)"**.
@@ -94,6 +97,7 @@ sequenceDiagram
 | Skenario | Error Code | Penanganan di UI |
 |---|---|---|
 | User menekan tombol Approve padahal bukan pejabat yang ditugaskan pada tier tersebut | `403 FORBIDDEN_RESOURCE` | Sembunyikan atau disable tombol aksi jika `approval_progress.can_act_now === false` atau user ID tidak cocok dengan `pic_id` / `pic_project_id` / `manager_id` / `vp_id` |
+| Snapshot DB atau berkas fisik berubah sejak approval tier sebelumnya | `TAMPER_DETECTED` (atau `is_verified: false` pada silent check) | Tampilkan banner peringatan `tamperWarning` via `useApprovalIntegrityCheck.ts`, disable tombol **Approve**, dan arahkan approver untuk menolak revisi atau cek tab Verifikasi |
 | Menolak dokumen tanpa menyertakan alasan | `422 VALIDATION_ERROR` | Tampilkan validasi merah pada textarea komentar jika aksi `REJECTED` |
 | Versi sudah selesai diapprove oleh orang lain sebelum user menekan tombol | `400 ALL_TIERS_ALREADY_APPROVED` atau `422 INVALID_VERSION_STATE` | Refresh daftar inbox dan tampilkan notifikasi toast bahwa status versi telah diperbarui |
 
@@ -130,4 +134,5 @@ export async function verifyVersionIntegrity(versionId: string) {
 - [ ] Di tab *"Menunggu Persetujuan Saya"*, gunakan `?mode=my_turn`.
 - [ ] Tampilkan stepper progres visual berdasarkan `completed_tiers`, `current_pending_tier`, dan `approval_tier_target`.
 - [ ] Validasi textarea alasan wajib minimal 5 karakter saat user memilih opsi `REJECTED`.
+- [ ] Jalankan silent pre-approval tamper check (`GET /approvals/:versionId/verify?notify=false` via `useApprovalIntegrityCheck.ts`) untuk Tier 2+ dan tangani error `TAMPER_DETECTED`.
 - [ ] Tampilkan hasil verifikasi SHA-256 / HMAC pada modal audit integritas.

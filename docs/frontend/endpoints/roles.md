@@ -6,7 +6,7 @@ Modul manajemen Role dinamis dan matriks Permission (PBAC). Perubahan permission
 
 | Method | Path | Guard / Permission | Fungsi |
 |---|---|---|---|
-| `GET` | `/roles/permissions` | `authGuard` · `ROLE_VIEW` | Katalog seluruh master permission (43 kode) dikelompokkan per modul |
+| `GET` | `/roles/permissions` | `authGuard` · `ROLE_VIEW` | Katalog seluruh master permission (39 kode aktif) dikelompokkan per modul |
 | `GET` | `/roles` | `authGuard` · `ROLE_VIEW` | Daftar semua role (system & custom) beserta daftar permission dan jumlah user |
 | `GET` | `/roles/:roleId` | `authGuard` · `ROLE_VIEW` | Detail satu role beserta daftar permission-nya |
 | `POST` | `/roles` | `authGuard` · `ROLE_CREATE` | Buat role custom baru (mis. `ROLE_INTERN`) beserta permission awal |
@@ -200,7 +200,8 @@ Mengembalikan objek `RoleDto` baru lengkap dengan `permission_codes` dan `permis
 
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
-| `403` | `FORBIDDEN` | Menyertakan `permission_codes` tetapi user login tidak memiliki permission `ROLE_UPDATE_PERMISSIONS` |
+| `403` | `FORBIDDEN` / `FORBIDDEN_PERMISSION_ESCALATION` | Menyertakan `permission_codes` tanpa izin `ROLE_UPDATE_PERMISSIONS` atau mencoba memberikan izin yang tidak dimiliki peran pemanggil |
+| `403` | `CANNOT_MODIFY_SYSTEM_ROLE` | Non-Super Admin mencoba mengubah peran inti sistem (`is_system: true`) |
 | `404` | `ROLE_NOT_FOUND` | `roleId` tidak ditemukan |
 
 ---

@@ -29,7 +29,7 @@ KMS menerapkan **Dynamic Permission-Based Access Control (PBAC)** dengan **39 ko
 |---|---|---|---|---|---|
 | `PROJECT_VIEW` | `PROJECT` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `GET /projects`, `GET /projects/:id` | Menu sidebar **Proyek** & kartu proyek |
 | `PROJECT_CREATE` | `PROJECT` | `WRITE` | `SUPER_ADMIN`, `MANAGER` | `POST /projects` | Tombol **"Buat Proyek Baru"** |
-| `PROJECT_UPDATE` | `PROJECT` | `WRITE` | `SUPER_ADMIN`, `MANAGER` | `PUT /projects/:id`, `POST /projects/:id/upload-image` | Tombol **"Edit Proyek"** & ganti banner sampul |
+| `PROJECT_UPDATE` | `PROJECT` | `WRITE` | `SUPER_ADMIN`, `MANAGER` | `PUT /projects/:id` *(multipart `image` opsional)* | Tombol **"Edit Proyek"** & ganti banner sampul |
 | `PROJECT_DELETE` | `PROJECT` | `WRITE` | `SUPER_ADMIN` | `DELETE /projects/:id` | Tombol **"Hapus Proyek"** |
 
 ---
@@ -40,7 +40,7 @@ KMS menerapkan **Dynamic Permission-Based Access Control (PBAC)** dengan **39 ko
 |---|---|---|---|---|---|
 | `APPLICATION_VIEW` | `APPLICATION` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `GET /applications`, `GET /applications/:id`, `GET .../mindmap` | Menu sidebar **Aplikasi**, detail aplikasi, dan tab Mindmap |
 | `APPLICATION_CREATE` | `APPLICATION` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT` | `POST /applications` | Tombol **"Buat Aplikasi Baru"** |
-| `APPLICATION_UPDATE` | `APPLICATION` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT` *(+ Contextual PIC)* | `PUT /applications/:id`, `POST /applications/:id/upload-icon` | Tombol **"Edit Metadata Aplikasi"** & ganti icon (`app.user_access.can_update_application`) |
+| `APPLICATION_UPDATE` | `APPLICATION` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT` *(+ Contextual PIC)* | `PUT /applications/:id` *(multipart `icon` opsional)*, `POST /ai/reindex/:appId` | Tombol **"Edit Metadata Aplikasi"**, ganti icon (`app.user_access.can_update_application`), & sinkronisasi ulang AI per aplikasi |
 | `APPLICATION_DELETE` | `APPLICATION` | `WRITE` | `SUPER_ADMIN` | `DELETE /applications/:id` | Tombol **"Hapus Aplikasi"** (hanya jika belum ada versi `PUBLISHED`) |
 | `APPLICATION_ASSIGN_USER` | `APPLICATION` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT` *(+ Contextual PIC)* | `POST /applications/:id/users`, `DELETE /applications/:id/users/:userId` | Tombol **"Tambah / Hapus Anggota Tim / Intern"** (`app.user_access.can_manage_members`) |
 
@@ -50,9 +50,9 @@ KMS menerapkan **Dynamic Permission-Based Access Control (PBAC)** dengan **39 ko
 
 | Permission Code | Modul | Tipe | Default Seed Roles | Endpoint Terkait | Elemen UI / Tombol Frontend |
 |---|---|---|---|---|---|
-| `VERSION_VIEW` | `VERSION` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `GET .../versions`, `GET .../versions/:id`, `GET .../sections` | Dropdown versi & tampilan halaman dokumentasi |
+| `VERSION_VIEW` | `VERSION` | `READ` | `SUPER_ADMIN`, `VP`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `GET .../versions`, `GET .../versions/compare`, `GET .../versions/:id`, `GET .../sections`, `GET .../role-usecases`, `GET .../architecture-diagrams`, `GET .../documents`, `GET .../documents/:docId/download`, `GET .../soldes/parse/:jobId`, `POST/GET .../documents/generate-from-sections*` | Dropdown versi, perbandingan versi, tampilan dokumentasi, unduh dokumen, & export SDD/UAT read-only |
 | `VERSION_CREATE` | `VERSION` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT` *(+ Contextual PIC)* | `POST .../versions` | Tombol **"Add New Version"** (`app.user_access.can_create_version`) |
-| `VERSION_SUBMIT` | `VERSION` | `ACTION` | *(Digantikan oleh Contextual Access)* | `POST .../versions/:id/submit` | Tombol **"Submit for Review"** (`app.user_access.can_submit_version` — otomatis aktif untuk PIC, Member aplikasi, PIC Project, dan Super Admin) |
+| `VERSION_SUBMIT` | `VERSION` | `ACTION` | *(Dihapus dari middleware — dicek kontekstual)* | `POST .../versions/:id/submit` *(tanpa middleware `VERSION_SUBMIT`; dicek di `VersionService.submitForReview`)* | Tombol **"Submit for Review"** (`app.user_access.can_submit_version` — otomatis aktif untuk PIC, Member aplikasi, PIC Project, dan Super Admin) |
 | `VERSION_DELETE` | `VERSION` | `WRITE` | `SUPER_ADMIN` *(+ Contextual PIC)* | `DELETE .../versions/:id` | Tombol **"Hapus Versi Draft"** (`app.user_access.can_delete_version`) |
 
 ---
@@ -78,13 +78,13 @@ KMS menerapkan **Dynamic Permission-Based Access Control (PBAC)** dengan **39 ko
 | `DOC_SECTION_ABOUT_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `PUT .../about` | Tombol **"Edit About"** (Tab 1) |
 | `DOC_SECTION_INFO_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `PUT .../information` | Tombol **"Edit Information"** (Tab 2) |
 | `DOC_SECTION_LINKS_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../links` | Tombol **"Tambah / Edit / Hapus Link"** (Tab 3) |
-| `DOC_SECTION_ROLES_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../roles` | Tombol **"Tambah / Edit / Hapus Role Aplikasi"** (Tab 4) |
+| `DOC_SECTION_ROLES_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../roles`, `POST`/`DELETE .../role-usecases` | Tombol **"Tambah / Edit / Hapus Role Aplikasi"** & unggah/hapus diagram Use Case (Tab 4) |
 | `DOC_SECTION_FEATURES_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../features` (+ flows & screens) | Tombol **"Tambah / Edit Fitur, Upload Flow Diagram, Upload Screen Mockup"** (Tab 5) |
-| `DOC_SECTION_ARCH_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../architecture` | Tombol **"Tambah / Edit / Hapus Layer Arsitektur"** (Tab 6) |
+| `DOC_SECTION_ARCH_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../architecture`, `POST`/`DELETE .../architecture-diagrams` | Tombol **"Tambah / Edit / Hapus Layer Arsitektur"** & unggah/hapus diagram Arsitektur/ERD (Tab 6) |
 | `DOC_SECTION_TECH_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../tech-stacks` | Tombol **"Tambah / Edit / Hapus Tech Stack"** (Tab 7) |
 | `DOC_SECTION_HISTORY_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../history` | Tombol **"Tambah / Edit / Hapus Riwayat Rilis"** (Tab 8) |
 | `DOC_SECTION_TEAM_EDIT` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST`/`PUT`/`DELETE .../team` | Tombol **"Tambah / Edit / Hapus Tim Pengembang"** (Tab 9) |
-| `DOC_SECTION_FILES_UPLOAD` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST .../documents` | Tombol **"Unggah Dokumen Teknis (FSD/BRD/SOP)"** (Tab 10) |
+| `DOC_SECTION_FILES_UPLOAD` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `POST .../documents`, `POST/GET .../documents/auto-generate*`, `POST .../soldes/parse`, `POST .../soldes/apply` *(+ simpan `DRAFT`/`REJECTED` pada `generate-from-sections`)* | Tombol **"Unggah Dokumen Teknis"**, **"Auto-Generate SDD/UAT"**, & **"Impor SolDes"** (Tab 10) |
 | `DOC_SECTION_FILES_DELETE` | `DOCS` | `WRITE` | `SUPER_ADMIN`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER` | `DELETE .../documents/:docId` | Tombol **"Hapus Dokumen Teknis"** (Tab 10) |
 
 ---

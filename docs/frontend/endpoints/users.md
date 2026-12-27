@@ -162,6 +162,7 @@ Modul manajemen akun pengguna, aktivasi/penonaktifan akun (`ACTIVE` / `INACTIVE`
 
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
+| `403` | `FORBIDDEN_SUPER_ADMIN_MUTATION` / `FORBIDDEN_ROLE_ASSIGNMENT` | Non-Super Admin mencoba mengubah akun Super Admin atau menetapkan peran `ROLE_SUPER_ADMIN` |
 | `404` | `USER_NOT_FOUND` | `userId` tidak ditemukan |
 
 ---
@@ -207,6 +208,7 @@ Mengembalikan objek `UserItemDto` (sama seperti item pada `GET /users`).
 |---|---|---|
 | `404` | `FUNCTION_NOT_FOUND` | `function_id` tidak ada di database |
 | `404` | `ROLE_NOT_FOUND` | `role_id` tidak ada di database |
+| `403` | `FORBIDDEN_ROLE_ASSIGNMENT` | Non-Super Admin mencoba menetapkan peran `ROLE_SUPER_ADMIN` |
 | `409` | `EMAIL_ALREADY_EXISTS` | Email sudah dipakai user lain |
 | `422` | `VALIDATION_ERROR` | Input tidak sesuai skema Zod |
 
@@ -245,12 +247,14 @@ Mengembalikan objek `UserItemDto` (sama seperti item pada `GET /users`).
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
 | `400` | `CANNOT_DEACTIVATE_SELF` | Admin mencoba menonaktifkan akunnya sendiri |
+| `403` | `FORBIDDEN_SUPER_ADMIN_MUTATION` / `FORBIDDEN_ROLE_ASSIGNMENT` | Non-Super Admin mencoba mengubah akun Super Admin atau menetapkan peran `ROLE_SUPER_ADMIN` |
 | `404` | `USER_NOT_FOUND` | `userId` tidak ditemukan |
 | `404` | `FUNCTION_NOT_FOUND` / `ROLE_NOT_FOUND` | ID divisi/role tidak valid |
 | `409` | `CONFLICT_DUPLICATE` | Email baru bentrok dengan user lain |
 
 #### Catatan Frontend
 - Begitu status user diubah ke `INACTIVE`, `PermissionCache` langsung diperbarui di memori (0 ms). Request berikutnya dari user tersebut akan langsung ditolak dengan `403 ACCOUNT_DEACTIVATED` dan cookie-nya dihapus.
+- Jika Admin mengubah `role_id`, `function_id`, atau `password` user, backend memanggil `PermissionCache.invalidateUserSession(userId)` sehingga JWT lama langsung ditolak dengan **`401 SESSION_INVALIDATED`** dan cookie dihapus pada request berikutnya (wajib relogin agar klaim role/divisi terbaru aktif).
 - **Hati-hati:** Jangan mengirim `application_ids: []` saat hanya mengedit nama/status kecuali memang berniat menghapus semua penugasan aplikasi user tersebut. Cukup omit field tersebut.
 
 ---
@@ -327,6 +331,7 @@ Mengembalikan objek `UserItemDto` (sama seperti item pada `GET /users`).
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
 | `400` | `CANNOT_DELETE_SELF` | Mencoba menghapus akun sendiri yang sedang login |
+| `403` | `FORBIDDEN_SUPER_ADMIN_MUTATION` / `FORBIDDEN_ROLE_ASSIGNMENT` | Non-Super Admin mencoba mengubah akun Super Admin atau menetapkan peran `ROLE_SUPER_ADMIN` |
 | `404` | `USER_NOT_FOUND` | `userId` tidak ditemukan |
 | `400` | `RESTRICTED_RELATION` | User masih terdaftar sebagai `pic_id` aplikasi aktif atau `pic_project_id` proyek |
 

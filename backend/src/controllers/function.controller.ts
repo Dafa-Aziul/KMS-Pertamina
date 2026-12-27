@@ -29,7 +29,7 @@ export class FunctionController {
   static async getById(req: Request, res: Response, next: NextFunction) {
     try {
       const { functionId } = req.params;
-      const data = await FunctionService.getFunctionById(functionId);
+      const data = await FunctionService.getFunctionById(functionId, req.user);
 
       return ApiResponse.success(
         res,

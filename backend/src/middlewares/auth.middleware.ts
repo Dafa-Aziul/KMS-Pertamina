@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '@/config/env';
 import { ApiResponse } from '@/utils/api-response';
+import { AUTH_COOKIE_NAME, getAuthClearCookieOptions } from '@/utils/auth-cookie';
 import { PermissionCache } from '@/utils/permission-cache';
 import type { UserApplicationAccessDto } from '@/helpers/rbac.helper';
 
@@ -24,7 +25,7 @@ declare global {
 }
 
 export function authGuard(req: Request, res: Response, next: NextFunction): void {
-  const token = req.cookies?.kms_token;
+  const token = req.cookies?.[AUTH_COOKIE_NAME];
 
   if (!token) {
     ApiResponse.error(res, 'Autentikasi diperlukan. Silakan login terlebih dahulu.', 'UNAUTHORIZED', 401);
@@ -32,10 +33,12 @@ export function authGuard(req: Request, res: Response, next: NextFunction): void
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as UserSession & { iat?: number };
+    const decoded = jwt.verify(token, env.JWT_SECRET, {
+      algorithms: ['HS256']
+    }) as UserSession & { iat?: number };
 
     if (PermissionCache.isUserInactive(decoded.userId)) {
-      res.clearCookie('kms_token');
+      res.clearCookie(AUTH_COOKIE_NAME, getAuthClearCookieOptions());
       ApiResponse.error(
         res,
         'Akun pengguna Anda telah dinonaktifkan. Silakan hubungi Administrator.',
@@ -46,7 +49,7 @@ export function authGuard(req: Request, res: Response, next: NextFunction): void
     }
 
     if (PermissionCache.isTokenStale(decoded.userId, decoded.iat)) {
-      res.clearCookie('kms_token');
+      res.clearCookie(AUTH_COOKIE_NAME, getAuthClearCookieOptions());
       ApiResponse.error(
         res,
         'Hak akses atau divisi Anda telah diperbarui. Silakan login kembali.',

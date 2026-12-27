@@ -39,20 +39,20 @@ export async function computeVersionSnapshotIntegrity(
     include: {
       about: true,
       information: true,
-      links: { orderBy: { url: 'asc' } },
-      roles: { orderBy: { role_name: 'asc' } },
+      links: { orderBy: [{ url: 'asc' }, { label: 'asc' }, { link_type: 'asc' }] },
+      roles: { orderBy: [{ role_name: 'asc' }, { access_level: 'asc' }] },
       role_attachments: { orderBy: [{ file_name: 'asc' }, { file_hash: 'asc' }] },
       features: {
-        orderBy: { feature_name: 'asc' },
+        orderBy: [{ feature_name: 'asc' }, { id: 'asc' }],
         include: {
-          flows: { orderBy: { flow_name: 'asc' } },
-          screens: { orderBy: { screen_name: 'asc' } },
+          flows: { orderBy: [{ flow_name: 'asc' }, { flow_type: 'asc' }, { preview_url: 'asc' }] },
+          screens: { orderBy: [{ screen_name: 'asc' }, { image_url: 'asc' }] },
           role_accesses: {
             include: { role: { select: { role_name: true } } }
           }
         }
       },
-      layers: { orderBy: { layer_order: 'asc' } },
+      layers: { orderBy: [{ layer_order: 'asc' }, { layer_name: 'asc' }, { layer_type: 'asc' }] },
       architecture_diagrams: { orderBy: [{ diagram_type: 'asc' }, { file_name: 'asc' }, { file_hash: 'asc' }] },
       tech_stacks: { orderBy: [{ category: 'asc' }, { technology_name: 'asc' }] },
       history: { orderBy: [{ history_date: 'asc' }, { title: 'asc' }] },

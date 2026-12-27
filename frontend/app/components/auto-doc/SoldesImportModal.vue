@@ -12,6 +12,7 @@ import {
   FileText,
   RotateCcw,
 } from 'lucide-vue-next'
+import { MAX_DOCUMENT_SIZE_MB } from '~/composables/useFormValidation'
 
 const props = defineProps<{
   open: boolean
@@ -220,6 +221,10 @@ const validateAndAssignFile = (file: File | null | undefined) => {
     errorMessage.value = 'Format berkas tidak valid. Harap pilih berkas .docx atau .pdf.'
     return
   }
+  if (file.size > MAX_DOCUMENT_SIZE_MB * 1024 * 1024) {
+    errorMessage.value = `Ukuran berkas melebihi batas maksimum ${MAX_DOCUMENT_SIZE_MB} MB.`
+    return
+  }
   selectedFile.value = file
 }
 
@@ -403,7 +408,7 @@ const handleApplyImport = async () => {
               <div class="flex-1">{{ errorMessage }}</div>
             </div>
 
-            <!-- STEP 1: UPLOAD & PARSE -->
+            <!-- Step 1: Upload & parse -->
             <div v-if="step === 'upload'" class="space-y-4">
               <label
                 class="flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-8 text-center transition cursor-pointer"
@@ -431,7 +436,7 @@ const handleApplyImport = async () => {
                     {{ selectedFile ? selectedFile.name : 'Klik atau seret berkas SolDes ke sini' }}
                   </p>
                   <p class="text-xs text-slate-500 mt-1">
-                    Mendukung <strong>.docx</strong> dan <strong>.pdf</strong> (template PREMCO, SolDes lama, maupun PDF hasil scan)
+                    Mendukung <strong>.docx</strong> dan <strong>.pdf</strong> (template PREMCO, SolDes lama, maupun PDF hasil scan) · Maks. {{ MAX_DOCUMENT_SIZE_MB }} MB
                   </p>
                   <p v-if="selectedFile" class="text-xs font-semibold text-[#0066b3] mt-1">
                     Ukuran: {{ (selectedFile.size / (1024 * 1024)).toFixed(2) }} MB (Siap diekstrak)
@@ -451,7 +456,7 @@ const handleApplyImport = async () => {
               </div>
             </div>
 
-            <!-- STEP 2: PREVIEW & SELECTIVE APPLY -->
+            <!-- Step 2: Preview & selective apply -->
             <div v-else class="space-y-5">
               <!-- Scanned PDF Warning -->
               <div

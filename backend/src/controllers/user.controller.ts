@@ -67,7 +67,7 @@ export class UserController {
   static async create(req: Request, res: Response, next: NextFunction) {
     try {
       const validated = createUserSchema.parse(req.body);
-      const data = await UserService.createUser(validated);
+      const data = await UserService.createUser(validated, req.user!);
       return ApiResponse.success(res, 'Akun pengguna baru berhasil dibuat.', data, 201);
     } catch (error) {
       next(error);
@@ -78,7 +78,7 @@ export class UserController {
     try {
       const { userId } = req.params;
       const validated = updateUserSchema.parse(req.body);
-      const data = await UserService.updateUser(userId, validated, req.user!.userId);
+      const data = await UserService.updateUser(userId, validated, req.user!);
       return ApiResponse.success(res, 'Data akun pengguna berhasil diperbarui.', data);
     } catch (error) {
       next(error);
@@ -99,7 +99,7 @@ export class UserController {
   static async delete(req: Request, res: Response, next: NextFunction) {
     try {
       const { userId } = req.params;
-      const result = await UserService.deleteUser(userId, req.user!.userId);
+      const result = await UserService.deleteUser(userId, req.user!);
       return ApiResponse.success(res, 'Operasi penghapusan/penonaktifan akun pengguna berhasil.', result);
     } catch (error) {
       next(error);

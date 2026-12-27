@@ -39,7 +39,7 @@ To ensure long-term maintainability, zero technical debt, and maximum developer 
 * **Maximum Method Size**: No function or method in `services/` should exceed **60 lines of code**, and `services/` files must not be bloated with helper methods.
 * Extract supporting logic out of `src/services/` into `src/helpers/` and `src/utils/`:
   - Error Throwing $\rightarrow$ Use `AppError` from `@/utils/app-error` (`AppError.notFound(...)`, `AppError.forbidden(...)`, `AppError.badRequest(...)`, `AppError.conflict(...)`). Never write `private static createError` inside services!
-  - Data Formatting / DTO Mapping $\rightarrow$ `DtoHelper.format<Entity>Dto(...)` in `@/helpers/dto.helper`.
+  - Data Formatting / DTO Mapping $\rightarrow$ Domain mappers in `src/mappers/` (`@/mappers`: `ProjectMapper`, `ApplicationMapper`, `ApprovalMapper`, `RbacMapper`, `NotificationMapper`).
   - Version Immutability & Deep-Cloning $\rightarrow$ `VersionHelper` in `@/helpers/version.helper`.
   - Approval Sequence & Authority Checks $\rightarrow$ `ApprovalHelper` in `@/helpers/approval.helper`.
   - Resource Scoping Filters $\rightarrow$ `ResourceScopeHelper` in `@/utils/resource-scope`.
@@ -54,7 +54,7 @@ async function badApprove(versionId: string, user: any) {
   if (versionId) {
     const version = await findVersion(versionId);
     if (version) {
-      if (version.status === 'REVIEW') {
+      if (version.status === VERSION_STATUS.IN_REVIEW) {
         if (canUserApprove(user)) {
           // 4 levels of indentation!
           return executeApproval(version);
@@ -72,12 +72,14 @@ async function badApprove(versionId: string, user: any) {
 
 // ✅ GOOD: Clean early returns / guard clauses (Flat & Readable)
 async function goodApprove(versionId: string, user: any) {
-  if (!versionId) throw createError(400, 'ID versi wajib diisi.');
+  if (!versionId) throw AppError.badRequest('MISSING_VERSION_ID', 'ID versi wajib diisi.');
 
   const version = await findVersion(versionId);
-  if (!version) throw createError(404, 'Versi aplikasi tidak ditemukan.');
-  if (version.status !== 'REVIEW') throw createError(422, 'Versi tidak dalam status review.');
-  if (!canUserApprove(user)) throw createError(403, 'Akses ditolak.');
+  if (!version) throw AppError.notFound('VERSION_NOT_FOUND', 'Versi aplikasi tidak ditemukan.');
+  if (version.status !== VERSION_STATUS.IN_REVIEW) {
+    throw AppError.unprocessable('INVALID_VERSION_STATE', 'Versi tidak dalam status review.');
+  }
+  if (!canUserApprove(user)) throw AppError.forbidden('FORBIDDEN', 'Akses ditolak.');
 
   return executeApproval(version);
 }
@@ -87,8 +89,8 @@ async function goodApprove(versionId: string, user: any) {
 * Never hardcode status strings, role names, or constant values directly in queries or logic.
 * Always import and use centralized constants:
   - `SYSTEM_ROLES.SUPER_ADMIN` instead of `'ROLE_SUPER_ADMIN'`
-  - `VersionStatus.PUBLISHED` instead of `'PUBLISHED'`
-  - `ApprovalTier.TIER_1_PIC` instead of `'PIC'`
+  - `VERSION_STATUS.PUBLISHED` / `VERSION_STATUS.IN_REVIEW` instead of `'PUBLISHED'` / `'IN_REVIEW'`
+  - `APPROVAL_TIER.PIC` instead of `'PIC'`
   - Permission constants from `src/constants/permissions.ts`.
 
 ---

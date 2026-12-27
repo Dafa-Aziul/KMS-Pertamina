@@ -500,6 +500,26 @@ export class DocumentationService {
     return null;
   }
 
+  private static validateVersionAssetUrl(url: string, appId: string, versionId: string): void {
+    const trimmed = url.trim();
+    const versionPublicPrefix = `/storage/public/applications/${appId}/versions/${versionId}/`;
+    if (trimmed.startsWith(versionPublicPrefix) && !trimmed.includes('..')) {
+      return;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return;
+      }
+    } catch {
+      // Fall through to error
+    }
+    throw AppError.badRequest(
+      'INVALID_ASSET_URL',
+      'URL aset gambar tidak valid atau berada di luar versi aplikasi ini.'
+    );
+  }
+
   static async addFeatureFlow(
     appId: string,
     versionId: string,
@@ -520,6 +540,10 @@ export class DocumentationService {
 
     if (!previewUrl) {
       throw AppError.badRequest('PREVIEW_REQUIRED', 'Gambar Activity Diagram wajib disertakan.');
+    }
+
+    if (!uploadedFilename) {
+      this.validateVersionAssetUrl(previewUrl, appId, versionId);
     }
 
     return await prisma.feature_flows.create({
@@ -570,6 +594,10 @@ export class DocumentationService {
 
     if (!imageUrl) {
       throw AppError.badRequest('IMAGE_REQUIRED', 'Gambar tampilan layar wajib disertakan.');
+    }
+
+    if (!uploadedFilename) {
+      this.validateVersionAssetUrl(imageUrl, appId, versionId);
     }
 
     return await prisma.feature_screens.create({

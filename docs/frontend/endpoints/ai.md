@@ -9,8 +9,8 @@ Spesifikasi endpoint untuk fitur **AI Knowledge Assistant (Hybrid RAG Chatbot)**
 | Method | Endpoint | Guards | Rate Limit | Deskripsi Singkat |
 |:---:|---|---|:---:|---|
 | `POST` | `/api/v1/ai/chat` | `authGuard` | 15 req/menit | Kirim pertanyaan ke AI, menerima jawaban streaming SSE kata per kata + kartu sitasi interaktif `[1]`, `[2]` |
-| `POST` | `/api/v1/ai/reindex` | `authGuard`, `requirePermission('APPLICATION_UPDATE')` | Standar API | Menjadwalkan sinkronisasi ulang seluruh versi aplikasi `PUBLISHED` aktif ke Vector Store LanceDB |
-| `POST` | `/api/v1/ai/reindex/:appId` | `authGuard`, `requirePermission('APPLICATION_UPDATE')`, `requireResourceAccess('application')` | Standar API | Menjadwalkan sinkronisasi ulang versi `PUBLISHED` aktif untuk satu aplikasi tertentu ke LanceDB |
+| `POST` | `/api/v1/ai/reindex` | `authGuard`, `requireSuperAdmin` | `aiReindexLimiter` (5 req/15 menit) | Menjadwalkan sinkronisasi ulang seluruh versi aplikasi `PUBLISHED` aktif ke Vector Store LanceDB (`ROLE_SUPER_ADMIN` only) |
+| `POST` | `/api/v1/ai/reindex/:appId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_UPDATE')` | `aiReindexLimiter` (5 req/15 menit) | Menjadwalkan sinkronisasi ulang versi `PUBLISHED` aktif untuk satu aplikasi tertentu ke LanceDB |
 
 ---
 
@@ -123,7 +123,8 @@ data: {"type":"error","message":"Layanan AI sedang sibuk atau mengalami gangguan
 
 Menjadwalkan sinkronisasi ulang seluruh aplikasi yang memiliki versi `PUBLISHED` aktif ke dalam Vector Store LanceDB.
 
-- **Izin Diperlukan:** `APPLICATION_UPDATE`
+- **Izin Diperlukan:** `ROLE_SUPER_ADMIN` (`requireSuperAdmin`)
+- **Rate Limit:** `aiReindexLimiter` (maks 5 request / 15 menit)
 - **Request Body:** Kosong (`{}`)
 
 ### Contoh Respon Sukses (200 OK):
@@ -153,7 +154,8 @@ Menjadwalkan sinkronisasi ulang seluruh aplikasi yang memiliki versi `PUBLISHED`
 
 Menjadwalkan sinkronisasi ulang versi `PUBLISHED` aktif milik satu aplikasi spesifik.
 
-- **Izin Diperlukan:** `APPLICATION_UPDATE` (atau Contextual PIC/PIC Project pada aplikasi tersebut)
+- **Izin Diperlukan:** `ROLE_SUPER_ADMIN` (`requireSuperAdmin`)
+- **Rate Limit:** `aiReindexLimiter` (maks 5 request / 15 menit) (atau Contextual PIC/PIC Project pada aplikasi tersebut)
 - **Path Parameter:** `appId` (UUID aplikasi)
 
 ### Contoh Respon Sukses (200 OK):

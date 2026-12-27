@@ -39,10 +39,15 @@ const LIMIT = 12
 const { useProjectsList, invalidateProjects } = useProjectQueries()
 const {
   data: projectsQueryData,
+  error: projectsQueryError,
   isLoading,
   isFetching,
   refetch: loadProjects,
 } = useProjectsList({ page, search: debouncedSearch, functionId, limit: LIMIT })
+
+watch(projectsQueryError, (err: any) => {
+  errorMessage.value = err ? (err.message || 'Gagal memuat daftar proyek.') : ''
+})
 
 const projects = computed(() => projectsQueryData.value?.items || [])
 const meta = computed(() => projectsQueryData.value?.meta || null)
@@ -112,9 +117,6 @@ onUnmounted(() => {
 const goToPage = (target: number) => {
   page.value = target
 }
-
-const ACCENTS = ['bg-blue-50 text-[#0066b3]', 'bg-emerald-50 text-emerald-700', 'bg-violet-50 text-violet-700', 'bg-amber-50 text-amber-700']
-const accentFor = (index: number) => ACCENTS[index % ACCENTS.length]
 
 onMounted(() => {
   if (canFilterByFunction.value) {

@@ -22,11 +22,15 @@ Membahas implementasi 3 fitur agregasi penting di KMS:
 5. Saat user menekan tombol `Enter` atau mengklik salah satu item:
    - Aplikasi $\rightarrow$ arahkan ke `/applications/:id`
    - Proyek $\rightarrow$ arahkan ke `/projects/:id`
-   - Fitur / Dokumen $\rightarrow$ arahkan ke `/applications/:appId/versions/:versionId`
+   - Fitur $\rightarrow$ arahkan ke `/applications/:appId?version_id=:versionId&tab=features` *(implementasi `HeaderSearch.vue` saat ini mengarahkan ke `/applications/:appId`)*
+   - Dokumen $\rightarrow$ arahkan ke `/applications/:appId?version_id=:versionId&tab=documents` *(implementasi `HeaderSearch.vue` saat ini mengarahkan ke `/applications/:appId`)*
 
 ---
 
-## 3. Bagian B · Virtual Mindmap (`/applications/:appId/mindmap`)
+## 3. Bagian B · Virtual Mindmap (`/applications/:appId?tab=mindmap`)
+
+> [!NOTE]
+> Virtual Mindmap di frontend terintegrasi langsung sebagai tab **`?tab=mindmap`** (`MindmapSection.vue`) di dalam halaman Detail Aplikasi (`/applications/:id`). Halaman lama `/mindmap` (`frontend/app/pages/mindmap.vue`) secara otomatis melakukan redirect ke `/applications/:appId?tab=mindmap` (atau `/projects` bila tidak ada aplikasi).
 
 ### 4 Cabang Otomatis (On-The-Fly)
 Virtual Mindmap tidak disimpan di tabel khusus, melainkan dihitung langsung dari data versi aktif:
@@ -46,7 +50,7 @@ Virtual Mindmap tidak disimpan di tabel khusus, melainkan dihitung langsung dari
 - **Cabang Features:** Menampilkan daftar fitur utama. Jika node fitur diklik atau di-hover, sorot relasi garis penghubung ke node role di cabang Users (`allowed_roles`), serta tampilkan tombol modal untuk melihat diagram flow (`preview_url`) atau mockup layar (`image_url`).
 - **Cabang Technology:** Dikelompokkan rapi per kategori (misal grup *Frontend*, *Backend*, *Database*, *DevOps*).
 - **Cabang Documents:** Menampilkan kartu-kartu dokumen teknis lengkap dengan tombol download yang langsung memanggil endpoint download privat.
-- **Versi Switcher:** Sediakan dropdown pilihan versi di atas canvas mindmap. Jika user memilih versi lama, panggil endpoint versi spesifik: `GET /applications/:appId/versions/:versionId/mindmap`.
+- **Versi Switcher:** Sediakan dropdown pilihan versi di atas canvas mindmap. Jika user memilih versi tertentu, panggil endpoint dengan parameter versi: `GET /api/v1/applications/:appId/mindmap?version_id=:versionId`.
 
 ---
 
@@ -57,7 +61,7 @@ Response dari `GET /dashboard/summary` membagi data ke dalam 3 bagian siap saji:
 
 1. **`counts` (Statistik Angka & Badge Cepat)**
    - `total_functions`, `total_projects`, `total_applications`, `published_applications`, `total_documents`.
-   - `my_pending_approvals_count`: Render sebagai kartu aksi cepat berwarna oranye/merah jika nilainya > 0: *"Ada X versi dokumen menunggu persetujuan Anda"*, dengan tombol langsung menuju `/approvals/pending`.
+   - `my_pending_approvals_count`: Render sebagai kartu aksi cepat berwarna oranye/merah jika nilainya > 0: *"Ada X versi dokumen menunggu persetujuan Anda"*, dengan tombol langsung menuju `/approvals`.
    - `unread_notifications_count`: Tampilkan pada badge lonceng navbar.
 
 2. **`distributions` (Untuk Grafik / Chart)**

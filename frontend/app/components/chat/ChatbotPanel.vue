@@ -248,7 +248,7 @@ const handleQuickPrompt = (prompt: string) => {
         </div>
       </div>
 
-      <!-- ERROR BANNER -->
+      <!-- Error banner -->
       <div
         v-if="errorMessage"
         class="px-3 py-1.5 bg-red-50 border-b border-red-100 text-red-700 text-[11px] flex items-center justify-between gap-2 shrink-0"
@@ -300,7 +300,7 @@ const handleQuickPrompt = (prompt: string) => {
           </div>
         </div>
 
-        <!-- MESSAGE LIST -->
+        <!-- Daftar pesan -->
         <ChatMessageItem
           v-for="msg in messages"
           :key="msg.id"

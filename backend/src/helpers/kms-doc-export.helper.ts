@@ -4,6 +4,7 @@ import { prisma } from '@/config/database';
 import { AutoDocHelper } from '@/helpers/auto-doc.helper';
 import { SoldesImportHelper } from '@/helpers/soldes-import.helper';
 import { AppError } from '@/utils/app-error';
+import { resolveSafeStoragePath } from '@/utils/file-hash';
 
 const MAX_ASSET_BYTES = 15 * 1024 * 1024; // 15 MB
 
@@ -24,19 +25,28 @@ export class KmsDocExportHelper {
    * Safely reads a locally stored KMS public image file (`/storage/public/...`) as base64.
    * Enforces path traversal protection inside `<cwd>/storage` and skips unsupported/SVG files.
    */
-  static readPublicStorageFileAsBase64(relativeUrl?: string | null): string | null {
+  static readPublicStorageFileAsBase64(
+    relativeUrl?: string | null,
+    scope?: { appId: string; versionId: string }
+  ): string | null {
     if (!relativeUrl || !relativeUrl.trim()) return null;
     const cleanRel = relativeUrl.trim().replace(/^\/+/, '');
     if (!cleanRel.startsWith('storage/public/')) return null;
+
+    if (scope) {
+      const allowedPrefix = `storage/public/applications/${scope.appId}/versions/${scope.versionId}/`;
+      if (!cleanRel.startsWith(allowedPrefix)) {
+        return null;
+      }
+    }
 
     const ext = path.extname(cleanRel).toLowerCase();
     if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
       return null;
     }
 
-    const storagePublicRoot = path.resolve(process.cwd(), 'storage', 'public');
-    const resolvedPath = path.resolve(process.cwd(), cleanRel);
-    if (!resolvedPath.startsWith(storagePublicRoot + path.sep)) {
+    const resolvedPath = resolveSafeStoragePath(cleanRel, 'storage/public');
+    if (!resolvedPath) {
       return null;
     }
 
@@ -118,16 +128,17 @@ export class KmsDocExportHelper {
     const { app, documentMetadata } = await AutoDocHelper.loadAndValidateMetadataFromDb(appId, versionId);
     const logoBase64 = AutoDocHelper.loadPertaminaLogoBase64();
 
+    const assetScope = { appId, versionId };
     const roleAttachments = (version.role_attachments || [])
       .map((att) => {
-        const b64 = this.readPublicStorageFileAsBase64(att.file_url);
+        const b64 = this.readPublicStorageFileAsBase64(att.file_url, assetScope);
         return b64 ? { title: att.title, image_base64: b64 } : null;
       })
       .filter(Boolean);
 
     const archDiagrams = (version.architecture_diagrams || [])
       .map((d) => {
-        const b64 = this.readPublicStorageFileAsBase64(d.file_url);
+        const b64 = this.readPublicStorageFileAsBase64(d.file_url, assetScope);
         return b64 ? { diagram_type: d.diagram_type, title: d.title, image_base64: b64 } : null;
       })
       .filter(Boolean);
@@ -140,12 +151,12 @@ export class KmsDocExportHelper {
         flow_name: fl.flow_name,
         flow_type: fl.flow_type,
         description: fl.description,
-        image_base64: this.readPublicStorageFileAsBase64(fl.preview_url)
+        image_base64: this.readPublicStorageFileAsBase64(fl.preview_url, assetScope)
       })),
       screens: (feat.screens || []).map((scr) => ({
         screen_name: scr.screen_name,
         description: scr.description,
-        image_base64: this.readPublicStorageFileAsBase64(scr.image_url)
+        image_base64: this.readPublicStorageFileAsBase64(scr.image_url, assetScope)
       }))
     }));
 
@@ -335,13 +346,12 @@ export class KmsDocExportHelper {
       }
     }
 
-    for (const act of renderedDiagrams.activity_diagrams || []) {
-      if (!act?.png_base64) continue;
+    const activityDiagrams = renderedDiagrams.activity_diagrams || [];
+    for (let idx = 0; idx < activityDiagrams.length; idx++) {
+      const act = activityDiagrams[idx];
+      if (!act?.png_base64 || features.length === 0) continue;
       const actName = String(act.activity_name || 'Activity Diagram');
-      const actWords = actName.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
-      const targetFeat =
-        features.find((f) => actWords.some((w) => f.feature_name.toLowerCase().includes(w))) ||
-        features.find((f) => f.flows.length === 0);
+      const targetFeat = AutoDocHelper.findBestMatchingFeature(actName, features, idx);
       if (!targetFeat) continue;
 
       const flowTitle = `Activity Diagram: ${actName}`.slice(0, 150);

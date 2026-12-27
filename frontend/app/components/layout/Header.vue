@@ -2,7 +2,6 @@
 import {
   Bell,
   LogOut,
-  User as UserIcon,
   CheckCheck,
   ChevronDown,
   X,
@@ -17,10 +16,6 @@ import ChangePasswordModal from '~/components/auth/ChangePasswordModal.vue'
 import { resolveNotificationRoute } from '~/utils/notification-resolver'
 import { formatNotificationDropdownTimestamp } from '~/utils/format'
 import type { NotificationItem } from '~/types/notification'
-
-const emit = defineEmits<{
-  (e: 'open-search'): void
-}>()
 
 const { user, logout } = useAuth()
 const { startCurrentPageTour, resetAllTours } = useProductTour()
@@ -84,7 +79,6 @@ watch(
   async (uid) => {
     if (!import.meta.client) return
     if (uid) {
-      await fetchNotifications()
       initSse()
     } else {
       closeSse()

@@ -578,7 +578,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
 
           <!-- Scrollable Modal Body -->
           <div class="flex-1 overflow-y-auto min-h-0 py-4 space-y-5 pr-1">
-            <!-- TAB 1: DARI 10 SECTION KMS -->
+            <!-- Tab 1: Dari 10 section KMS -->
             <GenerateFromSectionsTab
               v-if="autoDocModalTab === 'sections'"
               :app-id="appId"
@@ -594,7 +594,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
               @generated="emit('generated')"
             />
 
-            <!-- TAB 2: DARI SOURCE CODE REPOSITORY -->
+            <!-- Tab 2: Dari source code repository -->
             <template v-else>
               <div
                 v-if="autoDocError"
@@ -604,7 +604,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
                 <div class="flex-1">{{ autoDocError }}</div>
               </div>
 
-              <!-- 1. OUTPUT & TEMPLATE -->
+              <!-- Output & template -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1.5">
@@ -636,7 +636,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
                 </div>
               </div>
 
-              <!-- 2. SUMBER KODE & ARSITEKTUR REPOSITORY -->
+              <!-- Sumber kode & arsitektur repository -->
               <div class="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                   <h4 class="text-xs font-bold text-slate-900">Sumber Kode</h4>
@@ -688,7 +688,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
                   </div>
                 </div>
 
-                <!-- GITHUB INPUTS -->
+                <!-- Input GitHub -->
                 <div v-if="autoDocForm.source_type === 'github'" class="space-y-2.5">
                   <div class="hidden sm:grid sm:grid-cols-12 gap-2 text-[11px] font-semibold text-slate-600 px-0.5">
                     <div class="sm:col-span-4">Peran</div>
@@ -826,7 +826,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
                   </div>
                 </div>
 
-                <!-- ZIP UPLOAD INPUTS -->
+                <!-- Input upload ZIP -->
                 <div v-else class="space-y-3">
                   <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -875,7 +875,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
                 </div>
               </div>
 
-              <!-- 3. SINKRONISASI DATABASE KMS -->
+              <!-- Sinkronisasi database KMS -->
               <div class="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-3.5 space-y-2.5">
                 <label class="flex items-center gap-2.5 cursor-pointer">
                   <input
@@ -942,7 +942,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
                 </div>
               </div>
 
-              <!-- 4. PRASYARAT METADATA KMS -->
+              <!-- Prasyarat metadata KMS -->
               <div
                 ref="preCheckSectionRef"
                 class="rounded-2xl border overflow-hidden"
@@ -1162,7 +1162,7 @@ const handleStartAutoGenerate = async (bypassSoftWarning = false) => {
                 </div>
               </div>
 
-              <!-- 5. LIVE PROGRESS STEPPER -->
+              <!-- Progress stepper -->
               <div
                 v-if="isAutoDocRunning || autoDocResult"
                 class="rounded-2xl border p-4 space-y-3"

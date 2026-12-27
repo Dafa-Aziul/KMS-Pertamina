@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
-import { env } from '@/config/env';
 import { prisma } from '@/config/database';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { AppError } from '@/utils/app-error';
+import { SidecarJobStore, getSidecarBaseUrl } from '@/utils/sidecar-job-store';
 import { VersionHelper } from '@/helpers/version.helper';
 import { NotificationHelper } from '@/helpers/notification.helper';
 import { SoldesImportHelper, SoldesImageWithBuffer } from '@/helpers/soldes-import.helper';
@@ -24,11 +24,15 @@ interface ActiveSoldesParseMeta {
 const SOLDES_STAGE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 export class SoldesImportService {
-  private static parseStore = new Map<string, ActiveSoldesParseMeta>();
+  private static parseStore = new SidecarJobStore<ActiveSoldesParseMeta>(
+    SOLDES_STAGE_TTL_MS,
+    100,
+    (_id, meta) => this.safeUnlink(meta.tempFilePath)
+  );
   private static applyingJobs = new Set<string>();
 
   private static getSidecarBaseUrl(): string {
-    return env.AUTO_DOC_SERVICE_URL.replace(/\/+$/, '');
+    return getSidecarBaseUrl();
   }
 
   private static safeUnlink(filePath?: string | null): void {
@@ -44,13 +48,7 @@ export class SoldesImportService {
 
   private static pruneExpiredStaging(): void {
     const cutoff = Date.now() - SOLDES_STAGE_TTL_MS;
-    for (const [id, meta] of this.parseStore.entries()) {
-      if (meta.createdAt < cutoff) {
-        this.safeUnlink(meta.tempFilePath);
-        meta.tempFilePath = null;
-        this.parseStore.delete(id);
-      }
-    }
+    this.parseStore.prune();
 
     const tempDir = path.join(process.cwd(), 'storage', 'private', '_tmp', 'soldes');
     if (!fs.existsSync(tempDir)) return;

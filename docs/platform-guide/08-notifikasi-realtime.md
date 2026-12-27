@@ -1,49 +1,52 @@
 ---
 title: "Panduan Fitur: Notifikasi Real-Time dan Pusat Pemberitahuan"
 allowed_roles: ["ALL"]
-target_route: "/"
+target_route: "/notifications"
 ---
 
 # Panduan Fitur: Notifikasi Real-Time dan Pusat Pemberitahuan
 
 ## 1. Ikhtisar Pusat Notifikasi KMS
-KMS dilengkapi dengan mesin notifikasi *hybrid real-time* yang memadukan penyimpanan data persisten di database MySQL (`notifications` table) dengan transmisi instan ke browser menggunakan protokol **Server-Sent Events (SSE)** via endpoint `/notifications/stream`.
+KMS menggunakan mesin notifikasi *hybrid real-time* yang menyimpan data secara persisten di MySQL (`notifications` table) dan mendorong pemberitahuan langsung ke browser melalui **Server-Sent Events (SSE)** pada endpoint `/notifications/stream`.
 
 ## 2. Mengakses Pusat Notifikasi
-1. Perhatikan ikon lonceng pada bilah navigasi bagian atas (Header) aplikasi KMS.
-2. Jika ada notifikasi baru yang belum dibaca, ikon lonceng akan menampilkan badge merah berisi jumlah notifikasi (*unread count*).
-3. Klik ikon lonceng untuk membuka panel dropdown notifikasi terkini:
-   - Panel menampilkan ringkasan judul, pesan, waktu tiba, dan status keterbacaan setiap notifikasi.
-   - Anda juga dapat mengklik tautan **"Lihat Semua Notifikasi"** untuk membuka halaman penuh pusat notifikasi.
+1. Klik ikon lonceng pada header untuk membuka dropdown notifikasi terbaru (titik merah menandakan ada notifikasi yang belum dibaca).
+2. Klik **"Lihat Semua"** untuk membuka halaman penuh pusat notifikasi di **`/notifications`**, lengkap dengan filter **Semua / Belum Dibaca** dan pengelompokan berdasarkan tanggal.
 
-## 3. 12 Pemicu Notifikasi Otomatis di Sistem
-Sistem secara otomatis mengirimkan notifikasi untuk 12 jenis kejadian penting berikut:
-1. **Pemberitahuan Giliran Approval (Review Turn)**: Dikirimkan ke approver yang sedang aktif (PIC Project, Manager, atau VP) ketika sebuah versi diajukan atau telah disetujui oleh tier sebelumnya.
-2. **Pemberitahuan Persetujuan Parsial**: Dikirimkan ke PIC saat salah satu tier menyetujui versi aplikasi.
-3. **Pemberitahuan Penolakan Versi**: Dikirimkan ke PIC jika salah satu approver menolak versi, lengkap dengan catatan revisi penolakannya.
-4. **Pemberitahuan Publikasi Resmi (Auto-Published)**: Dikirimkan ke seluruh anggota tim aplikasi dan proyek saat versi telah disetujui penuh oleh VP dan resmi tayang.
-5. **Penugasan PIC Aplikasi**: Dikirimkan ke pengguna ketika ia ditunjuk sebagai PIC Lead Developer dari suatu aplikasi baru.
-6. **Penugasan Tim Pengembang**: Dikirimkan ke pengembang ketika ia dimasukkan ke dalam tim aplikasi tertentu.
-7. **Perubahan Kepemimpinan Proyek**: Dikirimkan kepada pejabat terkait saat terjadi perubahan penugasan PIC Project, Manager, atau VP pada suatu proyek.
-8. **Dokumen Baru Diunggah**: Pemberitahuan kepada tim saat ada berkas dokumen teknis baru yang diunggah ke aplikasi.
-9. **Versi Baru Dibuat (Add Version)**: Pemberitahuan saat PIC memulai pembuatan draf versi baru melalui proses deep-cloning.
-10. **Perubahan Status Akun Pengguna**: Notifikasi sistem jika status keanggotaan atau akun pengguna diaktifkan atau dinonaktifkan.
-11. **Pembaruan Role & Hak Akses**: Notifikasi kepada pengguna jika administrator mengubah peran atau hak akses granular akunnya.
-12. **Pengingat Batas Waktu Approval (SLA Reminder)**: Pengingat otomatis bagi approver yang memiliki antrean persetujuan tertunda.
+## 3. 12 Pemicu Notifikasi Resmi di Backend
+Sistem mengirimkan notifikasi otomatis untuk 12 tipe kejadian berikut:
+
+| No | Tipe Notifikasi | Keterangan |
+|---|---|---|
+| 1 | `APPROVAL_REQUIRED` | Pemberitahuan giliran review bagi approver aktif (`PIC`, `PIC_PROJECT`, `MANAGER`, atau `VP`). |
+| 2 | `VERSION_RESUBMITTED` | Pemberitahuan saat versi yang sebelumnya ditolak (`REJECTED`) diajukan ulang untuk review. |
+| 3 | `VERSION_APPROVED` | Pemberitahuan bahwa suatu tier telah menyetujui versi aplikasi. |
+| 4 | `VERSION_REJECTED` | Pemberitahuan penolakan versi beserta catatan revisi dari approver. |
+| 5 | `VERSION_PUBLISHED` | Pemberitahuan bahwa versi telah disetujui hingga tier target dan resmi **`PUBLISHED`**. |
+| 6 | `VERSION_DRAFT_CREATED` | Pemberitahuan saat draf versi baru dibuat (deep-clone `addVersion`). |
+| 7 | `DOCUMENT_UPLOADED_BY_MEMBER` | Pemberitahuan saat anggota tim mengunggah dokumen baru ke Seksi 10. |
+| 8 | `PROJECT_ASSIGNED` | Pemberitahuan penugasan sebagai pemimpin proyek (`PIC Project`, `Manager`, atau `VP`). |
+| 9 | `APPLICATION_ASSIGNED` | Pemberitahuan penugasan sebagai PIC Utama atau anggota aplikasi (`user_applications`). |
+| 10 | `RESOURCE_UNASSIGNED` | Pemberitahuan pencabutan penugasan dari proyek atau aplikasi. |
+| 11 | `APPLICATION_STATUS_CHANGED` | Pemberitahuan perubahan status pengembangan aplikasi (`DEVELOPMENT` / `PRODUCTION` / `MAINTENANCE` / `DEPRECATED`). |
+| 12 | `SECURITY_TAMPER_ALERT` | Peringatan keamanan saat terdeteksi ketidaksesuaian sidik jari kriptografi atau integritas berkas fisik. |
 
 ## 4. Fitur Interaksi Notifikasi
-Pengguna dapat mengelola daftar notifikasi dengan tindakan berikut:
-- **Tandai Sudah Dibaca Per Item**: Klik pada notifikasi atau klik ikon centang pada baris notifikasi (`PATCH /notifications/:id/read`). Indikator unread akan langsung berkurang secara real-time.
-- **Tandai Semua Sebagai Sudah Dibaca**: Klik tombol **"Tandai Semua Dibaca"** pada bagian atas panel notifikasi (`PATCH /notifications/read-all`). Seluruh badge unread akan segera di-reset ke angka 0.
-- **Hapus Notifikasi (Soft Delete)**: Klik ikon tempat sampah pada notifikasi untuk menyembunyikannya dari daftar aktif (`DELETE /notifications/:id`). Notifikasi tidak dihapus permanen melainkan ditandai `deleted_at`.
-- **Pulihkan Notifikasi**: Jika Anda tidak sengaja menghapus notifikasi, Anda dapat mengakses tab sampah dan mengklik tombol pulihkan (`PATCH /notifications/:id/restore`).
+- **Tandai Sudah Dibaca**: Klik item notifikasi (`PATCH /notifications/:id/read`).
+- **Tandai Semua Dibaca**: Klik tombol **"Tandai Semua Dibaca"** (`PATCH /notifications/read-all`).
+- **Hapus Notifikasi (Soft Delete)**: Klik ikon tempat sampah pada item notifikasi (`DELETE /notifications/:id`) untuk menyembunyikannya dari daftar aktif.
+- **Pulihkan Notifikasi**: Notifikasi yang dihapus secara *soft delete* dapat dipulihkan melalui `PATCH /notifications/:id/restore`.
 
-## 5. Navigasi Cerdas Terpandu (Deep-Linking)
-Setiap item notifikasi di KMS membawa metadata referensi UUID eksplisit:
-- `reference_type` (`PROJECT`, `APPLICATION`, atau `VERSION`).
-- `reference_id`, `project_id`, `application_id`, dan `version_id`.
+## 5. Navigasi Cerdas (*Deep-Linking*)
+Setiap notifikasi membawa metadata referensi eksplisit (`reference_type`, `reference_id`, `project_id`, `application_id`, `version_id`) dan diarahkan secara otomatis oleh antarmuka:
 
-Saat Anda mengklik sebuah notifikasi, antarmuka aplikasi secara otomatis mengarahkan rute peramban ke halaman spesifik dan langsung membuka tab yang relevan, misalnya:
-- Notifikasi approval akan langsung membuka tab persetujuan: `/approvals?tab=pending`.
-- Notifikasi dokumen akan membuka tab dokumen aplikasi: `/applications/:appId?tab=documents`.
-- Notifikasi versi akan membuka tab riwayat versi aplikasi: `/applications/:appId?tab=history`.
+| Tipe Notifikasi | Rute Tujuan |
+|---|---|
+| `APPROVAL_REQUIRED`, `VERSION_RESUBMITTED` | `/approvals` |
+| `VERSION_APPROVED`, `VERSION_REJECTED`, `SECURITY_TAMPER_ALERT` | `/applications/:appId?version_id=<id>&tab=verify` |
+| `DOCUMENT_UPLOADED_BY_MEMBER` | `/applications/:appId?version_id=<id>&tab=documents` |
+| `VERSION_DRAFT_CREATED` | `/applications/:appId?version_id=<id>&tab=about` |
+| `VERSION_PUBLISHED` | `/applications/:appId?version_id=<id>` |
+| `APPLICATION_ASSIGNED`, `APPLICATION_STATUS_CHANGED` | `/applications/:appId` |
+| `PROJECT_ASSIGNED` | `/projects/:projectId` |
+| `RESOURCE_UNASSIGNED` | `/projects` (jika terkait proyek), atau hanya ditandai dibaca untuk menghindari HTTP 403 |

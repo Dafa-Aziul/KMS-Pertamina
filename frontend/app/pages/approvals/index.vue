@@ -23,6 +23,7 @@ import {
 import StatusBadge from '~/components/ui/StatusBadge.vue'
 import EmptyState from '~/components/ui/EmptyState.vue'
 import TableSkeleton from '~/components/skeletons/TableSkeleton.vue'
+import { canUserActOnApprovalItem } from '~/utils/approval-access'
 import { APPROVAL_TIER_LABELS, formatDate, initials } from '~/utils/format'
 
 import { assetUrl } from '~/composables/useApi'
@@ -225,22 +226,7 @@ const getTierApproverName = (item: any, tier: string): string | null => {
 }
 
 const canUserActOnItem = (item: any): boolean => {
-  if (!item || !item.approval_progress) return false
-  if (item.status !== 'IN_REVIEW') return false
-
-  // Must be marked can_act_now by backend
-  if (!item.approval_progress.can_act_now) return false
-
-  const currentTier = item.approval_progress.current_pending_tier
-  if (!currentTier) return false
-
-  // Strict explicit assignment verification (no role/Super Admin bypass)
-  if (currentTier === 'PIC') return item.application?.pic_id === user.value?.id
-  if (currentTier === 'PIC_PROJECT') return item.application?.pic_project_id === user.value?.id
-  if (currentTier === 'MANAGER') return item.application?.manager_id === user.value?.id
-  if (currentTier === 'VP') return item.application?.vp_id === user.value?.id
-
-  return false
+  return canUserActOnApprovalItem(item, user.value?.id)
 }
 
 // Auto-fetched by TanStack Query useQuery
@@ -455,9 +441,7 @@ const canUserActOnItem = (item: any): boolean => {
         >
           <div class="overflow-hidden">
             <div class="border-t border-slate-100 px-5 pb-5 sm:px-6 sm:pb-6 pt-5">
-              <!-- ============================================================= -->
-              <!-- HORIZONTAL APPROVAL STEPPER WITH CIRCULAR CHECKPOINTS -->
-              <!-- ============================================================= -->
+              <!-- Stepper approval -->
               <div class="rounded-2xl border border-slate-200/70 bg-gradient-to-b from-slate-50/80 to-white p-4 sm:p-5">
                 <!-- Stepper Header Info -->
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
@@ -612,9 +596,7 @@ const canUserActOnItem = (item: any): boolean => {
       </div>
     </div>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: DETAIL & RIWAYAT APPROVAL -->
-    <!-- ============================================================= -->
+    <!-- Modal: Detail & riwayat approval -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div
@@ -794,9 +776,7 @@ const canUserActOnItem = (item: any): boolean => {
       </Transition>
     </Teleport>
 
-    <!-- ============================================================= -->
-    <!-- ACTION CONFIRMATION MODAL (Approve / Reject) -->
-    <!-- ============================================================= -->
+    <!-- Modal: Konfirmasi approve / reject -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div

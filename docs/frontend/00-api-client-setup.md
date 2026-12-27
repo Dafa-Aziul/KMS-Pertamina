@@ -16,10 +16,11 @@ Halaman ini wajib dibaca **sebelum** manggil endpoint apa pun. Isinya setup dasa
 
 ## 2. Autentikasi = HttpOnly Cookie `kms_token`
 
-- Login (`POST /auth/login`) men-set cookie `kms_token` (HttpOnly, masa berlaku **1 hari**).
+- Login (`POST /auth/login`) men-set cookie `kms_token` (HttpOnly, `HS256`, masa berlaku **1 hari**).
 - JS **tidak bisa** baca cookie ini, dan **jangan** simpan token di `localStorage`. Frontend cukup kirim cookie otomatis.
 - Semua request (termasuk SSE) **wajib** `credentials: 'include'`.
 - Production: cookie `Secure` + `SameSite=Strict`. Artinya **frontend dan API harus satu site** (misal `app.kms.co.id` dan `api.kms.co.id` aman, beda registrable domain tidak). Dev: `SameSite=Lax`.
+- **Invalidasi Sesi Seketika:** Jika Admin mengubah `role_id`, `function_id`, atau password user (atau saat user logout / ganti password), server memanggil `PermissionCache.invalidateUserSession()`. Request dengan token lama langsung ditolak **`401 SESSION_INVALIDATED`** dan cookie dihapus.
 
 ## 3. CORS
 
@@ -35,7 +36,7 @@ Backend menerapkan rate limiting berjenjang per domain (bukan global IP tunggal)
 
 - **Login (`POST /auth/login`)**: 10 percobaan gagal / 15 menit per `IP + email` + safety-net 50 req / 15 menit per `IP`.
 - **Ubah Password (`PATCH /auth/change-password`)**: 5 req / 15 menit per `userId`.
-- **AI Chat & Reindex**: 15 req / 1 menit (`/ai/chat`) & 5 req / 15 menit (`/ai/reindex*`) per `userId`.
+- **AI Chat & Reindex**: 15 req / 1 menit (`/ai/chat`, `AI_RATE_LIMIT_EXCEEDED`) & 5 req / 15 menit (`/ai/reindex*`, `AI_REINDEX_RATE_LIMIT_EXCEEDED`) per `userId`.
 - **Upload & Transaksi Berat**: 30 req / 5 menit per `userId` (Multer upload, `addVersion`, `submit`, `approval action`).
 - **Search, Mindmap, Dashboard, & Verify**: 60 req / 1 menit per `userId`.
 - **CRUD Standar**: 120 req / 1 menit (Write) & 300 req / 1 menit (Read) per `userId`.
@@ -97,7 +98,7 @@ export async function api<T>(
 ```ts
 function handleGlobalError(err: ApiError) {
   switch (err.status) {
-    case 401:   // UNAUTHORIZED | INVALID_TOKEN -> sesi habis / belum login
+    case 401:   // UNAUTHORIZED | INVALID_TOKEN | SESSION_INVALIDATED -> sesi habis / berubah / belum login
       redirectToLogin(); break;
     case 403:
       if (err.code === 'ACCOUNT_DEACTIVATED') { redirectToLogin({ reason: 'deactivated' }); break; }
@@ -111,7 +112,7 @@ function handleGlobalError(err: ApiError) {
 
 | HTTP | `error` umum | Tindakan UI |
 |---|---|---|
-| 401 | `UNAUTHORIZED`, `INVALID_TOKEN` | Redirect ke login |
+| 401 | `UNAUTHORIZED`, `INVALID_TOKEN`, `SESSION_INVALIDATED` | Redirect ke login (untuk `SESSION_INVALIDATED`, tampilkan pesan bahwa hak akses/divisi telah diperbarui dan cookie sudah dihapus backend) |
 | 403 | `ACCOUNT_DEACTIVATED` | Redirect ke login + pesan akun nonaktif (cookie sudah dihapus backend) |
 | 403 | `FORBIDDEN_*` (permission / resource) | Toast / halaman "tidak punya akses" |
 | 422 | `VALIDATION_ERROR` | Map `details[]` ke field form |
@@ -142,3 +143,4 @@ Detail lengkap: [flows/01-auth-session.md](./flows/01-auth-session.md) dan [flow
 
 - **Download dokumen** (private) lewat endpoint API dengan cookie, bukan URL statis. Lihat [flows/09-upload-dokumen.md](./flows/09-upload-dokumen.md).
 - **SSE**: `new EventSource(BASE_URL + '/notifications/stream', { withCredentials: true })`. Lihat [flows/10-notifikasi-sse.md](./flows/10-notifikasi-sse.md).
+- **Riwayat AI Chat**: Disimpan per-user di `sessionStorage` dengan key `kms_ai_chat_history_v1_<userId>` (maks 50 pesan, dibersihkan otomatis saat logout / clear session).

@@ -1,9 +1,9 @@
-import { env } from '@/config/env';
 import { prisma } from '@/config/database';
 import { PERMISSIONS } from '@/constants/permissions';
 import { SYSTEM_ROLES } from '@/constants/status';
 import { UserSession } from '@/middlewares/auth.middleware';
 import { AppError } from '@/utils/app-error';
+import { SidecarJobStore, getSidecarBaseUrl } from '@/utils/sidecar-job-store';
 import { PermissionCache } from '@/utils/permission-cache';
 import { AutoDocHelper } from '@/helpers/auto-doc.helper';
 import { KmsDocExportHelper } from '@/helpers/kms-doc-export.helper';
@@ -31,22 +31,16 @@ interface ActiveSectionExportMeta {
 }
 
 export class KmsDocExportService {
-  private static exportJobStore = new Map<string, ActiveSectionExportMeta>();
+  private static exportJobStore = new SidecarJobStore<ActiveSectionExportMeta>(60 * 60 * 1000, 100);
   private static finalizingJobs = new Set<string>();
-  private static readonly JOB_TTL_MS = 60 * 60 * 1000;
   private static readonly SIDECAR_TIMEOUT_MS = 30_000;
 
   private static pruneExpiredJobs(): void {
-    const cutoff = Date.now() - this.JOB_TTL_MS;
-    for (const [id, meta] of this.exportJobStore.entries()) {
-      if ((meta.createdAt ?? 0) < cutoff) {
-        this.exportJobStore.delete(id);
-      }
-    }
+    this.exportJobStore.prune();
   }
 
   private static getSidecarBaseUrl(): string {
-    return env.AUTO_DOC_SERVICE_URL.replace(/\/+$/, '');
+    return getSidecarBaseUrl();
   }
 
   /**
@@ -209,18 +203,7 @@ export class KmsDocExportService {
 
     this.finalizingJobs.add(jobId);
     try {
-      const meta: ActiveSectionExportMeta = existingMeta || {
-        appId,
-        versionId,
-        versionNumber: '1.0.0',
-        applicationName: 'Aplikasi KMS',
-        documentType: (jobData.document_type as any) || 'BOTH',
-        mode: 'AI_ENRICHED',
-        readOnlyExport: true,
-        syncMissingDiagrams: false,
-        includeDrawioBundle: false,
-        finalized: false
-      };
+      const meta: ActiveSectionExportMeta = existingMeta;
 
       const downloadUrls: Record<string, string> = {};
       const baseDownload = `/applications/${appId}/versions/${versionId}/documents/generate-from-sections/${jobId}/download`;

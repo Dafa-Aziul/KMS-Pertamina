@@ -613,7 +613,7 @@ const handleSaveSection = async () => {
           </div>
 
           <form novalidate @submit.prevent="handleSaveSection" class="mt-4 space-y-4">
-            <!-- SECTION 1: ABOUT FORM -->
+            <!-- Section 1: About -->
             <template v-if="activeTab === 'about'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Ringkasan Sistem (Overview) *</label>
@@ -659,7 +659,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 2: INFORMATION FORM -->
+            <!-- Section 2: Information -->
             <template v-else-if="activeTab === 'information'">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -920,7 +920,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 3: LINKS FORM -->
+            <!-- Section 3: Links -->
             <template v-else-if="activeTab === 'links'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Judul Link *</label>
@@ -971,7 +971,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 6: ARCHITECTURE FORM -->
+            <!-- Section 6: Architecture -->
             <template v-else-if="activeTab === 'architecture'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Urutan Layer (Order) *</label>
@@ -1022,7 +1022,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 7: TECH STACKS FORM -->
+            <!-- Section 7: Tech Stacks -->
             <template v-else-if="activeTab === 'tech_stacks'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Stack *</label>
@@ -1076,7 +1076,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 4: ROLES FORM -->
+            <!-- Section 4: Roles -->
             <template v-else-if="activeTab === 'roles'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Peran (Role) *</label>
@@ -1117,7 +1117,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 5: FEATURES FORM -->
+            <!-- Section 5: Features -->
             <template v-else-if="activeTab === 'features'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Fitur *</label>
@@ -1176,7 +1176,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 8: HISTORY FORM -->
+            <!-- Section 8: History -->
             <template v-else-if="activeTab === 'history'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Judul Riwayat / Milestone *</label>
@@ -1221,7 +1221,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 9: TEAM FORM -->
+            <!-- Section 9: Team -->
             <template v-else-if="activeTab === 'team'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Personel Tim *</label>
@@ -1279,7 +1279,7 @@ const handleSaveSection = async () => {
               </div>
             </template>
 
-            <!-- SECTION 10: DOCUMENTS FORM -->
+            <!-- Section 10: Documents -->
             <template v-else-if="activeTab === 'documents'">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Berkas Dokumen (PDF, DOC, XLS, ZIP, PNG, JPG) *</label>
@@ -1292,7 +1292,7 @@ const handleSaveSection = async () => {
                 <p v-if="sectionValidation.errors.file" class="mt-1 text-[11px] font-medium text-red-600">
                   {{ sectionValidation.errors.file }}
                 </p>
-                <p class="text-[10px] text-slate-400 mt-1">Sidik jari kriptografi SHA-256 akan otomatis dihitung secara streaming.</p>
+                <p class="text-[10px] text-slate-400 mt-1">Ukuran maksimal berkas {{ MAX_DOCUMENT_SIZE_MB }}MB. Sidik jari kriptografi SHA-256 akan otomatis dihitung secara streaming.</p>
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Nama Dokumen *</label>

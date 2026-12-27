@@ -6,6 +6,7 @@ import { AppError } from '@/utils/app-error';
 import { calculateFileHash } from '@/utils/file-hash';
 import { ApplicationMapper } from '@/mappers';
 import { syncAboutSection } from '@/helpers/section-sync.helper';
+import { VersionHelper } from '@/helpers/version.helper';
 
 const APPLICATION_TYPE_LABELS: Record<string, string> = {
   WEB_APPLICATION: 'Web Application',
@@ -600,9 +601,9 @@ export class AutoDocHelper {
 
   /**
    * Finds an existing record whose name is lexically equivalent (exact, normalized
-   * substring >= 5 chars, or token Dice similarity >= threshold) so SMART_MERGE
-   * reuses existing rows instead of appending near-duplicate variants.
-   * shortcut: token/substring heuristic (no embeddings); tune threshold if unrelated short names collide.
+   * substring >= 5 chars with length ratio >= 0.75, or unique-token Dice similarity >= threshold)
+   * so SMART_MERGE reuses existing rows instead of appending near-duplicate variants.
+   * shortcut: token/substring heuristic (no embeddings); guarded by length ratio >= 0.75 so short names do not swallow more specific ones.
    */
   static findSimilarByName<T>(
     name: string,
@@ -619,7 +620,7 @@ export class AutoDocHelper {
 
     const targetNorm = norm(name);
     if (!targetNorm) return null;
-    const targetTokens = this.tokenizeForFeatureMatch(targetNorm);
+    const targetTokens = Array.from(new Set(this.tokenizeForFeatureMatch(targetNorm)));
 
     let bestItem: T | null = null;
     let bestScore = 0;
@@ -631,11 +632,15 @@ export class AutoDocHelper {
 
       let score = 0;
       const minLen = Math.min(targetNorm.length, candNorm.length);
+      const maxLen = Math.max(targetNorm.length, candNorm.length, 1);
       if (minLen >= 5 && (candNorm.includes(targetNorm) || targetNorm.includes(candNorm))) {
-        score = Math.max(score, 0.85);
+        const lenRatio = minLen / maxLen;
+        if (lenRatio >= 0.75) {
+          score = Math.max(score, lenRatio);
+        }
       }
 
-      const candTokens = this.tokenizeForFeatureMatch(candNorm);
+      const candTokens = Array.from(new Set(this.tokenizeForFeatureMatch(candNorm)));
       if (targetTokens.length > 0 && candTokens.length > 0) {
         let matched = 0;
         for (const t of targetTokens) {
@@ -760,6 +765,7 @@ export class AutoDocHelper {
 
     // 2. Execute atomic Prisma transaction across Sections 1, 3, 4, 5, 6, 7
     return await prisma.$transaction(async (tx) => {
+      await VersionHelper.verifyEditableVersion(appId, versionId, tx, true);
       const summaryCounts = {
         about_updated: false,
         links_added: 0,
@@ -773,7 +779,7 @@ export class AutoDocHelper {
         tech_stacks_added: 0
       };
 
-      // --- SECTION 1: ABOUT ---
+      // Section 1: About
       const appDesc = (contractB?.app_description || '').trim();
       const bizFlowDesc = (contractB?.business_flow_description || '').trim();
       const userRolesList: Array<{ role_name: string; description: string }> = contractB?.user_roles || [];
@@ -795,7 +801,7 @@ export class AutoDocHelper {
         );
       }
 
-      // --- SECTION 3: LINKS (2-Way Sync for Monorepo / Multi-Repo URLs) ---
+      // Section 3: Links (2-way sync for monorepo/multi-repo URLs)
       if (repositories.length > 0) {
         const existingLinks = await tx.application_links.findMany({
           where: { application_version_id: versionId }
@@ -819,7 +825,7 @@ export class AutoDocHelper {
         }
       }
 
-      // --- SECTION 4: ROLES & USE CASE DIAGRAM ---
+      // Section 4: Roles and use case diagram
       if (isOverwrite && userRolesList.length > 0) {
         await tx.application_roles.deleteMany({ where: { application_version_id: versionId } });
       }
@@ -888,7 +894,7 @@ export class AutoDocHelper {
         }
       }
 
-      // --- SECTION 5: FEATURES, ROLE ACCESS, & ACTIVITY FLOW DIAGRAMS ---
+      // Section 5: Features, role access, and activity flow diagrams
       const featureReqs: Array<{ feature_name: string; description: string }> =
         contractB?.feature_requirements || [];
       const useCases: Array<{
@@ -1042,8 +1048,13 @@ export class AutoDocHelper {
           const matchedFeat =
             (act.featureName
               ? allFeaturesList.find((f) => f.feature_name.trim().toLowerCase() === act.featureName!.toLowerCase()) ||
-                this.findBestMatchingFeature(act.featureName, allFeaturesList, i)
-              : null) || this.findBestMatchingFeature(act.activityName, allFeaturesList, i);
+                this.findSimilarByName(act.featureName, allFeaturesList, (f) => f.feature_name, 0.72)
+              : null) ||
+            this.findBestMatchingFeature(
+              [act.featureName, act.activityName].filter(Boolean).join(' '),
+              allFeaturesList,
+              i
+            );
 
           const flowTitle = `Activity Diagram: ${act.activityName}`.slice(0, 150);
           const existingActFlow = await tx.feature_flows.findFirst({
@@ -1064,7 +1075,7 @@ export class AutoDocHelper {
         }
       }
 
-      // --- SECTION 6: ARCHITECTURE LAYERS & ARCHITECTURE/ERD DIAGRAMS GALLERY ---
+      // Section 6: Architecture layers and diagrams gallery
       const sysReqs: Array<{ name: string; detail: string }> = contractB?.system_requirements || [];
 
       if (isOverwrite && sysReqs.length > 0) {
@@ -1148,7 +1159,7 @@ export class AutoDocHelper {
         }
       }
 
-      // --- SECTION 7: TECHNOLOGY STACK ---
+      // Section 7: Technology stack
       if (isOverwrite && sysReqs.length > 0) {
         await tx.application_technology_stack.deleteMany({
           where: { application_version_id: versionId }

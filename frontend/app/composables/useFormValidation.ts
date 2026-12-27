@@ -20,7 +20,7 @@ export interface DistinctValueEntry {
 }
 
 export const MAX_IMAGE_SIZE_MB = 10
-export const MAX_DOCUMENT_SIZE_MB = 25
+export const MAX_DOCUMENT_SIZE_MB = 100
 
 export const ALLOWED_IMAGE_MIMES = [
   'image/jpeg',

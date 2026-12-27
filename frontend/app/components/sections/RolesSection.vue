@@ -301,78 +301,87 @@ const closeLightbox = () => {
         title="Belum ada role aplikasi"
         description="Peran pengguna di dalam aplikasi ini (misal Admin, Operator, Auditor) belum didokumentasikan."
       />
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        <div
-          v-for="role in roles"
-          :key="role.id"
-          class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs hover:border-slate-300 transition flex flex-col justify-between gap-4"
-        >
-          <div class="space-y-3">
-            <!-- Header: Role Name + Access Level Badge -->
-            <div class="flex items-start justify-between gap-3">
-              <h3 class="text-base font-bold text-slate-900 leading-snug">
-                {{ role.role_name }}
-              </h3>
-              <span
-                v-if="role.access_level"
-                class="inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold shrink-0"
-                :class="getAccessBadgeClass(role.access_level)"
+      <div v-else class="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[760px] border-collapse text-left">
+            <thead>
+              <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th scope="col" class="px-4 py-3 w-[48px]">No</th>
+                <th scope="col" class="px-4 py-3 w-[20%]">Nama Peran</th>
+                <th scope="col" class="px-4 py-3 w-[15%]">Level Akses</th>
+                <th scope="col" class="px-4 py-3 w-[32%]">Deskripsi Cakupan</th>
+                <th scope="col" class="px-4 py-3">Fitur yang Diakses</th>
+                <th v-if="editable" scope="col" class="px-4 py-3 w-[88px] text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+              <tr
+                v-for="(role, idx) in roles"
+                :key="role.id"
+                class="align-top transition-colors hover:bg-blue-50/30"
+                :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
               >
-                {{ role.access_level }}
-              </span>
-            </div>
-
-            <!-- Description -->
-            <p class="text-xs text-slate-600 leading-relaxed">
-              {{ role.description || 'Tidak ada deskripsi cakupan peran.' }}
-            </p>
-          </div>
-
-          <div class="space-y-3">
-            <!-- Linked Features (FITUR YANG DIAKSES) -->
-            <div>
-              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Fitur yang Diakses
-              </p>
-              <div v-if="getFeaturesForRole(role.id).length" class="flex flex-wrap gap-1.5">
-                <button
-                  v-for="feat in getFeaturesForRole(role.id)"
-                  :key="feat.id"
-                  type="button"
-                  @click="emit('select-feature', feat)"
-                  class="inline-flex items-center rounded-lg bg-[#F1F5F9] hover:bg-blue-50 hover:text-[#0066B3] px-2.5 py-1 text-xs font-medium text-slate-700 transition cursor-pointer"
-                  :title="`Lihat fitur ${feat.feature_name}`"
-                >
-                  {{ feat.feature_name }}
-                </button>
-              </div>
-              <p v-else class="text-[11px] text-slate-400 italic">
-                Belum ada fitur tertaut
-              </p>
-            </div>
-
-            <!-- Card Footer Actions (Only when editable) -->
-            <div v-if="editable" class="pt-3 border-t border-slate-100 flex items-center justify-end gap-1">
-              <button
-                type="button"
-                @click.stop="emit('edit', role)"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-[#0066B3] hover:bg-blue-50 transition cursor-pointer"
-                title="Edit peran ini"
-              >
-                <Pencil class="w-3.5 h-3.5" />
-                <span>Edit</span>
-              </button>
-              <button
-                type="button"
-                @click.stop="emit('delete', role)"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                title="Hapus peran ini"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-                <span>Hapus</span>
-              </button>
-            </div>
-          </div>
+                <td class="px-4 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                  {{ idx + 1 }}
+                </td>
+                <td class="px-4 py-3.5 font-semibold text-slate-900 leading-snug">
+                  {{ role.role_name }}
+                </td>
+                <td class="px-4 py-3.5 whitespace-nowrap">
+                  <span
+                    v-if="role.access_level"
+                    class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                    :class="getAccessBadgeClass(role.access_level)"
+                  >
+                    {{ role.access_level }}
+                  </span>
+                  <span v-else class="text-xs text-slate-400">-</span>
+                </td>
+                <td class="px-4 py-3.5 text-xs text-slate-600 leading-relaxed">
+                  {{ role.description || 'Tidak ada deskripsi cakupan peran.' }}
+                </td>
+                <td class="px-4 py-3.5">
+                  <div v-if="getFeaturesForRole(role.id).length" class="flex flex-wrap gap-1.5">
+                    <button
+                      v-for="feat in getFeaturesForRole(role.id)"
+                      :key="feat.id"
+                      type="button"
+                      @click="emit('select-feature', feat)"
+                      class="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-50 hover:border-blue-200 hover:bg-blue-50 hover:text-[#0066B3] px-2 py-0.5 text-[11px] font-medium text-slate-700 transition cursor-pointer"
+                      :title="`Lihat fitur ${feat.feature_name}`"
+                    >
+                      {{ feat.feature_name }}
+                    </button>
+                  </div>
+                  <span v-else class="text-xs text-slate-400 italic">
+                    Belum ada fitur tertaut
+                  </span>
+                </td>
+                <td v-if="editable" class="px-4 py-3.5 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      @click.stop="emit('edit', role)"
+                      class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066B3] hover:bg-blue-50 transition cursor-pointer"
+                      title="Edit peran ini"
+                      aria-label="Edit peran"
+                    >
+                      <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      @click.stop="emit('delete', role)"
+                      class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                      title="Hapus peran ini"
+                      aria-label="Hapus peran"
+                    >
+                      <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

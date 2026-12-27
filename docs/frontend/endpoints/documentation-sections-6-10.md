@@ -16,6 +16,9 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
 | **6 · Architecture** | `POST` | `/architecture` | `DOC_SECTION_ARCH_EDIT` | Tambah 1 layer arsitektur (atau batch jika kirim `{ items }`) |
 | **6 · Architecture** | `PUT` | `/architecture` | `DOC_SECTION_ARCH_EDIT` | Batch replace seluruh layer arsitektur (`{ items: [...] }`) |
 | **6 · Architecture** | `DELETE` | `/architecture/:layerId` | `DOC_SECTION_ARCH_EDIT` | Hapus 1 layer arsitektur |
+| **6a · Arch Diagrams** | `GET` | `/architecture-diagrams` | `VERSION_VIEW` | Daftar galeri diagram arsitektur & ERD |
+| **6a · Arch Diagrams** | `POST` | `/architecture-diagrams` | `DOC_SECTION_ARCH_EDIT` | Upload diagram arsitektur/ERD (`multipart/form-data` field `files`, maks 10 file, 15 MB/file, PNG/JPG/WEBP/PDF) |
+| **6a · Arch Diagrams** | `DELETE` | `/architecture-diagrams/:diagramId` | `DOC_SECTION_ARCH_EDIT` | Hapus 1 diagram arsitektur/ERD |
 | **7 · Tech Stack** | `POST` | `/tech-stacks` | `DOC_SECTION_TECH_EDIT` | Tambah 1 teknologi (atau batch jika kirim `{ items }`) |
 | **7 · Tech Stack** | `PUT` | `/tech-stacks` | `DOC_SECTION_TECH_EDIT` | Batch replace seluruh daftar teknologi (`{ items: [...] }`) |
 | **7 · Tech Stack** | `DELETE` | `/tech-stacks/:techId` | `DOC_SECTION_TECH_EDIT` | Hapus 1 item teknologi |
@@ -77,6 +80,11 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
   ]
 }
 ```
+
+#### Galeri Diagram Arsitektur & ERD (`/architecture-diagrams`)
+- `GET .../architecture-diagrams` (`VERSION_VIEW`): Mengambil daftar `ArchitectureDiagramDto` (`id`, `application_version_id`, `diagram_type`, `title`, `file_name`, `file_url`, `mime_type`, `file_size`, `file_hash`, `created_at`).
+- `POST .../architecture-diagrams` (`DOC_SECTION_ARCH_EDIT`): Upload **`multipart/form-data`** field **`files`** (maks **10 file**, **15 MB/file**, format **PNG, JPG, WEBP, atau PDF**), opsional field `diagram_type` (default `'SYSTEM_ARCHITECTURE'`, mis. `'ERD'`, `'SYSTEM_ARCHITECTURE'`, `'COMPONENT'`) dan `title`. Disimpan di Public `/storage/public/applications/:appId/versions/:versionId/architecture-diagrams/...`.
+- `DELETE .../architecture-diagrams/:diagramId` (`DOC_SECTION_ARCH_EDIT`): Menghapus record dan file fisik. Error `400 FILE_REQUIRED` jika tidak ada file, `404 ARCHITECTURE_DIAGRAM_NOT_FOUND` jika ID tidak ditemukan.
 
 ---
 
@@ -177,13 +185,13 @@ Menyimpan lampiran berkas teknis resmi (seperti *BRD, FSD, TSD, UAT Sign-off, Ma
 #### 10.2 `POST .../documents` — Upload Dokumen Baru (`multipart/form-data`)
 - **Permission:** `DOC_SECTION_FILES_UPLOAD`
 - **Content-Type:** `multipart/form-data`
-- **Batas File:** Maks **25 MB**
+- **Batas File:** Maks **100 MB**
 - **Format yang Diizinkan:** `.pdf`, `.docx`, `.doc`, `.xlsx`, `.xls`, `.zip`, `.png`, `.jpg`, `.jpeg`
 - **Efek Samping:** Jika yang mengunggah adalah anggota tim / intern (bukan PIC aplikasi), backend otomatis mengirim notifikasi `DOCUMENT_UPLOADED_BY_MEMBER` ke PIC Utama aplikasi.
 
 | Form Field | Tipe | Wajib? | Aturan Validasi / Default |
 |---|---|---|---|
-| `file` | `File` | Ya | Berkas fisik dokumen (maks 25 MB) |
+| `file` | `File` | Ya | Berkas fisik dokumen (maks 100 MB) |
 | `document_name` | `string` | Ya | 2–150 karakter (contoh: `"Functional Specification Document (FSD)"`) |
 | `category` | `string` | Ya | 2–100 karakter (contoh: `"BRD"`, `"FSD"`, `"TSD"`, `"UAT"`, `"SOP"`, `"USER_GUIDE"`) |
 | `version_number` | `string` | Tidak | Maks 30 karakter (Default: `"1.0.0"`) |
@@ -229,7 +237,8 @@ Menyimpan lampiran berkas teknis resmi (seperti *BRD, FSD, TSD, UAT Sign-off, Ma
 |---|---|---|
 | `400` | `FILE_REQUIRED` | Field `file` tidak dikirim pada `FormData` |
 | `400` | `INVALID_FILE_FORMAT` | Ekstensi/MIME berkas di luar daftar yang diizinkan |
-| `400` | `FILE_TOO_LARGE` | Ukuran berkas > 25 MB |
+| `400` | `FILE_TOO_LARGE` | Ukuran berkas > 100 MB |
 | `404` | `DOCUMENT_NOT_FOUND` | `docId` tidak ditemukan |
 | `404` | `PHYSICAL_FILE_MISSING` | Record ada di DB tetapi file fisik hilang saat akan di-download |
-| `422` | `IMMUTABLE_VERSION` | Mencoba upload atau hapus dokumen pada versi `IN_REVIEW` / `PUBLISHED` |
+> [!TIP]
+> Untuk fitur otomatis **Auto-Generate SDD/UAT (GitHub/ZIP)**, **Impor SolDes (`.docx`/`.pdf`)**, dan **Export SDD/UAT dari 10 Section KMS**, lihat [endpoints/auto-doc.md](./auto-doc.md).

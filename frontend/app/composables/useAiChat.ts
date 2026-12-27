@@ -1,5 +1,6 @@
 import type { ChatMessage, AiCitationDto, ChatStreamFrame } from '~/types/chat'
 import { getApiBaseUrl, triggerBlobDownload } from '~/composables/useApi'
+import { clearAllClientSessionState } from '~/composables/useSessionCleanup'
 
 const STORAGE_KEY_PREFIX = 'kms_ai_chat_history_v1'
 const MAX_MESSAGES = 50
@@ -34,7 +35,11 @@ export function resetGlobalAiChat(userId?: string | null): void {
   stopTypingLoop()
   if (typeof window !== 'undefined') {
     try {
-      if (userId) localStorage.removeItem(`${STORAGE_KEY_PREFIX}_${userId}`)
+      if (userId) {
+        sessionStorage.removeItem(`${STORAGE_KEY_PREFIX}_${userId}`)
+        localStorage.removeItem(`${STORAGE_KEY_PREFIX}_${userId}`)
+      }
+      sessionStorage.removeItem(STORAGE_KEY_PREFIX)
       localStorage.removeItem(STORAGE_KEY_PREFIX)
     } catch {}
   }
@@ -61,7 +66,7 @@ export function useAiChat() {
       return
     }
     try {
-      const saved = localStorage.getItem(key)
+      const saved = sessionStorage.getItem(key)
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed)) {
@@ -86,7 +91,7 @@ export function useAiChat() {
       if (messages.value.length > MAX_MESSAGES) {
         messages.value = messages.value.slice(-MAX_MESSAGES)
       }
-      localStorage.setItem(key, JSON.stringify(messages.value))
+      sessionStorage.setItem(key, JSON.stringify(messages.value))
     } catch {
       // Ignore localStorage write quota errors
     }
@@ -187,8 +192,15 @@ export function useAiChat() {
       return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
     }
 
+    const requestUserId = user.value?.id
     const userMsgId = generateId('msg-user')
     const aiMsgId = generateId('msg-ai')
+
+    const persistIfSameUser = () => {
+      if (user.value?.id && user.value.id === requestUserId) {
+        persistMessages()
+      }
+    }
 
     // 1. Tambahkan pesan pengguna
     messages.value.push({
@@ -249,6 +261,14 @@ export function useAiChat() {
       })
 
       if (!res.ok) {
+        if (res.status === 401) {
+          clearAllClientSessionState(requestUserId)
+          try {
+            useToast().warning('Sesi Berakhir', 'Sesi login Anda telah berakhir. Silakan masuk kembali.')
+          } catch {}
+          navigateTo('/login', { replace: true })
+          return
+        }
         const errorJson = await res.json().catch(() => ({}))
         if (res.status === 429) {
           throw new Error('Batas pertanyaan AI tercapai (maksimal 15 pertanyaan per menit). Silakan tunggu sebentar.')
@@ -267,19 +287,19 @@ export function useAiChat() {
 
       const targetAiMsg = messages.value.find((m) => m.id === aiMsgId)!
 
-      // Adaptive word-by-word typing loop (1-4 words/tick depending on queue length)
+      // Adaptive word-by-word typing loop (~16Hz to avoid 45Hz full Markdown/DOMPurify re-parses)
       stopTypingLoop()
       const typingDonePromise = new Promise<void>((resolve) => {
         globalResolveTyping = resolve
         globalTypingTimer = setInterval(() => {
           if (globalPendingTokens.length > 0) {
             const q = globalPendingTokens.length
-            const batchSize = q > 90 ? 4 : q > 40 ? 3 : q > 15 ? 2 : 1
+            const batchSize = q > 90 ? 10 : q > 40 ? 6 : q > 15 ? 4 : 2
             targetAiMsg.content += globalPendingTokens.splice(0, batchSize).join('')
           } else if (streamEnded) {
             stopTypingLoop()
           }
-        }, 22)
+        }, 60)
       })
 
       while (true) {
@@ -328,7 +348,7 @@ export function useAiChat() {
       await typingDonePromise
 
       targetAiMsg.isStreaming = false
-      persistMessages()
+      persistIfSameUser()
     } catch (err: any) {
       if (err.name === 'AbortError') {
         if (globalAbortedByTimeout) {
@@ -340,7 +360,7 @@ export function useAiChat() {
             }
             targetAiMsg.isStreaming = false
           }
-          persistMessages()
+          persistIfSameUser()
         }
         return
       }
@@ -353,7 +373,7 @@ export function useAiChat() {
         }
         targetAiMsg.isStreaming = false
       }
-      persistMessages()
+      persistIfSameUser()
     } finally {
       if (timeoutId) clearTimeout(timeoutId)
       stopTypingLoop()

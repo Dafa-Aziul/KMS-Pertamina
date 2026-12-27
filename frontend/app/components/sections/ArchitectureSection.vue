@@ -61,8 +61,6 @@ const sortedArchitecture = computed(() => {
   )
 })
 
-// Toggle UI Lama (Card) vs UI Baru (Tabel)
-const isTableView = ref(false)
 const selectedDiagramType = ref('ERD')
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const isDragging = ref(false)
@@ -323,48 +321,15 @@ const closeLightbox = () => {
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3 shrink-0">
-          <!-- Toggle UI Lama (Card) <-> UI Baru (Tabel) -->
-          <div class="flex items-center gap-2">
-            <span
-              class="text-xs font-semibold transition-colors"
-              :class="!isTableView ? 'text-[#0066b3]' : 'text-slate-400'"
-            >
-              Card
-            </span>
-            <button
-              type="button"
-              role="switch"
-              :aria-checked="isTableView"
-              aria-label="Ganti tampilan layer arsitektur antara Card dan Tabel"
-              class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0066b3]"
-              :class="isTableView ? 'bg-[#0066b3] border-[#0066b3]' : 'bg-slate-200 border-slate-300'"
-              @click="isTableView = !isTableView"
-            >
-              <span
-                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-150"
-                :class="isTableView ? 'translate-x-5' : 'translate-x-1'"
-                aria-hidden="true"
-              ></span>
-            </button>
-            <span
-              class="text-xs font-semibold transition-colors"
-              :class="isTableView ? 'text-[#0066b3]' : 'text-slate-400'"
-            >
-              Tabel
-            </span>
-          </div>
-
-          <button
-            v-if="editable"
-            type="button"
-            @click="emit('add-layer')"
-            class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0066b3] px-3.5 h-9 text-xs font-semibold text-white transition hover:bg-[#005291] cursor-pointer shrink-0"
-          >
-            <Plus class="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Tambah Layer</span>
-          </button>
-        </div>
+        <button
+          v-if="editable"
+          type="button"
+          @click="emit('add-layer')"
+          class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0066b3] px-3.5 h-9 text-xs font-semibold text-white transition hover:bg-[#005291] cursor-pointer shrink-0"
+        >
+          <Plus class="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Tambah Layer</span>
+        </button>
       </div>
 
       <div class="mt-4">
@@ -375,123 +340,69 @@ const closeLightbox = () => {
           description="Layer arsitektur aplikasi (Presentation, Application, Authentication, Data, Knowledge Management, Governance, Infrastructure) belum didokumentasikan pada versi ini."
         />
 
-        <Transition v-else name="fade" mode="out-in">
-          <!-- UI LAMA: CARD VIEW -->
-          <div v-if="!isTableView" key="arch-card-view" class="space-y-3">
-            <div
-              v-for="layer in sortedArchitecture"
-              :key="layer.id"
-              class="group rounded-2xl border border-slate-200/80 bg-white p-5 transition hover:border-blue-300 shadow-2xs"
-            >
-              <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3.5 min-w-0">
-                  <span class="grid h-8 w-8 place-items-center rounded-xl bg-[#0066b3] text-sm font-bold text-white shrink-0 shadow-2xs">
-                    {{ layer.layer_order }}
-                  </span>
-                  <div class="min-w-0">
-                    <h4 class="text-sm font-bold text-slate-900 truncate">{{ layer.layer_name }}</h4>
-                    <div class="mt-1">
-                      <span class="inline-flex rounded-[30px] border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#0066b3]">
-                        {{ formatLayerLabel(layer.layer_type) }}
-                      </span>
+        <div
+          v-else
+          class="overflow-hidden rounded-xl border border-slate-200/80 bg-white"
+        >
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[640px] border-collapse text-left">
+              <thead>
+                <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th scope="col" class="px-4 py-3 w-[22%]">Layer</th>
+                  <th scope="col" class="px-4 py-3 w-[26%]">Component</th>
+                  <th scope="col" class="px-4 py-3">Description</th>
+                  <th v-if="editable" scope="col" class="px-4 py-3 w-[88px] text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+                <tr
+                  v-for="(layer, idx) in sortedArchitecture"
+                  :key="layer.id"
+                  class="align-top transition-colors hover:bg-blue-50/30"
+                  :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
+                >
+                  <td class="px-4 py-3.5 font-semibold text-slate-900 whitespace-nowrap">
+                    <span class="inline-flex items-center gap-2">
+                      <span class="text-[11px] font-mono text-slate-400 tabular-nums">{{ layer.layer_order }}.</span>
+                      <span>{{ formatLayerLabel(layer.layer_type) }}</span>
+                    </span>
+                  </td>
+
+                  <td class="px-4 py-3.5 font-semibold text-slate-800 leading-snug">
+                    {{ layer.layer_name }}
+                  </td>
+
+                  <td class="px-4 py-3.5 text-slate-600 leading-relaxed">
+                    {{ layer.description || 'Belum ada deskripsi komponen.' }}
+                  </td>
+
+                  <td v-if="editable" class="px-4 py-3.5 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        @click="emit('edit', layer)"
+                        class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                        title="Edit layer arsitektur ini"
+                        aria-label="Edit layer arsitektur"
+                      >
+                        <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        @click="emit('delete', layer)"
+                        class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                        title="Hapus layer arsitektur ini"
+                        aria-label="Hapus layer arsitektur"
+                      >
+                        <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
                     </div>
-                  </div>
-                </div>
-
-                <div v-if="editable" class="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    @click="emit('edit', layer)"
-                    class="p-2 rounded-xl text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer shrink-0 shadow-2xs"
-                    title="Edit layer arsitektur ini"
-                    aria-label="Edit layer arsitektur"
-                  >
-                    <Pencil class="w-4 h-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    @click="emit('delete', layer)"
-                    class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0 shadow-2xs"
-                    title="Hapus layer arsitektur ini"
-                    aria-label="Hapus layer arsitektur"
-                  >
-                    <Trash2 class="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              <p v-if="layer.description" class="mt-3 text-sm leading-relaxed text-slate-600">
-                {{ layer.description }}
-              </p>
-            </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-
-          <!-- UI BARU: TABLE VIEW -->
-          <div
-            v-else
-            key="arch-table-view"
-            class="overflow-hidden rounded-xl border border-slate-200/80 bg-white"
-          >
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[640px] border-collapse text-left">
-                <thead>
-                  <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <th scope="col" class="px-4 py-3 w-[22%]">Layer</th>
-                    <th scope="col" class="px-4 py-3 w-[26%]">Component</th>
-                    <th scope="col" class="px-4 py-3">Description</th>
-                    <th v-if="editable" scope="col" class="px-4 py-3 w-[88px] text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
-                  <tr
-                    v-for="(layer, idx) in sortedArchitecture"
-                    :key="layer.id"
-                    class="align-top transition-colors hover:bg-blue-50/30"
-                    :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
-                  >
-                    <td class="px-4 py-3.5 font-semibold text-slate-900 whitespace-nowrap">
-                      <span class="inline-flex items-center gap-2">
-                        <span class="text-[11px] font-mono text-slate-400 tabular-nums">{{ layer.layer_order }}.</span>
-                        <span>{{ formatLayerLabel(layer.layer_type) }}</span>
-                      </span>
-                    </td>
-
-                    <td class="px-4 py-3.5 font-semibold text-slate-800 leading-snug">
-                      {{ layer.layer_name }}
-                    </td>
-
-                    <td class="px-4 py-3.5 text-slate-600 leading-relaxed">
-                      {{ layer.description || 'Belum ada deskripsi komponen.' }}
-                    </td>
-
-                    <td v-if="editable" class="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div class="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          @click="emit('edit', layer)"
-                          class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
-                          title="Edit layer arsitektur ini"
-                          aria-label="Edit layer arsitektur"
-                        >
-                          <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          @click="emit('delete', layer)"
-                          class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                          title="Hapus layer arsitektur ini"
-                          aria-label="Hapus layer arsitektur"
-                        >
-                          <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </Transition>
+        </div>
       </div>
     </div>
 

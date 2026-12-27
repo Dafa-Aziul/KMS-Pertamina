@@ -1,6 +1,8 @@
 export default defineNuxtRouteMiddleware(async (to) => {
+  const path = to.path.toLowerCase()
+
   // Lewati halaman publik & halaman error sendiri
-  if (to.path === '/login' || to.path === '/403') {
+  if (path === '/login' || path === '/403') {
     return
   }
 
@@ -11,25 +13,25 @@ export default defineNuxtRouteMiddleware(async (to) => {
     await fetchCurrentUser()
   }
 
-  // Jika belum login, biarkan guard layout/auth mengarahkan ke /login
+  // Redirect langsung ke /login sebelum layout/halaman privat sempat mount & memicu badai 401
   if (!user.value) {
-    return
+    return navigateTo('/login', { replace: true })
   }
 
-  // Pemetaan proteksi rute administrasi sesuai Sidebar PBAC
-  if (to.path.startsWith('/approvals/audit')) {
+  // Pemetaan proteksi rute administrasi sesuai Sidebar PBAC (case-insensitive)
+  if (path.startsWith('/approvals/audit')) {
     if (!isSuperAdmin.value && !hasPermission('APPROVAL_VIEW_LOGS') && !hasPermission('APPROVAL_VERIFY_INTEGRITY')) {
       return navigateTo('/403', { replace: true })
     }
-  } else if (to.path.startsWith('/functions')) {
+  } else if (path.startsWith('/functions')) {
     if (!isSuperAdmin.value && !hasPermission('FUNCTION_VIEW')) {
       return navigateTo('/403', { replace: true })
     }
-  } else if (to.path.startsWith('/roles')) {
+  } else if (path.startsWith('/roles')) {
     if (!isSuperAdmin.value && !hasPermission('manage_roles')) {
       return navigateTo('/403', { replace: true })
     }
-  } else if (to.path.startsWith('/users')) {
+  } else if (path.startsWith('/users')) {
     if (!isSuperAdmin.value && !hasPermission('manage_users')) {
       return navigateTo('/403', { replace: true })
     }

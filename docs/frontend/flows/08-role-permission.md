@@ -1,7 +1,7 @@
 # Flow 08 · Manajemen Role & Permission Dinamis
 
 ## 1. Tujuan & Aktor
-Memungkinkan Super Admin (atau role dengan permission `ROLE_*`) membuat role baru secara dinamis (contoh: `ROLE_INTERN`, `ROLE_AUDITOR`, `ROLE_QA`) dan mengatur matriks 43 permission tanpa mengubah kode maupun me-restart server.
+Memungkinkan Super Admin (atau role dengan permission `ROLE_*`) membuat role baru secara dinamis (contoh: `ROLE_INTERN`, `ROLE_AUDITOR`, `ROLE_QA`) dan mengatur matriks **39 kode permission aktif** tanpa mengubah kode maupun me-restart server. *(Catatan: 4 aksi approval berjenjang `PIC -> PIC_PROJECT -> MANAGER -> VP` di-hardcode berdasarkan assignment eksplisit, tidak diatur di Role Management).*
 
 ## 2. Prasyarat
 - User memiliki permission `ROLE_VIEW`, `ROLE_CREATE`, `ROLE_UPDATE`, `ROLE_UPDATE_PERMISSIONS`, dan/atau `ROLE_DELETE`.
@@ -17,7 +17,7 @@ sequenceDiagram
     participant Cache as PermissionCache (RAM)
 
     FE->>API: GET /api/v1/roles/permissions & GET /api/v1/roles
-    API-->>FE: Katalog 43 permission (grouped_by_module) + daftar Role
+    API-->>FE: Katalog 39 kode permission aktif (grouped_by_module) + daftar Role
 
     Admin->>FE: Centang/uncentang checkbox permission lalu klik Save
     FE->>API: PUT /api/v1/roles/:roleId/permissions<br/>{ permission_codes: [...] }

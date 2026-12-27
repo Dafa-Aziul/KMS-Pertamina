@@ -59,15 +59,27 @@ export class RoleService {
     roleId: string,
     permissionIds?: string[],
     permissionCodes?: string[],
-    clearExisting = false
+    clearExisting = false,
+    caller?: UserSession
   ): Promise<void> {
-    const resolvedPermIds = await RbacHelper.resolvePermissionIds(tx, permissionIds, permissionCodes);
+    const resolvedPerms = await RbacHelper.resolvePermissions(tx, permissionIds, permissionCodes);
+    if (caller && caller.roleCode !== SYSTEM_ROLES.SUPER_ADMIN) {
+      const hasDisallowedPerm = resolvedPerms.some(
+        (p) => !PermissionCache.hasPermission(caller.roleId, p.permission_code)
+      );
+      if (hasDisallowedPerm) {
+        throw AppError.forbidden(
+          'FORBIDDEN_PERMISSION_ESCALATION',
+          'Anda tidak dapat memberikan izin yang tidak dimiliki oleh peran Anda sendiri.'
+        );
+      }
+    }
     if (clearExisting) {
       await tx.role_permissions.deleteMany({ where: { role_id: roleId } });
     }
-    if (resolvedPermIds.length > 0) {
+    if (resolvedPerms.length > 0) {
       await tx.role_permissions.createMany({
-        data: resolvedPermIds.map((permId) => ({ role_id: roleId, permission_id: permId })),
+        data: resolvedPerms.map((p) => ({ role_id: roleId, permission_id: p.id })),
         skipDuplicates: true
       });
     }
@@ -87,7 +99,23 @@ export class RoleService {
     return RbacMapper.toRoleDto(role);
   }
 
-  static async createRole(input: CreateRoleInput) {
+  static async createRole(input: CreateRoleInput, caller?: UserSession) {
+    const hasInitialPermissions =
+      (input.permission_ids && input.permission_ids.length > 0) ||
+      (input.permission_codes && input.permission_codes.length > 0);
+
+    if (
+      hasInitialPermissions &&
+      caller &&
+      caller.roleCode !== SYSTEM_ROLES.SUPER_ADMIN &&
+      !PermissionCache.hasPermission(caller.roleId, PERMISSIONS.ROLE_UPDATE_PERMISSIONS)
+    ) {
+      throw AppError.forbidden(
+        'FORBIDDEN',
+        'Anda memerlukan izin ROLE_UPDATE_PERMISSIONS untuk menetapkan matriks hak akses peran.'
+      );
+    }
+
     const created = await prisma.$transaction(async (tx) => {
       const duplicate = await tx.roles.findUnique({
         where: { role_code: input.role_code }
@@ -106,7 +134,14 @@ export class RoleService {
         }
       });
 
-      await this.syncRolePermissionsInTx(tx, newRole.id, input.permission_ids, input.permission_codes, false);
+      await this.syncRolePermissionsInTx(
+        tx,
+        newRole.id,
+        input.permission_ids,
+        input.permission_codes,
+        false,
+        caller
+      );
 
       return await tx.roles.findUnique({
         where: { id: newRole.id },
@@ -142,6 +177,17 @@ export class RoleService {
       const existing = await tx.roles.findUnique({ where: { id: roleId } });
       assertFound(existing, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
 
+      if (
+        existing.is_system &&
+        currentUser &&
+        currentUser.roleCode !== SYSTEM_ROLES.SUPER_ADMIN
+      ) {
+        throw AppError.forbidden(
+          'CANNOT_MODIFY_SYSTEM_ROLE',
+          'Hanya Super Admin yang dapat mengubah peran inti sistem.'
+        );
+      }
+
       if (input.role_name !== undefined || input.description !== undefined) {
         await tx.roles.update({
           where: { id: roleId },
@@ -153,7 +199,14 @@ export class RoleService {
       }
 
       if (hasPermissionUpdates) {
-        await this.syncRolePermissionsInTx(tx, roleId, input.permission_ids, input.permission_codes, true);
+        await this.syncRolePermissionsInTx(
+          tx,
+          roleId,
+          input.permission_ids,
+          input.permission_codes,
+          true,
+          currentUser
+        );
       }
 
       return await tx.roles.findUnique({
@@ -172,12 +225,30 @@ export class RoleService {
     return RbacMapper.toRoleDto(updated);
   }
 
-  static async updateRolePermissions(roleId: string, input: UpdateRolePermissionsInput) {
+  static async updateRolePermissions(
+    roleId: string,
+    input: UpdateRolePermissionsInput,
+    caller?: UserSession
+  ) {
     const updatedRole = await prisma.$transaction(async (tx) => {
       const role = await tx.roles.findUnique({ where: { id: roleId } });
       assertFound(role, 'ROLE_NOT_FOUND', 'Peran tidak ditemukan.');
 
-      await this.syncRolePermissionsInTx(tx, roleId, input.permission_ids, input.permission_codes, true);
+      if (role.is_system && caller && caller.roleCode !== SYSTEM_ROLES.SUPER_ADMIN) {
+        throw AppError.forbidden(
+          'CANNOT_MODIFY_SYSTEM_ROLE',
+          'Hanya Super Admin yang dapat mengubah hak akses peran inti sistem.'
+        );
+      }
+
+      await this.syncRolePermissionsInTx(
+        tx,
+        roleId,
+        input.permission_ids,
+        input.permission_codes,
+        true,
+        caller
+      );
 
       return await tx.roles.findUnique({
         where: { id: roleId },

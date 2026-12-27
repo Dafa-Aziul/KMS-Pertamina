@@ -18,7 +18,7 @@ This skill defines the authoritative system architecture, data contracts (`Contr
 
 ## 1. High-Level Architecture (Sidecar Dual-Output Pipeline)
 
-The KMS Auto Document Generator connects the **KMS Backend (Node.js/Express + Prisma MySQL)** and **KMS Frontend (Vue 3 / Nuxt 3)** with the standalone **Auto-Doc Sidecar Service (Python FastAPI + Tree-sitter + PlantUML + Pandoc)** located at `d:\Magang\Document_Generated\auto-document-generator` (default URL: `http://127.0.0.1:8000`).
+The KMS Auto Document Generator connects the **KMS Backend (Node.js/Express + Prisma MySQL)** and **KMS Frontend (Vue 3 / Nuxt 3)** with the standalone **Auto-Doc Sidecar Service (Python FastAPI + Tree-sitter + PlantUML + Pandoc)** located at `d:\Magang\KMS\auto_doc` (default URL: `http://127.0.0.1:8000`).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -48,7 +48,7 @@ The KMS Auto Document Generator connects the **KMS Backend (Node.js/Express + Pr
                                        │ POST http://127.0.0.1:8000/documents/generate
                                        ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ 3. PYTHON SIDECAR (`auto-document-generator` — Port 8000)                    │
+│ 3. PYTHON SIDECAR (`auto_doc/` — Port 8000)                                  │
 │ • Stage 1 (Ingestion & Tree-Sitter Parser — $0 / 0 LLM Tokens):              │
 │   - Fetches GitHub tarballs or extracts uploaded ZIP archives                │
 │   - Applies `subfolders` filter (for Monorepo) and `narrow_to_product()`     │

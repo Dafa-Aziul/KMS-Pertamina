@@ -2,7 +2,12 @@ import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '@/services/auth.service';
 import { loginSchema, changePasswordSchema, updateTourProgressSchema } from '@/validations/auth.validation';
 import { ApiResponse } from '@/utils/api-response';
-import { env } from '@/config/env';
+import {
+  AUTH_COOKIE_NAME,
+  getAuthClearCookieOptions,
+  getAuthCookieOptions
+} from '@/utils/auth-cookie';
+import { PermissionCache } from '@/utils/permission-cache';
 
 export class AuthController {
   static async login(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -20,12 +25,7 @@ export class AuthController {
       };
 
       // Set HttpOnly session cookie
-      res.cookie('kms_token', result.token, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: env.NODE_ENV === 'production' ? 'strict' : 'lax',
-        maxAge: 24 * 60 * 60 * 1000 // 1 day in milliseconds
-      });
+      res.cookie(AUTH_COOKIE_NAME, result.token, getAuthCookieOptions());
 
       ApiResponse.success(
         res,
@@ -42,11 +42,11 @@ export class AuthController {
   }
 
   static async logout(req: Request, res: Response): Promise<void> {
-    res.clearCookie('kms_token', {
-      httpOnly: true,
-      secure: env.NODE_ENV === 'production',
-      sameSite: env.NODE_ENV === 'production' ? 'strict' : 'lax'
-    });
+    if (req.user?.userId) {
+      PermissionCache.invalidateUserSession(req.user.userId);
+    }
+
+    res.clearCookie(AUTH_COOKIE_NAME, getAuthClearCookieOptions());
 
     ApiResponse.success(res, 'Sesi pengguna berhasil diakhiri.', null, 200);
   }
@@ -67,7 +67,8 @@ export class AuthController {
       const userId = req.user!.userId;
       const validatedInput = changePasswordSchema.parse(req.body);
 
-      await AuthService.changePassword(userId, validatedInput);
+      const newToken = await AuthService.changePassword(userId, validatedInput);
+      res.cookie(AUTH_COOKIE_NAME, newToken, getAuthCookieOptions());
 
       ApiResponse.success(res, 'Password berhasil diperbarui.', null, 200);
     } catch (err) {

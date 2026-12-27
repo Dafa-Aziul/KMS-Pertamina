@@ -207,9 +207,6 @@ const confirmCancel = () => {
   emit('back')
 }
 
-// -------------------------------------------------------------
-// Checkbox & Indeterminate Logic
-// -------------------------------------------------------------
 const isPermSelected = (permId: string) => {
   return selectedPermIds.value.includes(permId)
 }
@@ -262,9 +259,6 @@ const toggleAccordion = (moduleName: string) => {
   expandedModules.value[moduleName] = !expandedModules.value[moduleName]
 }
 
-// -------------------------------------------------------------
-// Total Counts & Summary
-// -------------------------------------------------------------
 const totalCatalogPerms = computed(() => {
   return props.permissionsCatalog.reduce((acc, g) => acc + (g.permissions?.length || 0), 0)
 })
@@ -273,9 +267,6 @@ const activeCategoriesCount = computed(() => {
   return props.permissionsCatalog.filter((g) => getGroupSelectedCount(g) > 0).length
 })
 
-// -------------------------------------------------------------
-// Form Submission
-// -------------------------------------------------------------
 const handleSubmit = () => {
   formError.value = ''
   clearErrors()
@@ -431,7 +422,7 @@ const handleSubmit = () => {
 
       <hr class="border-slate-100 my-6" />
 
-      <!-- 6. PEMILIHAN PERMISSION (SELECT ACTIONS ACCORDION) -->
+      <!-- Pemilihan permission -->
       <div>
         <div class="mb-4">
           <div class="flex items-center justify-between">
@@ -566,7 +557,7 @@ const handleSubmit = () => {
         </div>
       </div>
 
-      <!-- 8. TOMBOL AKSI UTAMA (SUBMIT & CANCEL) -->
+      <!-- Tombol submit & batal -->
       <div class="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
         <button
           type="button"

@@ -5,6 +5,7 @@ import {
   highlightMatch,
   safeExternalUrl,
   injectCitationBadges,
+  sanitizeHtml,
 } from '../app/utils/sanitize.ts'
 import { resolveNotificationRoute } from '../app/utils/notification-resolver.ts'
 import {
@@ -13,6 +14,7 @@ import {
   validateUrl,
   validatePasswordComplexity,
 } from '../app/composables/useFormValidation.ts'
+import { canUserActOnApprovalItem } from '../app/utils/approval-access.ts'
 
 describe('sanitize.ts', () => {
   it('escapes HTML meta characters', () => {
@@ -43,6 +45,12 @@ describe('sanitize.ts', () => {
       out,
       '<p>Lihat <span class="inline-citation-badge" data-cite-index="1">[1]</span> dan [99] di <code>arr[1]</code> serta <a href="https://x.com/a[1]">link</a></p><pre>x[1]</pre>'
     )
+  })
+
+  it('fails closed by escaping HTML when DOMPurify/window is unavailable', () => {
+    const out = sanitizeHtml('<img src=x onerror=alert(1)>')
+    assert.equal(out, '&lt;img src=x onerror=alert(1)&gt;')
+    assert.equal(out.includes('<img'), false)
   })
 })
 
@@ -106,5 +114,47 @@ describe('useFormValidation.ts', () => {
 
     assert.equal(validatePasswordComplexity('ValidPass1!'), null)
     assert.notEqual(validatePasswordComplexity('weak'), null)
+  })
+})
+
+describe('canUserActOnApprovalItem', () => {
+  const makeItem = (tier: string, overrides: Record<string, any> = {}) => ({
+    status: 'IN_REVIEW',
+    approval_progress: { can_act_now: true, current_pending_tier: tier },
+    application: {
+      pic_id: 'u-pic',
+      pic_project_id: 'u-pp',
+      manager_id: 'u-mgr',
+      vp_id: 'u-vp',
+    },
+    ...overrides,
+  })
+
+  it('allows only the explicitly assigned approver for the current pending tier', () => {
+    assert.equal(canUserActOnApprovalItem(makeItem('PIC'), 'u-pic'), true)
+    assert.equal(canUserActOnApprovalItem(makeItem('PIC_PROJECT'), 'u-pp'), true)
+    assert.equal(canUserActOnApprovalItem(makeItem('MANAGER'), 'u-mgr'), true)
+    assert.equal(canUserActOnApprovalItem(makeItem('VP'), 'u-vp'), true)
+    assert.equal(canUserActOnApprovalItem(makeItem('VP'), 'u-pic'), false)
+    assert.equal(
+      canUserActOnApprovalItem(makeItem('PIC', { application: {} }), 'u-pic', 'u-pic'),
+      true
+    )
+  })
+
+  it('rejects non-IN_REVIEW versions, can_act_now=false, or missing userId', () => {
+    assert.equal(canUserActOnApprovalItem(makeItem('PIC', { status: 'DRAFT' }), 'u-pic'), false)
+    assert.equal(
+      canUserActOnApprovalItem(makeItem('PIC'), 'u-pic', null, 'PUBLISHED'),
+      false
+    )
+    assert.equal(
+      canUserActOnApprovalItem(
+        makeItem('PIC', { approval_progress: { can_act_now: false, current_pending_tier: 'PIC' } }),
+        'u-pic'
+      ),
+      false
+    )
+    assert.equal(canUserActOnApprovalItem(makeItem('PIC'), null), false)
   })
 })

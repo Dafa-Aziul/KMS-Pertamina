@@ -21,46 +21,74 @@ const emit = defineEmits<{
     title="Belum ada data tim pengembang"
     description="Daftar engineer, architect, designer, dan pengembang sistem belum didokumentasikan di versi ini."
   />
-  <div v-else class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-3">
-    <div
-      v-for="member in team"
-      :key="member.id"
-      class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition hover:border-blue-300 relative group"
-    >
-      <div class="flex items-start justify-between gap-2">
-        <div class="flex items-center gap-3.5 min-w-0">
-          <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 font-bold text-sm text-[#0066b3] border border-blue-100 shadow-2xs">
-            {{ initials(member.name) }}
-          </div>
-          <div class="min-w-0">
-            <p class="truncate text-sm font-bold text-slate-900">{{ member.name }}</p>
-            <p class="truncate text-xs font-semibold text-[#0066b3] mt-0.5">{{ member.role }}</p>
-          </div>
-        </div>
-
-        <div v-if="editable" class="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            @click.stop="emit('edit', member)"
-            class="p-1 rounded text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
-            title="Edit anggota tim ini"
-          >
-            <Pencil class="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            @click.stop="emit('delete', member)"
-            class="p-1 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-            title="Hapus anggota tim ini"
-          >
-            <Trash2 class="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      <div v-if="member.contact" class="mt-4 border-t border-slate-100 pt-2.5 flex items-center gap-2 text-xs text-slate-500 truncate">
-        <Mail class="h-3.5 w-3.5 shrink-0 text-slate-400" />
-        <span class="truncate">{{ member.contact }}</span>
+  <div v-else class="p-6">
+    <div class="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[600px] border-collapse text-left">
+          <thead>
+            <tr class="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th scope="col" class="px-4 py-3 w-[48px]">No</th>
+              <th scope="col" class="px-4 py-3 w-[32%]">Nama Anggota</th>
+              <th scope="col" class="px-4 py-3 w-[28%]">Peran / Jabatan</th>
+              <th scope="col" class="px-4 py-3">Kontak</th>
+              <th v-if="editable" scope="col" class="px-4 py-3 w-[88px] text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+            <tr
+              v-for="(member, idx) in team"
+              :key="member.id"
+              class="align-middle transition-colors hover:bg-blue-50/30"
+              :class="idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'"
+            >
+              <td class="px-4 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                {{ idx + 1 }}
+              </td>
+              <td class="px-4 py-3.5">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-blue-100 bg-blue-50 text-xs font-bold text-[#0066b3]">
+                    {{ initials(member.name) }}
+                  </span>
+                  <span class="font-semibold text-slate-900 truncate">{{ member.name }}</span>
+                </div>
+              </td>
+              <td class="px-4 py-3.5">
+                <span class="inline-flex items-center rounded-md border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#0066b3]">
+                  {{ member.role }}
+                </span>
+              </td>
+              <td class="px-4 py-3.5 text-xs text-slate-600">
+                <span v-if="member.contact" class="inline-flex items-center gap-1.5">
+                  <Mail class="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <span>{{ member.contact }}</span>
+                </span>
+                <span v-else class="text-slate-400">-</span>
+              </td>
+              <td v-if="editable" class="px-4 py-3.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    @click.stop="emit('edit', member)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-[#0066b3] hover:bg-blue-50 transition cursor-pointer"
+                    title="Edit anggota tim ini"
+                    aria-label="Edit anggota tim"
+                  >
+                    <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    @click.stop="emit('delete', member)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    title="Hapus anggota tim ini"
+                    aria-label="Hapus anggota tim"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

@@ -10,6 +10,11 @@ export default defineNuxtConfig({
       'tailwindcss/nesting': false,
     },
   },
+  vite: {
+    optimizeDeps: {
+      include: ['dompurify', 'marked'],
+    },
+  },
   runtimeConfig: {
     public: {
       apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:5000/api/v1',
@@ -19,8 +24,11 @@ export default defineNuxtConfig({
     pageTransition: false,
     layoutTransition: false,
     head: {
+      title: 'KMS Pertamina',
       link: [
-        { rel: 'icon', type: 'image/png', href: '/images/kms-icon.png' },
+        { rel: 'icon', type: 'image/png', href: '/images/LogoPertaminaBlue.png?v=2' },
+        { rel: 'shortcut icon', type: 'image/png', href: '/images/LogoPertaminaBlue.png?v=2' },
+        { rel: 'apple-touch-icon', href: '/images/LogoPertaminaBlue.png?v=2' },
         {
           rel: 'preload',
           href: '/fonts/Geist-Variable.woff2',

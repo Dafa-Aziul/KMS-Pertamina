@@ -16,6 +16,7 @@ export function closeGlobalSse(): void {
 }
 
 export function useNotifications() {
+  const { user } = useAuth()
   const isConnected = useState<boolean>('notifications_sse_connected', () => false)
 
   const {
@@ -28,8 +29,11 @@ export function useNotifications() {
     invalidateNotifications,
   } = useNotificationQueries()
 
-  // TanStack Query instance for notifications list
-  const listQuery = useNotificationsList({ limit: 15 })
+  // TanStack Query instance for notifications list (only runs when authenticated)
+  const listQuery = useNotificationsList({
+    limit: 15,
+    enabled: computed(() => Boolean(user.value?.id)),
+  })
 
   // Mutations with optimistic updates
   const markAsReadMutation = useMarkAsReadMutation()

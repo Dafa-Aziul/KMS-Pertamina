@@ -22,7 +22,7 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ LAYER 1: CLIENT & PRESENTATION LAYER (Vue 3 SPA)                             │
 │ • Floating Chat Widget (Pertamina Corporate UI) + ReadableStream SSE Parser  │
-│ • LocalStorage State Manager (Sliding Window 4 msgs + FIFO max 50 msgs)      │
+│ • LocalStorage / sessionStorage State Manager (per-user key, FIFO 50 msgs)   │
 │ • Export Chat to Markdown (.md) + Clear Chat + Quick Suggestion Chips        │
 │ • Frontend-Driven Citation Router (Reference UUIDs ──► Vue Router Deep-Link) │
 └──────────────────────────────────────┬───────────────────────────────────────┘
@@ -31,7 +31,8 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ LAYER 2: API GATEWAY & SECURITY GUARD LAYER (Express Middleware)             │
 │ • authGuard (HttpOnly JWT Cookie + 0ms PermissionCache.isUserInactive Check) │
-│ • aiRateLimiter (Max 15 requests / minute per authenticated user)            │
+│ • aiChatLimiter (Max 15 requests / minute per authenticated user)            │
+│ • aiReindexLimiter (Max 5 requests / 15 minutes per user)                    │
 │ • Input Validator (Zod: message 2..500 chars, history max 6 items)           │
 └──────────────────────────────────────┬───────────────────────────────────────┘
                                        │
@@ -48,7 +49,7 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
 │ • Contextual Follow-up Query Rewriter  │ │ • Triggered ONLY on `PUBLISHED`   │
 │ • RBAC-Scoped LRU Cache (15 min TTL)   │ │ • In-Memory Sequential Queue      │
 │ • Cosine Similarity Search (Top-K = 5) │ │ • DB-to-Text Serializer (10 Secs) │
-│ • Similarity Gate (Score >= 0.55)      │ │ • File Parser (unpdf + mammoth)   │
+│ • Similarity Gate (Score >= 0.40 cloud / >= 0.05 local)                      │ │ • File Parser (unpdf + mammoth)   │
 │ • Source Deduplicator & Indexer [1],[2]│ │ • Text Chunker (600 chars, 80 ovl)│
 │ • 3-Layer Guardrail System Prompt      │ │ • Delete-Then-Insert per `app_id` │
 └──────────────────┬─────────────────────┘ └───────────────┬───────────────────┘
@@ -59,7 +60,7 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
 │ LAYER 5: AI PROVIDER ABSTRACTION LAYER (`AiProviderAdapter`)                 │
 │ • Unified Interface: `embedBatch()`, `embedQuery()`, `streamChat()`          │
 │ • Primary Cloud API: Google Gemini (`gemini-embedding-001` & `gemini-2.5-flash`)│
-│ • Configurable via `.env` (Switchable to OpenAI or Local Ollama LLM)         │
+│ • Configurable via `.env` (`'gemini' | 'openrouter' | 'local'`)              │
 └──────────────────────────────────────┬───────────────────────────────────────┘
                                        │
                                        ▼
@@ -67,7 +68,7 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
 │ LAYER 6: STORAGE & OBSERVABILITY LAYER                                       │
 │ • Relational Source of Truth: MySQL 8.0+ via Prisma ORM                      │
 │ • Embedded Vector Store: LanceDB (`./storage/vectors/kms.lance` - Zero Docker)│
-│ • Document Storage: Local Disk (`./storage/documents/applications/{app_id}/`)│
+│ • Document Storage: Local Disk (`./storage/private/applications/{appId}/versions/{versionId}/documents/`) │
 │ • Observability: Non-blocking JSONL Audit Log (`./storage/logs/ai-audit.jsonl`)│
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -92,20 +93,20 @@ The KMS AI Chatbot uses a **Dual-Pipeline Hybrid RAG (Retrieval-Augmented Genera
 4. **Strict Scoped RBAC Vector Filtering (Zero Data Leakage)**:
    - Users can **ONLY** query knowledge belonging to applications they are authorized to access according to KMS `ResourceScopeHelper` (VP cross-function, Manager per function, PIC Project per project, PIC & assigned Collaborator Developers per `user_applications`).
    - Every LanceDB vector search **MUST** include `.where("app_id IN ('id1', 'id2', ...)")`. If a user's allowed application list is empty, return an immediate polite message without querying LanceDB or calling the LLM.
-5. **Cosine Similarity Threshold Gate (`MIN_SCORE = 0.55`)**:
-   - Retrieve `Top-K = 5` chunks from LanceDB and discard any chunk with similarity score `< 0.55`.
-   - If `0` chunks pass the `0.55` threshold, **do not call the LLM API** (saves 100% generation tokens). Immediately return a polite fallback message and log the query as `KNOWLEDGE_GAP` or `BLOCKED_OOT`.
+5. **Cosine Similarity Threshold Gate (`0.40` cloud / `0.05` local)**:
+   - Retrieve `Top-K = 5` chunks from LanceDB and discard any chunk below the dynamic threshold from `AiRagHelper.getSimilarityThreshold()` (`0.40` when `GEMINI_API_KEY` is configured, `0.05` for local deterministic embedding fallback).
+   - If `0` chunks pass the threshold, **do not call the LLM API** (saves 100% generation tokens). Immediately return a polite fallback message and log the query as `KNOWLEDGE_GAP` or `BLOCKED_OOT`.
 6. **3-Layer Prompt Guardrails & Deterministic Temperature (`0.1`)**:
-   - **Layer 1**: Pre-LLM Similarity Gate (`>= 0.55`).
+   - **Layer 1**: Pre-LLM Similarity Gate (`>= 0.40` cloud / `>= 0.05` local).
    - **Layer 2**: Strict System Instruction enforcing **Closed-Book Grounding**, **Mixed-Intent Query Separation** (answer KMS parts from `<kms_context>`, politely refuse non-KMS/coding requests), and **Zero Code-Gen Rule**.
    - **Layer 3**: XML Tag Sandboxing (`<kms_context>` and `<user_query>`) with a trailing system reminder (*Sandwich Defense*) and `temperature: 0.1`.
 7. **SSE Streaming + Frontend-Driven Numbered Citations (`[1]`, `[2]`)**:
    - Uses HTTP `POST /api/v1/ai/chat` returning `Content-Type: text/event-stream` (SSE).
    - Top chunks passing the threshold are deduplicated by `(application_id, section_tab, document_id)` and assigned sequential reference numbers `[1]`, `[2]`.
    - Backend **NEVER** hardcodes frontend URLs and **NEVER** lets the LLM invent UUIDs. Backend sends explicit Reference IDs (`reference_type`, `project_id`, `application_id`, `version_id`, `section_tab`, `document_id`, `label`) in the SSE `sources` event; the Vue 3 Frontend resolves the exact route.
-8. **Frontend LocalStorage Session + Backend Scoped LRU Cache**:
-   - Chat history is stored in the browser's `localStorage` with **FIFO Auto-Pruning (max 50 messages)** to stay well below the 5 MB quota, and **Sliding Window Context (last 4 messages)** sent in the request payload.
-   - Backend maintains an in-memory **RBAC-Scoped LRU Cache** (`TTL = 15 minutes`, max 200 entries) keyed by `SHA256(normalizedQuery + sortedAllowedAppIds)`. Cache entries for an application are automatically invalidated when a new version is indexed.
+8. **Frontend Per-User `sessionStorage` + Backend Scoped LRU Cache**:
+   - Chat history is stored per user in the browser's `sessionStorage` under `kms_ai_chat_history_v1_${userId}` with **FIFO Auto-Pruning (max 50 messages)** and **Sliding Window Context (last 4 messages)** sent in the request payload.
+   - Backend maintains an in-memory **RBAC-Scoped LRU Cache** (`TTL = 15 minutes`, max 200 entries) keyed by `SHA256(normalizedQuery || ROLE:${user.roleCode}|SCOPE:${sortedAllowedAppIds})` via `AiQueryCache.buildKey(query, allowedAppIds, user.roleCode)`. Cache entries for an application are automatically invalidated when a new version is indexed.
 9. **Non-Blocking JSONL Observability & Knowledge Gap Audit Log**:
    - Every query appends a single JSON line to `./storage/logs/ai-audit.jsonl` recording `ts`, `userId`, `query`, `status` (`ANSWERED` | `KNOWLEDGE_GAP` | `BLOCKED_OOT`), `topScore`, `citationsCount`, `cached`, and `latencyMs`.
 
@@ -141,19 +142,20 @@ backend/src/
 ├── controllers/
 │   └── ai.controller.ts            # Thin HTTP & SSE headers handler (chatStream, reindexAll, reindexApp)
 ├── routes/
-│   └── ai.routes.ts                # Express routes with authGuard, aiRateLimiter, & requirePermission
+│   └── ai.routes.ts                # Express routes with authGuard, aiChatLimiter, aiReindexLimiter, & requireSuperAdmin
 ├── services/
 │   └── ai.service.ts               # Orchestrates chat RAG pipeline, caching, and re-index triggers
 ├── helpers/
 │   ├── ai-ingestion.helper.ts      # Serializes 10 sections + parses PDF/DOCX (unpdf/mammoth) + chunking
 │   └── ai-rag.helper.ts            # Contextual query rewrite, LanceDB search, score gate, & deduplication
-├── validators/
-│   └── ai.validator.ts             # Zod schemas for chat request body (message max 500, history max 6)
+├── validations/
+│   └── ai.validation.ts            # Zod schemas for chat request body (message max 500, history max 6)
 └── utils/
-    ├── ai-provider.ts              # Adapter for Gemini (@google/genai) / OpenAI / Local Ollama
+    ├── ai-provider.ts              # Adapter for 'gemini' | 'openrouter' | 'local'
+    ├── platform-guide-loader.ts    # Loads & parses docs/platform-guide/*.md
     ├── vector-store.ts             # LanceDB singleton connection & table management
     ├── ai-queue.ts                 # In-memory sequential FIFO ingestion queue + auto-retry
-    ├── ai-cache.ts                 # RBAC-scoped in-memory LRU cache (15m TTL)
+    ├── ai-cache.ts                 # RBAC-scoped in-memory LRU cache (15m TTL, includes roleCode)
     └── ai-audit-logger.ts          # Non-blocking JSONL logger to ./storage/logs/ai-audit.jsonl
 ```
 
@@ -167,8 +169,8 @@ When indexing a `PUBLISHED` version, `AiIngestionHelper` fetches the version wit
 | Section # | Prisma Relation / Table | `section_tab` Key | Serialized Content Summary |
 | :--- | :--- | :--- | :---
 | **Header & PIC** | `applications`, `projects`, `functions` | `'about'` | Division name, Project name, PIC Project/Manager/VP names, App type, Dev status, PIC Lead Developer name & email. |
-| **1. About** | `application_about` | `'about'` | Executive summary (`description`), `business_value`. |
-| **2. Information** | `application_information` | `'information'` | `tier_level`, `criticality`, `uptime_sla`, user count, operational hours. |
+| **1. About** | `application_about` | `'about'` | Executive summary (`overview`), `objective`, `target_user`. |
+| **2. Information** | `application_information` | `'information'` | Operational & PREMCO metadata (`status`, `first_developed`, `last_updated`, `total_users`, `developer`, RFC/Codification/Access/Security fields). |
 | **3. Links** | `application_links` | `'links'` | Repository, production, staging, and documentation URLs (`link_type`, `label`, `url`). |
 | **4. Roles** | `application_roles` | `'roles'` | Application actors (`role_name`, `description`). |
 | **5. Features** | `application_features` + `feature_flows` | `'features'` | Feature hierarchy, complexity, and step-by-step workflow descriptions. |
@@ -176,7 +178,7 @@ When indexing a `PUBLISHED` version, `AiIngestionHelper` fetches the version wit
 | **7. Technology** | `application_technology_stack` | `'tech_stacks'` | Category (`FRONTEND`, `BACKEND`, `DATABASE`, etc.), tech name, and version. |
 | **8. History** | `application_development_history` | `'history'` | Milestone dates, titles, and changelog notes. |
 | **9. Teams** | `application_team_developers` | `'team'` | Developer names, role titles, and contribution scopes. |
-| **10. Documents** | `application_documents` + Disk File | `'documents'` | Document metadata + full text extracted from `./storage/documents/...`. |
+| **10. Documents** | `application_documents` + Disk File | `'documents'` | Document metadata + full text extracted from `./storage/private/applications/{appId}/versions/{versionId}/documents/`. |
 
 ### B. Document Parsing & Chunking Strategy
 1. **Supported File Formats**:
@@ -260,9 +262,9 @@ Pengingat Sistem: Jawab <user_query> di atas dalam Bahasa Indonesia yang rapi (g
 
 | Method | Endpoint | Middlewares / Guards | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/ai/chat` | `authGuard`, `aiRateLimiter`, `validate(chatSchema)` | Streams AI response + numbered citations via SSE (`text/event-stream`). |
-| `POST` | `/api/v1/ai/reindex` | `authGuard`, `requirePermission('APPLICATION_UPDATE')` | Enqueues all `PUBLISHED` applications for background vector indexing. |
-| `POST` | `/api/v1/ai/reindex/:appId` | `authGuard`, `requirePermission('APPLICATION_UPDATE')`, `requireResourceAccess('application')` | Enqueues a specific application's active `PUBLISHED` version for vector indexing. |
+| `POST` | `/api/v1/ai/chat` | `authGuard`, `aiChatLimiter` (Zod `aiChatSchema` in controller) | Streams AI response + numbered citations via SSE (`text/event-stream`). |
+| `POST` | `/api/v1/ai/reindex` | `authGuard`, `aiReindexLimiter`, `requireSuperAdmin` | Enqueues all `PUBLISHED` applications for background vector indexing. |
+| `POST` | `/api/v1/ai/reindex/:appId` | `authGuard`, `aiReindexLimiter`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_UPDATE')` | Enqueues a specific application's active `PUBLISHED` version for vector indexing. |
 
 ### Request Body (`POST /api/v1/ai/chat`)
 ```json
@@ -291,7 +293,7 @@ Every SSE message frame is formatted as `data: <JSON>\n\n` with a `type` discrim
          "application_name": "Portal HC",
          "version_id": "c3d4e5f6-a7b8-4901-8234-567890abcdef",
          "version_number": "1.0.0",
-         "section_tab": "tech-stack",
+         "section_tab": "tech_stacks",
          "document_id": null,
          "label": "Portal HC v1.0.0 — Technology Stack"
        },
@@ -343,7 +345,7 @@ import type { RouteLocationRaw, Router } from 'vue-router';
 
 export interface AiCitationDto {
   index: number;
-  reference_type: 'SECTION' | 'DOCUMENT';
+  reference_type: 'SECTION' | 'DOCUMENT' | 'PLATFORM_GUIDE';
   project_id: string;
   application_id: string;
   application_name: string;
@@ -352,6 +354,7 @@ export interface AiCitationDto {
   section_tab: string;
   document_id: string | null;
   label: string;
+  target_route?: string;
 }
 
 export function resolveAiCitationRoute(cite: AiCitationDto): RouteLocationRaw {
@@ -384,16 +387,17 @@ export async function handleCitationClick(cite: AiCitationDto, router: Router) {
 }
 ```
 
-### C. LocalStorage State Management (FIFO 50 Limit + Sliding Window 4)
+### C. Per-User `sessionStorage` State Management (FIFO 50 Limit + Sliding Window 4)
 ```typescript
-const STORAGE_KEY = 'kms_ai_chat_history_v1';
+const STORAGE_KEY_PREFIX = 'kms_ai_chat_history_v1';
+const getStorageKey = (userId: string) => `${STORAGE_KEY_PREFIX}_${userId}`;
 const MAX_STORED_MESSAGES = 50;
 const SLIDING_WINDOW_SIZE = 4;
 
-export function saveChatHistory(messages: ChatMessageItem[]) {
-  // FIFO Auto-Pruning: Keep only the latest 50 messages (~50 KB, safe under 5 MB limit)
+export function saveChatHistory(userId: string, messages: ChatMessageItem[]) {
+  // FIFO Auto-Pruning: Keep only the latest 50 messages isolated per user session
   const pruned = messages.slice(-MAX_STORED_MESSAGES);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(pruned));
+  sessionStorage.setItem(getStorageKey(userId), JSON.stringify(pruned));
 }
 
 export function getSlidingWindowHistory(messages: ChatMessageItem[]) {
