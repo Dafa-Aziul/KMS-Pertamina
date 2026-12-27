@@ -32,13 +32,9 @@ sequenceDiagram
     Note over Admin,API: Tahap 2: Buat Proyek & Tetapkan Pejabat Approval
     FE->>API: GET /api/v1/users/options?function_id=...
     API-->>FE: Daftar kandidat PIC Project, Manager, VP
-    Admin->>FE: Submit Form Proyek
-    FE->>API: POST /api/v1/projects { project_name, function_id, pic_project_id, manager_id, vp_id }
-    API-->>FE: 201 Created (project.id)
-    opt Upload Banner Proyek (Opsional)
-        FE->>API: POST /api/v1/projects/:projectId/upload-image (FormData: image)
-        API-->>FE: 200 OK (image_url terbaru)
-    end
+    Admin->>FE: Submit Form Proyek (+ Banner Opsional)
+    FE->>API: POST /api/v1/projects (FormData: project_name, function_id, pic_project_id, manager_id, vp_id, image?)
+    API-->>FE: 201 Created (project.id, image_url)
 
     Note over Admin,API: Tahap 3: Buat Aplikasi (Langsung Auto-Init Versi 1.0.0 DRAFT)
     Admin->>FE: Isi Form Aplikasi + Pilih File Icon
@@ -58,10 +54,11 @@ sequenceDiagram
      - Dropdown **Manager**: `?role_code=ROLE_MANAGER`.
      - Dropdown **VP**: `?role_code=ROLE_VP`.
    - **Penting untuk Approval Flow:** Ingatkan user di UI bahwa pejabat `pic_project`, `manager`, dan `vp` yang dipasang pada Proyek akan menjadi **Approver Tier 2, Tier 3, dan Tier 4** untuk seluruh aplikasi di dalam proyek tersebut.
-   - Karena `POST /projects` menerima JSON murni, jika di form Create Project ada input file gambar sampul (`image`), lakukan **2 langkah berurutan**: panggil `POST /projects` dulu, lalu jika ada file, lanjut panggil `POST /projects/:projectId/upload-image` menggunakan `id` dari response pertama.
+   - **Unified Single-Request Upload:** `POST /projects` dan `PUT /projects/:projectId` sudah memasang middleware Multer (`uploadImage('project-image').single('image')`) langsung di route utama. Frontend cukup mengirim `FormData` berisi seluruh field teks **sekaligus file `image`** dalam **1 kali request** (atau JSON biasa bila tidak ada file gambar).
+   - Format banner proyek yang diterima: **JPEG, PNG, WEBP** (maks. **10 MB**, tanpa `.svg`).
 
 2. **Form Create Application (Mendukung Single-Request Multipart!)**
-   - Berbeda dengan Project, `POST /applications` **sudah memasang middleware Multer (`uploadImage('app-icon').single('icon')`) langsung di route POST utama**.
+   - `POST /applications` dan `PUT /applications/:appId` memasang middleware Multer (`uploadImage('app-icon').single('icon')`) langsung di route utama (JPEG, PNG, WEBP, maks. 10 MB).
    - Artinya frontend bisa langsung mengirim `FormData` berisi field teks (`project_id`, `application_name`, `application_type`, `pic_id`, `approval_tier_target`, `development_status`, `description`) **sekaligus file `icon`** dalam satu kali request `POST /applications`.
    - Jika user tidak memilih file ikon, frontend boleh mengirim `FormData` tanpa `icon` atau mengirim JSON biasa.
 
@@ -111,5 +108,5 @@ export async function createApplicationWithIcon(payload: {
 
 ## 7. Checklist Implementasi FE
 - [ ] Gunakan `GET /users/options` untuk semua dropdown pemilihan PIC, PIC Project, Manager, dan VP.
-- [ ] Untuk Create Project + Banner: panggil `POST /projects` lalu `POST /projects/:id/upload-image`.
-- [ ] Untuk Create Application + Icon: cukup satu kali panggil `POST /applications` dengan `FormData` (field file bernama `icon`).
+- [ ] Untuk Create/Update Project + Banner: cukup 1 kali panggil `POST /projects` atau `PUT /projects/:projectId` dengan `FormData` (field file bernama `image`, format JPEG/PNG/WEBP maks. 10 MB).
+- [ ] Untuk Create/Update Application + Icon: cukup 1 kali panggil `POST /applications` atau `PUT /applications/:appId` dengan `FormData` (field file bernama `icon`, format JPEG/PNG/WEBP maks. 10 MB).

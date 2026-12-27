@@ -7,18 +7,21 @@ Menjelaskan perbedaan penyimpanan berkas **Publik** vs **Privat** di KMS, aturan
 
 | Fitur / Modul | Endpoint | Method | Nama Field `FormData` | Maks Ukuran | Format Diizinkan | Sifat Akses File |
 |---|---|---|---|---|---|---|
-| **Banner Proyek** | `/projects/:projectId/upload-image` | `POST` | **`image`** | **10 MB** | JPEG, PNG, WEBP, SVG | **Publik** (`/storage/public/...`) |
-| **Ikon Aplikasi (Saat Create)** | `/applications` | `POST` | **`icon`** | **10 MB** | JPEG, PNG, WEBP, SVG | **Publik** (`/storage/public/...`) |
-| **Ikon Aplikasi (Ganti Ikon)** | `/applications/:appId/upload-icon` | `POST` | **`icon`** | **10 MB** | JPEG, PNG, WEBP, SVG | **Publik** (`/storage/public/...`) |
-| **Diagram Flow Fitur (S5)** | `/applications/:appId/versions/:versionId/features/:featureId/flows` | `POST` | **`image`** | **10 MB** | JPEG, PNG, WEBP, SVG | **Publik** (`/storage/public/...`) |
-| **Mockup Screen Fitur (S5)** | `/applications/:appId/versions/:versionId/features/:featureId/screens` | `POST` | **`image`** | **10 MB** | JPEG, PNG, WEBP, SVG | **Publik** (`/storage/public/...`) |
-| **Dokumen Teknis (S10)** | `/applications/:appId/versions/:versionId/documents` | `POST` | **`file`** | **25 MB** | PDF, DOCX, DOC, XLSX, XLS, ZIP, PNG, JPEG | **Privat** (wajib lewat endpoint `/download`) |
+| **Banner Proyek (Create / Update)** | `/projects` atau `/projects/:projectId` | `POST` / `PUT` | **`image`** | **10 MB** | JPEG, PNG, WEBP | **Publik** (`/storage/public/projects/:projectId/images/...`) |
+| **Ikon Aplikasi (Create / Update)** | `/applications` atau `/applications/:appId` | `POST` / `PUT` | **`icon`** | **10 MB** | JPEG, PNG, WEBP | **Publik** (`/storage/public/applications/:appId/icon/...`) |
+| **Use Case Diagram (S4)** | `/applications/:appId/versions/:versionId/role-usecases` | `POST` | **`files`** (maks. 10) | **15 MB/file** | PNG, JPG, WEBP, PDF | **Publik** (`/storage/public/applications/:appId/versions/:versionId/role-usecases/...`) |
+| **Diagram Flow Fitur (S5)** | `/applications/:appId/versions/:versionId/features/:featureId/flows` | `POST` | **`image`** | **10 MB** | JPEG, PNG, WEBP | **Publik** (`/storage/public/applications/:appId/versions/:versionId/flows/...`) |
+| **Mockup Screen Fitur (S5)** | `/applications/:appId/versions/:versionId/features/:featureId/screens` | `POST` | **`image`** | **10 MB** | JPEG, PNG, WEBP | **Publik** (`/storage/public/applications/:appId/versions/:versionId/screens/...`) |
+| **Architecture / ERD Diagram (S6)** | `/applications/:appId/versions/:versionId/architecture-diagrams` | `POST` | **`files`** (maks. 10) | **15 MB/file** | PNG, JPG, WEBP, PDF | **Publik** (`/storage/public/applications/:appId/versions/:versionId/architecture-diagrams/...`) |
+| **Dokumen Teknis (S10)** | `/applications/:appId/versions/:versionId/documents` | `POST` | **`file`** | **100 MB** | PDF, DOCX, DOC, XLSX, XLS, ZIP, PNG, JPEG | **Privat** (wajib lewat endpoint `/download`) |
+| **Import SolDes (Temp Parse)** | `/applications/:appId/versions/:versionId/soldes/parse` | `POST` | **`file`** | **100 MB** | DOCX, PDF | **Privat (Temp)** (`/storage/private/_tmp/soldes/...`) |
 
 > [!CAUTION]
 > Perhatikan perbedaan nama field file di `FormData`:
 > - Untuk **Application Icon** gunakan **`icon`**
 > - Untuk **Project Banner, Feature Flow, dan Feature Screen** gunakan **`image`**
-> - Untuk **Section 10 Technical Document** gunakan **`file`**
+> - Untuk **Section 4 Use Case Diagrams dan Section 6 Architecture/ERD Diagrams** gunakan **`files`** (array, maks. 10 berkas per request)
+> - Untuk **Section 10 Technical Document dan Import SolDes** gunakan **`file`**
 > Jika nama field salah, Multer akan mengembalikan `400 UPLOAD_ERROR` (`Unexpected field`) atau `400 FILE_REQUIRED`.
 
 ## 3. Diagram Alur Upload & Download Dokumen (Section 10)
@@ -119,12 +122,12 @@ Setiap objek dokumen di Section 10 mengembalikan:
 
 | HTTP | `error` | Penyebab | Penanganan di UI |
 |---|---|---|---|
-| `400` | `FILE_TOO_LARGE` | Gambar > 10 MB atau Dokumen > 25 MB | Validasi `file.size` di frontend sebelum upload untuk menghemat bandwidth |
+| `400` | `FILE_TOO_LARGE` | Gambar > 10 MB, Diagram S4/S6 > 15 MB, atau Dokumen S10 / SolDes > 100 MB | Validasi `file.size` di frontend sebelum upload untuk menghemat bandwidth |
 | `400` | `INVALID_FILE_FORMAT` | Tipe MIME tidak sesuai daftar putih | Pasang atribut `accept="..."` pada `<input type="file">` |
 | `400` | `FILE_REQUIRED` / `IMAGE_REQUIRED` / `PREVIEW_REQUIRED` | File belum dipilih | Validasi wajib pilih file di form |
 | `404` | `PHYSICAL_FILE_MISSING` | File fisik terhapus di server saat di-download | Tampilkan toast error dengan menggunakan Fetch Blob pada tombol download |
 
 ## 7. Checklist Implementasi FE
 - [ ] Jangan pernah men-set header `'Content-Type': 'multipart/form-data'` secara manual pada `fetch` ketika mengirim `FormData`.
-- [ ] Validasi ukuran file di sisi klien sebelum kirim: maks **10 MB** untuk gambar dan maks **25 MB** untuk dokumen Section 10.
+- [ ] Validasi ukuran file di sisi klien sebelum kirim: maks **10 MB** untuk gambar (JPEG/PNG/WEBP, tanpa SVG), maks **15 MB/file** (maks. 10 file) untuk diagram S4/S6, dan maks **100 MB** untuk dokumen Section 10 serta berkas SolDes.
 - [ ] Gunakan helper `getPublicMediaUrl()` untuk menampilkan `image_url` / `preview_url`, dan gunakan endpoint `/documents/:docId/download` untuk dokumen Section 10.

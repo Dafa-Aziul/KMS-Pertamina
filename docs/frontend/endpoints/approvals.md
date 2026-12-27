@@ -238,8 +238,14 @@ Modul persetujuan berjenjang 4-Tier (`PIC` → `PIC_PROJECT` → `MANAGER` → `
 ### `GET /approvals/:versionId/verify` — Verifikasi Integritas Kriptografi
 
 - **Tujuan:** Menghitung ulang Canonical JSON SHA-256 `content_hash` + HMAC-SHA256 `signature_hash` dari 10 section di database saat ini, serta menghitung ulang SHA-256 seluruh berkas fisik dokumen di disk, lalu membandingkannya dengan hash yang tercatat pada log approval terakhir.
-  - Jika ditemukan perbedaan (`is_verified: false` / `TAMPER_DETECTED`), backend otomatis mengirimkan peringatan keamanan real-time (`SECURITY_TAMPER_ALERT`) ke seluruh Super Admin dan pejabat struktural aplikasi!
+- Jika ditemukan perbedaan (`integrity_status: 'TAMPER_DETECTED'`, `is_verified: false`), backend secara default (`notify !== 'false'`) mengirimkan peringatan keamanan real-time (`SECURITY_TAMPER_ALERT`) ke seluruh Super Admin dan pejabat struktural aplikasi! Gunakan `?notify=false` untuk pengecekan pasif (*silent check*).
 - **Auth/Guard:** `authGuard` · permission `APPROVAL_VERIFY_INTEGRITY`
+
+#### Query Parameters
+
+| Nama | Tipe | Wajib? | Aturan / Default |
+|---|---|---|---|
+| `notify` | `'true' \| 'false'` | Tidak | Default `'true'` (kirim notifikasi `SECURITY_TAMPER_ALERT` jika `TAMPER_DETECTED`). Kirim **`?notify=false`** untuk *silent check* tanpa memicu notifikasi |
 
 #### Contoh Response Sukses (`200 OK`)
 

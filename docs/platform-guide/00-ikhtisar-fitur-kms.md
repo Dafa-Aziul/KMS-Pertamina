@@ -10,78 +10,76 @@ target_route: "/"
 Knowledge Management System (KMS) adalah platform enterprise arsitektur dan dokumentasi sistem terpadu di lingkungan Pertamina. Sistem ini dirancang untuk mendokumentasikan, mengelola, meninjau, dan mendistribusikan pengetahuan teknis aplikasi lintas divisi secara terstruktur, aman, dan dapat diaudit secara kriptografis.
 
 ## 2. Daftar Fitur Utama Aplikasi KMS
-Platform KMS menyediakan 11 modul dan fitur utama yang saling terintegrasi:
+Platform KMS menyediakan fitur-fitur utama yang saling terintegrasi:
 
-### 1. Autentikasi dan Profil Pengguna (`/login`)
-- Masuk ke sistem menggunakan NIK atau Username dan Password.
-- Keamanan tingkat tinggi berbasis sesi cookie JWT **HttpOnly**, **Secure**, dan **SameSite=Lax** yang kebal dari serangan XSS.
-- Manajemen status pengguna: **ACTIVE** (aktif dapat menggunakan sistem) dan **INACTIVE** (non-aktif dengan pencabutan akses seketika / *0 ms revocation* via `PermissionCache`).
-- Melihat profil pengguna, peran aktif, dan keluar (logout) secara aman.
+### 1. Autentikasi, Ganti Password, dan Profil Pengguna (`/login`)
+- Masuk ke sistem menggunakan **Email korporat** dan **Password**.
+- Keamanan sesi berbasis cookie JWT **HttpOnly**, **Secure**, dan **SameSite=Lax** yang terlindungi dari serangan XSS.
+- Manajemen status pengguna: **ACTIVE** (aktif) dan **INACTIVE** (non-aktif dengan pencabutan akses seketika / *0 ms revocation* via `PermissionCache`).
+- Pencabutan sesi otomatis (`401 SESSION_INVALIDATED`) apabila role atau divisi pengguna diubah oleh administrator.
+- Fitur **Ganti Password** (`PATCH /auth/change-password`) dan **Reset Semua Panduan** (`PATCH /auth/tour-progress`) langsung dari menu profil di header.
 
 ### 2. Omnibox Global Search (`Ctrl + K` / `Cmd + K`)
-- Mesin pencari cepat terpadu di bagian atas layar atau melalui shortcut keyboard `Ctrl + K`.
-- Menemukan informasi secara paralel di 4 entitas: Proyek, Aplikasi, Fitur teknis, dan Dokumen resmi (PDF/DOCX).
+- Mesin pencari cepat di bagian atas layar atau melalui pintasan keyboard `Ctrl + K` (`Cmd + K` di macOS).
+- Mencari secara paralel di 4 entitas: Proyek, Aplikasi, Fitur teknis, dan Dokumen resmi.
 
-### 3. Virtual Mindmap Interaktif (`/mindmap`)
-- Visualisasi struktur pengetahuan sistem yang dihitung secara dinamis (*on-the-fly*) dari data versi Published aktif tanpa tabel database fisik.
-- Menampilkan 4 cabang pengetahuan:
-  - **Users**: PIC pengembang, tim proyek, dan matriks peran pengguna.
-  - **Features**: Modul bisnis dan fitur fungsional aplikasi.
-  - **Technology**: Tech stack lengkap (Frontend, Backend, Database, Cloud, Cache).
-  - **Documents**: Dokumen resmi dan spesifikasi teknis.
-- Mendukung fitur zoom, pan, perluasan node, serta tautan langsung ke seksi terkait.
+### 3. Virtual Mindmap Interaktif (Tab Aplikasi)
+- Visualisasi struktur pengetahuan aplikasi yang dihitung dinamis (*on-the-fly*) dari data versi Published aktif tanpa tabel database fisik.
+- Diakses langsung melalui tab **Mindmap** di halaman Detail Aplikasi (`/applications/:id?tab=mindmap`). Tidak terdapat menu Mindmap terpisah di sidebar (rute `/mindmap` otomatis mengarahkan ke tab tersebut).
+- Menampilkan 4 cabang pengetahuan: **Users**, **Features**, **Technology**, dan **Documents**.
 
-### 4. Manajemen Proyek (`/projects`)
-- Pengelolaan wadah proyek di bawah Divisi/Function korporat (misal: IT Digital, Finance, HC).
-- Penetapan struktur pimpinan proyek berjenjang: **PIC Project**, **Manager**, dan **Vice President (VP)**.
-- Unggah langsung gambar banner/sampul proyek via single-endpoint.
+### 4. Manajemen Proyek & Aplikasi (`/projects`)
+- Pengelolaan proyek di bawah Divisi/Function korporat (misal: IT Digital, Finance, HC) melalui menu sidebar **"Projects & Apps"** (`/projects`).
+- Penetapan pimpinan proyek berjenjang: **PIC Project**, **Manager**, dan **Vice President (VP)**.
+- Penambahan aplikasi teknis langsung dari halaman Detail Proyek (`/projects/:id`), lengkap dengan pilihan `application_type`, `approval_tier_target`, `development_status`, dan PIC Utama.
+- **Inisialisasi Otomatis**: Saat aplikasi dibuat, sistem secara atomik membuat Versi `1.0.0` berstatus **DRAFT** dan mendaftarkan PIC Utama ke daftar anggota aplikasi (`user_applications`).
 
-### 5. Manajemen Aplikasi (`/applications`)
-- Pendaftaran entitas aplikasi teknis di bawah proyek induk.
-- Penetapan **PIC (Person in Charge)** atau Lead Developer utama.
-- Unggah berkas ikon logo aplikasi.
-- **Inisialisasi Otomatis**: Saat aplikasi dibuat, sistem secara atomik membuat Versi 1.0.0 berstatus **DRAFT** dan mendaftarkan PIC ke tabel hak akses aplikasi.
+### 5. Pengelolaan Dokumentasi 10 Seksi Standar Industri
+Setiap versi aplikasi memuat 10 seksi dokumentasi lengkap:
+1. **About**: Gambaran umum, latar belakang, tujuan bisnis, dan ruang lingkup aplikasi.
+2. **Information**: Metadata operasional, demografi, kodifikasi PREMCO (SDD/RFC/WO), akses jaringan, dan checklist keamanan.
+3. **Links**: Tautan repositori Git, CI/CD, staging, production, Swagger API, dan desain.
+4. **Roles**: Matriks peran pengguna serta galeri **Use Case Diagram** (`role-usecases`).
+5. **Features**: Daftar fitur, modul bisnis, activity/flow diagram, dan screenshot UI.
+6. **Architecture**: Layer arsitektur serta galeri **Architecture Diagrams** (`architecture-diagrams`: ERD, System, Component).
+7. **Technology**: Rincian bahasa pemrograman, framework, database, cloud, dan tools.
+8. **History**: Catatan rilis (Changelog) dan riwayat pembaruan.
+9. **Team**: Daftar anggota tim pengembang beserta perannya (terpisah dari hak akses aplikasi **Kelola Anggota**).
+10. **Documents**: Manajemen berkas resmi (`.pdf`, `.docx`, `.doc`, `.xlsx`, `.xls`, `.zip`, `.png`, `.jpg`, `.jpeg`, maks. `100 MB`) disertai checksum **SHA-256**.
 
-### 6. Pengelolaan Dokumentasi 10 Seksi Standar Industri
-Setiap aplikasi mendokumentasikan 10 aspek teknis lengkap:
-1. **About**: Latar belakang, tujuan, dan sasaran bisnis.
-2. **Information**: Operasional, repositori Git, platform, dan CI/CD.
-3. **Links**: Tautan staging, production, Swagger API, dan Figma.
-4. **Roles**: Matriks hak akses peran pengguna internal/eksternal.
-5. **Features**: Daftar fitur, modul bisnis, dan alur kerja fungsional.
-6. **Architecture**: Diagram arsitektur teknis dan topologi jaringan server.
-7. **Technology**: Rincian framework, bahasa pemrograman, database, dan tools.
-8. **History**: Catatan rilis (Changelog), bug fixing, dan riwayat pembaruan.
-9. **Team**: Anggota tim pengembang dan perannya.
-10. **Documents**: Unggah berkas pendukung (PDF, DOCX, diagram) disertai kalkulasi otomatis Checksum SHA-256 untuk bukti keaslian file.
-
-### 7. Siklus Versi dan Deep-Cloning (`addVersion`)
-- Siklus status formal: `DRAFT` (pengeditan) -> `IN_REVIEW` (peninjauan) -> `PUBLISHED` (resmi aktif dan permanen read-only) atau `REJECTED` (perbaikan).
+### 6. Siklus Versi, Deep-Cloning, dan Perbandingan Versi
+- Siklus status formal: `DRAFT` (pengeditan) -> `IN_REVIEW` (peninjauan) -> `PUBLISHED` (aktif permanen dan read-only) atau `REJECTED` (dapat langsung diedit & diajukan ulang tanpa membuat versi baru).
 - Aturan Invarian: Satu aplikasi hanya boleh memiliki maksimal 1 versi non-published (`DRAFT` atau `IN_REVIEW`).
-- Fitur **Tambah Versi (Deep-Cloning)**: Menduplikasi seluruh isi 10 seksi dari versi Published sebelumnya ke draf versi baru secara atomik dalam transaksi database berkecepatan tinggi.
+- **Tambah Versi (Deep-Cloning)**: Mengkloning seluruh isi 10 seksi (termasuk `role_use_cases` dan `architecture_diagrams`) dari versi `PUBLISHED` aktif secara atomik ke draf versi baru.
+- **Perbandingan Versi (`VersionDiffBanner`)**: Membandingkan perubahan antar versi (`+Baru`, `~Diubah`, `-Dihapus`) langsung per seksi di halaman Detail Aplikasi.
 
-### 8. Alur Persetujuan Berjenjang (Sequential Multi-Tier Approval `/approvals`)
-- PIC mengajukan review versi DRAFT yang sudah lengkap.
-- Peninjauan berurutan 3 tingkatan kepemimpinan:
-  - **Tier 1 — PIC Project**: Pemeriksaan teknis dan fitur.
-  - **Tier 2 — Manager**: Pemeriksaan keselarasan proses bisnis dan integrasi.
-  - **Tier 3 — Vice President (VP)**: Otorisasi final eksekutif.
-- Setiap persetujuan dibubuhi tanda tangan digital **HMAC-SHA256** dan hash snapshot Canonical JSON.
-- **Auto-Publish Transition**: Begitu approver tingkat terakhir (VP) menyetujui, versi langsung terpublikasi resmi (*PUBLISHED*), mengarsipkan versi lama, dan memicu pengindeksan AI.
+### 7. Alur Persetujuan 4-Tier Strict Assignment (`/approvals` & `/approvals/audit`)
+- Pengajuan review (`DRAFT`/`REJECTED` -> `IN_REVIEW`) tidak otomatis menyetujui Tier 1 (`PIC`) dan tidak memiliki bypass Super Admin.
+- Peninjauan berurutan sesuai penugasan eksplisit pada aplikasi/proyek:
+  1. **Tier 1 — PIC Utama** (`app.pic_id`)
+  2. **Tier 2 — PIC Project** (`project.pic_project_id`)
+  3. **Tier 3 — Manager** (`project.manager_id`)
+  4. **Tier 4 — Vice President / VP** (`project.vp_id`)
+- Proses berhenti otomatis di `approval_tier_target` aplikasi dan langsung mempublikasikan versi (`PUBLISHED`).
+- Setiap persetujuan dibubuhi tanda tangan digital **HMAC-SHA256** dan hash snapshot Canonical JSON, dengan pemeriksaan integritas pra-persetujuan pada Tier 2+ serta halaman **Audit & Verifikasi Kriptografi** (`/approvals/audit`).
 
-### 9. Manajemen Role dan Hak Akses Dinamis (2-Tier Dynamic RBAC `/admin/roles`)
-- Kombinasi Master Roles (`SUPER_ADMIN`, `VP`, `MANAGER`, `PIC_PROJECT`, `DEVELOPER`) dan izin aksi berbutir halus (PBAC granular).
-- **In-Memory PermissionCache**: Validasi hak akses berlangsung dalam 0 milidetik.
-- **Contextual PIC Engine**: PIC aplikasi secara otomatis mendapatkan hak kelola penuh atas aplikasi yang ditugaskan kepadanya.
+### 8. Auto Document Generator, Impor SolDes, dan Export 10 Seksi
+- **Auto-Generate SDD & UAT dari Source Code**: Analisis repositori GitHub atau berkas ZIP (Monorepo/Multi-Repo) untuk menyusun dokumen `.docx` PREMCO beserta bundel `.drawio.zip` dan mengisi 10 seksi KMS (`SMART_MERGE` atau `OVERWRITE`).
+- **Impor SolDes**: Ekstraksi berkas `.pdf` atau `.docx` (maks. `100 MB`) ke pratinjau 10 seksi dan pemetaan gambar sebelum diterapkan ke versi draf.
+- **Export SDD/UAT dari 10 Seksi KMS**: Ekspor langsung melalui mode `AI_ENRICHED` (SDD/UAT) atau `DIRECT_EXPORT` (khusus SDD, tanpa AI), termasuk mode baca (*read-only*) pada versi `PUBLISHED` / `IN_REVIEW`.
 
-### 10. Pusat Notifikasi Real-Time (Server-Sent Events)
-- Notifikasi langsung ke browser tanpa refresh via protokol SSE (`/notifications/stream`).
-- 12 pemicu notifikasi otomatis (giliran review, persetujuan, penolakan revisi, auto-published, penugasan tim, upload dokumen, dll).
-- Fitur tandai sudah dibaca, tandai semua dibaca, soft-delete, dan pemulihan.
-- Navigasi pintar (*Deep-Linking*) langsung menuju tab tujuan (`?tab=approval`, `?tab=documents`, dll).
+### 9. Manajemen Role dan Hak Akses Dinamis (`/roles` & `/users`)
+- Arsitektur **2-Tier Dynamic RBAC** dengan Master Roles dan 39 permission aktif di Role Management (aksi persetujuan 4-tier ditentukan secara hardcoded berdasarkan penugasan eksplisit, bukan Role Management).
+- Validasi 0 ms via In-Memory `PermissionCache` dan dukungan **Contextual PIC Engine**.
 
-### 11. AI Knowledge Assistant (Chatbot RAG)
-- Asisten AI pintar dengan antarmuka melayang (*Floating Widget*) Pertamina Corporate UI.
-- Menjawab pertanyaan dokumentasi teknis aplikasi berstatus Published dan panduan tata cara penggunaan fitur KMS secara faktual (*Closed-Book*).
-- Menampilkan aliran teks kata demi kata (*Real-Time SSE Streaming*) serta kartu sitasi rujukan interaktif `[1]`, `[2]` yang dapat diklik langsung untuk berpindah ke halaman/fitur terkait.
-- Merespons sapaan percakapan sederhana secara ramah dan instan (0 ms).
+### 10. Pusat Notifikasi Real-Time (`/notifications`)
+- Notifikasi instan ke browser via **Server-Sent Events (SSE)** (`/notifications/stream`) yang tersimpan persisten di MySQL.
+- Mencakup 12 pemicu resmi (persetujuan, revisi, publikasi, penugasan, dokumen, perubahan status aplikasi, dan peringatan tamper keamanan) dengan navigasi *deep-link* langsung ke tujuan.
+
+### 11. Panduan Interaktif (Product Tour Driver.js)
+- Tur interaktif kontekstual sesuai peran pengguna di tiap halaman utama KMS.
+- Dapat diputar ulang lewat ikon bantuan (`?`) di header atau direset seluruhnya melalui **Reset Semua Panduan** di menu profil.
+
+### 12. AI Knowledge Assistant (Chatbot RAG)
+- Asisten AI melayang (*Floating Widget*) yang menjawab pertanyaan teknis aplikasi berstatus `PUBLISHED` dan panduan penggunaan KMS secara faktual (*closed-book*).
+- Menampilkan streaming teks real-time beserta sitasi rujukan interaktif yang dapat diklik untuk membuka halaman/tab terkait.

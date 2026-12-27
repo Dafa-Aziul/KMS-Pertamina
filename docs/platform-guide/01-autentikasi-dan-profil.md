@@ -7,33 +7,36 @@ target_route: "/login"
 # Panduan Fitur: Autentikasi, Login, dan Profil Pengguna
 
 ## 1. Ikhtisar Autentikasi KMS
-Knowledge Management System (KMS) menerapkan sistem keamanan berbasis sesi token JWT yang disimpan secara aman di dalam cookie browser dengan atribut **HttpOnly**, **Secure**, dan **SameSite=Lax**. Arsitektur ini memastikan sesi pengguna terlindungi sepenuhnya dari ancaman pencurian skrip sisi klien (Cross-Site Scripting / XSS).
+Knowledge Management System (KMS) menerapkan autentikasi berbasis token JWT yang disimpan aman di cookie browser dengan atribut **HttpOnly**, **Secure**, dan **SameSite=Lax**. Mekanisme ini melindungi sesi pengguna dari pencurian skrip sisi klien (XSS).
 
 ## 2. Tata Cara Login ke Sistem
-Untuk masuk ke dalam platform KMS:
-1. Buka browser dan navigasikan ke halaman login aplikasi KMS (biasanya pada alamat `/login`).
-2. Masukkan kredensial Anda pada form login:
-   - **NIK / Username**: Masukkan Nomor Induk Karyawan atau nama pengguna terdaftar Anda.
-   - **Password**: Masukkan kata sandi akun Anda.
-3. Klik tombol **"Masuk"** atau **"Login"**.
-4. Sistem akan memverifikasi kredensial Anda ke backend:
-   - Jika kredensial valid dan akun berstatus **ACTIVE**, server akan menerbitkan HttpOnly cookie dan mengarahkan Anda ke Dashboard Utama (`/dashboard`).
-   - Jika akun berstatus **INACTIVE (Non-Aktif)**, login akan ditolak secara instan dengan pesan bahwa akun Anda sedang dinonaktifkan oleh administrator.
-   - Jika kombinasi username atau password salah, sistem akan menampilkan pesan kesalahan otentikasi.
+1. Buka halaman login KMS (`/login`).
+2. Masukkan kredensial akun korporat Anda:
+   - **Email**: Masukkan alamat email korporat yang terdaftar (contoh: `nama@kms.local`).
+   - **Kata Sandi**: Masukkan kata sandi akun Anda.
+3. Klik tombol **"Masuk"**.
+4. Sistem memverifikasi kredensial Anda:
+   - Jika valid dan berstatus **ACTIVE**, server menerbitkan cookie HttpOnly dan mengarahkan Anda ke `/dashboard`.
+   - Jika akun berstatus **INACTIVE (Non-Aktif)**, login ditolak dengan pesan akun dinonaktifkan oleh administrator.
+   - Jika email atau kata sandi tidak sesuai, pesan kesalahan autentikasi ditampilkan di form.
 
-## 3. Status Pengguna: Akun Aktif vs Non-Aktif
-- **ACTIVE (Aktif)**: Pengguna memiliki hak penuh untuk mengakses KMS sesuai izin peran (role) yang dimilikinya.
-- **INACTIVE (Non-Aktif)**: Akses pengguna dibekukan secara menyeluruh. In-Memory `PermissionCache` di backend melakukan validasi 0 ms pada setiap permintaan API. Jika pengguna dinonaktifkan saat sedang login, seluruh permintaan berikutnya langsung ditolak dengan kode status HTTP 403 Forbidden tanpa harus menunggu masa berlaku cookie JWT habis.
+## 3. Status Pengguna & Invalidasi Sesi Otomatis
+- **ACTIVE (Aktif)**: Pengguna dapat mengakses KMS sesuai peran dan penugasannya.
+- **INACTIVE (Non-Aktif)**: Akses dibekukan seketika (*0 ms revocation*) melalui In-Memory `PermissionCache`. Permintaan berikutnya dari sesi aktif akan langsung ditolak (HTTP 403) tanpa menunggu cookie JWT kedaluwarsa.
+- **Perubahan Role atau Divisi (`401 SESSION_INVALIDATED`)**: Jika administrator mengubah **Role** atau **Divisi (Function)** akun Anda saat Anda sedang login, sesi lama otomatis tidak valid dan API mengembalikan `401 SESSION_INVALIDATED`. Anda akan diminta masuk kembali agar hak akses dan cakupan divisi terbaru langsung diterapkan.
 
-## 4. Melihat Profil dan Peran Pengguna
-Setelah berhasil masuk, Anda dapat melihat informasi akun Anda:
-1. Perhatikan sudut kanan atas bilah navigasi (Header) aplikasi KMS.
-2. Anda akan melihat nama lengkap, foto avatar/inisial, serta label peran utama Anda (misalnya: *Super Admin*, *VP*, *Manager*, *PIC Project*, atau *Developer*).
-3. Klik pada menu profil atau avatar untuk melihat rincian informasi akun, alamat email korporat, NIK, dan daftar hak akses fungsional yang Anda miliki.
+## 4. Melihat Profil, Mengganti Password, dan Mereset Panduan
+Klik menu profil (nama dan inisial Anda) di sudut kanan atas header untuk melihat:
+- Nama lengkap, alamat email korporat, peran aktif, dan divisi.
+- **Ganti Password** (`PATCH /auth/change-password`):
+  1. Klik **"Ganti Password"** pada dropdown profil.
+  2. Masukkan kata sandi lama, kata sandi baru, dan konfirmasi kata sandi baru.
+  3. Simpan perubahan. Jika kata sandi lama sesuai, password langsung diperbarui tanpa mengganggu tata kelola akun lain.
+- **Reset Semua Panduan** (`PATCH /auth/tour-progress`):
+  1. Klik **"Reset Semua Panduan"** pada dropdown profil.
+  2. Status seluruh panduan interaktif (Product Tour) yang pernah selesai akan diatur ulang, dan panduan halaman yang sedang dibuka akan langsung dimulai kembali.
 
 ## 5. Tata Cara Keluar (Logout)
-Untuk mengakhiri sesi kerja Anda dengan aman:
-1. Klik pada menu profil di pojok kanan atas layar.
-2. Pilih opsi **"Keluar"** atau **"Logout"**.
-3. Sistem akan memanggil endpoint `POST /auth/logout` yang secara otomatis menghapus cookie sesi HttpOnly dari browser Anda.
-4. Anda akan langsung dialihkan kembali ke halaman `/login`.
+1. Klik menu profil di pojok kanan atas header.
+2. Pilih **"Keluar dari Akun"**.
+3. Sistem memanggil `POST /auth/logout` untuk menghapus cookie sesi HttpOnly dan mengarahkan Anda kembali ke halaman `/login`.

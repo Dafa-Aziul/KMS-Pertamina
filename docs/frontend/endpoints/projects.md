@@ -9,9 +9,8 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 | `GET` | `/projects` | `authGuard` · `PROJECT_VIEW` (ter-scope otomatis) | Daftar proyek yang berhak dilihat user |
 | `GET` | `/projects/:projectId` | `authGuard` · `PROJECT_VIEW` · `requireResourceAccess('project')` | Detail proyek beserta daftar aplikasi (ter-scope) |
 | `POST` | `/projects` | `authGuard` · `PROJECT_CREATE` | Buat proyek baru (mendukung JSON atau `multipart/form-data` dengan field `image`) |
-| `PUT` | `/projects/:projectId` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Perbarui data proyek & struktural (`pic_project_id`, `manager_id`, `vp_id`) |
+| `PUT` | `/projects/:projectId` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Perbarui data proyek, struktural (`pic_project_id`, `manager_id`, `vp_id`), & banner (`multipart/form-data` field `image` opsional) |
 | `DELETE` | `/projects/:projectId` | `authGuard` · `PROJECT_DELETE` · `requireResourceAccess('project')` | Hapus proyek (ditolak jika masih memiliki aplikasi) |
-| `POST` | `/projects/:projectId/upload-image` | `authGuard` · `PROJECT_UPDATE` · `requireResourceAccess('project')` | Upload gambar sampul/banner proyek (`multipart/form-data`) |
 
 > [!NOTE]
 > **Pemisahan Struktural Proyek vs Anggota Aplikasi:**
@@ -152,6 +151,7 @@ Modul wadah proyek di bawah Divisi (`Function` → `Project` → `Application`).
 | `manager_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 3 Approval (`MANAGER`) |
 | `vp_id` | `string (UUID) \| null` | Tidak | UUID user untuk Tier 4 Approval (`VP`) |
 | `description` | `string \| null` | Tidak | Deskripsi proyek |
+| `image` | `File` | Tidak | Hanya jika `multipart/form-data`: gambar **JPEG, PNG, atau WEBP** (tanpa `.svg`, maks **10 MB**) |
 
 #### Contoh Request
 
@@ -181,12 +181,19 @@ Mengembalikan objek `ProjectItemDto`.
 
 ### `PUT /projects/:projectId` — Perbarui Proyek
 
-- **Tujuan:** Mengubah informasi proyek atau mengganti pejabat struktural (`pic_project_id`, `manager_id`, `vp_id`). Jika pejabat diganti, pejabat baru menerima notifikasi `PROJECT_ASSIGNED` dan pejabat lama menerima `PROJECT_UNASSIGNED`.
+- **Tujuan:** Mengubah informasi proyek, mengganti pejabat struktural (`pic_project_id`, `manager_id`, `vp_id`), dan/atau mengganti gambar sampul banner proyek (file lama otomatis dihapus dari disk). Jika pejabat diganti, pejabat baru menerima notifikasi `PROJECT_ASSIGNED` dan pejabat lama menerima `PROJECT_UNASSIGNED`.
 - **Auth/Guard:** `authGuard` · permission `PROJECT_UPDATE` · `requireResourceAccess('project')`
-- **Content-Type:** `application/json`
+- **Content-Type:** `application/json` atau `multipart/form-data` (field file: **`image`**, JPEG/PNG/WEBP, tanpa `.svg`, maks **10 MB**)
 
 #### Request Body (Semua Opsional)
 Sama dengan field pada `POST /projects`.
+
+#### Error Tambahan (Upload)
+
+| HTTP | `error` | Kapan Terjadi |
+|---|---|---|
+| `400` | `INVALID_FILE_FORMAT` | Format bukan JPEG, PNG, atau WEBP (`.svg` ditolak) |
+| `400` | `FILE_TOO_LARGE` | Ukuran melebihi **10 MB** |
 
 ---
 
@@ -202,27 +209,5 @@ Sama dengan field pada `POST /projects`.
 | `400` | `PROJECT_HAS_APPLICATIONS` | Proyek masih memiliki aplikasi (`applications_count > 0`) |
 | `404` | `PROJECT_NOT_FOUND` | Proyek tidak ditemukan |
 
----
-
-### `POST /projects/:projectId/upload-image` — Upload Gambar Sampul Proyek
-
-- **Tujuan:** Mengunggah atau mengganti gambar banner proyek. File lama otomatis dihapus dari disk.
-- **Auth/Guard:** `authGuard` · permission `PROJECT_UPDATE` · `requireResourceAccess('project')`
-- **Content-Type:** `multipart/form-data`
-
-#### Form Data Field
-
-| Field | Tipe | Wajib? | Format & Ukuran |
-|---|---|---|---|
-| `image` | `File` | Ya | `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg` (maks **25 MB**) |
-
-#### Contoh Response Sukses (`200 OK`)
-Mengembalikan `ProjectItemDto` dengan `image_url` baru (`/storage/public/projects/:projectId/images/...`).
-
-#### Error yang Mungkin
-
-| HTTP | `error` | Kapan Terjadi |
-|---|---|---|
-| `400` | `FILE_REQUIRED` | Field `image` tidak dikirim |
-| `400` | `INVALID_FILE_FORMAT` | Format bukan gambar yang diizinkan |
-| `400` | `FILE_TOO_LARGE` | Ukuran melebihi batas (25 MB) |
+> [!NOTE]
+> Endpoint legacy `POST /projects/:projectId/upload-image` telah **dihapus**. Upload maupun penggantian gambar banner proyek dilakukan langsung melalui `POST /projects` dan `PUT /projects/:projectId` menggunakan `multipart/form-data` (field `image`).

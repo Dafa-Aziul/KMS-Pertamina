@@ -28,15 +28,14 @@ flowchart TD
    - Semua role lain menerima daftar eksplisit seperti `["APPLICATION_VIEW", "DOC_SECTION_ABOUT_EDIT", ...]`.
    - Helper `can()` harus mengecek `permissions.includes('*') || permissions.includes(code)`.
 
-2. **Mapping Menu Sidebar**
-   - **Dashboard**: Selalu tampil untuk semua user yang login.
-   - **Functions (Divisi)**: Tampil jika `can('FUNCTION_VIEW')`.
-   - **Projects**: Tampil jika `can('PROJECT_VIEW')`.
-   - **Applications**: Tampil jika `can('APPLICATION_VIEW')`.
+2. **Mapping Menu Sidebar (`frontend/app/components/layout/Sidebar.vue`)**
+   - **Dashboard (`/dashboard`)**: Selalu tampil untuk semua user yang login.
+   - **Projects & Apps (`/projects`)**: Menggabungkan menu Projects dan Applications dalam satu item navigasi **"Projects & Apps"** (aktif saat route dimulai dengan `/projects` atau `/applications`).
    - **Approval Inbox (`/approvals`)**: **Selalu tampil** untuk semua user yang login (tidak dikontrol PBAC Role Management); isi antreannya otomatis terfilter ke dokumen yang terkait dengan rantai approval user tersebut (`can_act_now` / `Terkait Saya`).
-   - **Audit & Verifikasi (`/approvals/audit`)**: Tampil jika `can('APPROVAL_VIEW_LOGS')` atau `can('APPROVAL_VERIFY_INTEGRITY')`.
-   - **Users Management**: Tampil jika `can('USER_VIEW')`.
-   - **Roles & Permissions**: Tampil jika `can('ROLE_VIEW')`.
+   - **Audit & Verifikasi (`/approvals/audit`)**: Tampil jika `isSuperAdmin` atau `can('APPROVAL_VIEW_LOGS')` atau `can('APPROVAL_VERIFY_INTEGRITY')`.
+   - **Divisi & Fungsi (`/functions`)**: Tampil jika `isSuperAdmin` atau `can('FUNCTION_VIEW')`.
+   - **Role Management (`/roles`)**: Tampil jika `isSuperAdmin` atau `can('manage_roles')` (lihat `Sidebar.vue`).
+   - **User Management (`/users`)**: Tampil jika `isSuperAdmin` atau `can('manage_users')` (lihat `Sidebar.vue`).
 
 3. **Mapping Tombol di Dalam Halaman Detail Aplikasi & Versi (`app.user_access` + `can()`)**
    - Setiap response `GET /applications` dan `GET /applications/:appId` menyertakan objek **`user_access`** yang sudah dihitung oleh backend untuk user yang sedang login pada aplikasi tersebut:
@@ -86,10 +85,10 @@ export class PermissionChecker {
 
 // Contoh pemakaian:
 // const perm = new PermissionChecker(authStore.permissions);
-// const canEditAbout = perm.can('DOC_SECTION_ABOUT_EDIT') && version.status === 'DRAFT';
+// const canEditAbout = perm.can('DOC_SECTION_ABOUT_EDIT') && (version.status === 'DRAFT' || version.status === 'REJECTED');
 ```
 
 ## 7. Checklist Implementasi FE
 - [ ] Jangan pernah hardcode pengecekan `user.role === 'ROLE_...'` untuk menyembunyikan tombol CRUD; gunakan `can('PERMISSION_CODE')`.
 - [ ] Tangani wildcard `["*"]` milik `ROLE_SUPER_ADMIN`.
-- [ ] Untuk 10 section dokumentasi, kombinasikan `can('DOC_SECTION_..._EDIT')` dengan pengecekan `version.status === 'DRAFT'`.
+- [ ] Untuk 10 section dokumentasi, kombinasikan `can('DOC_SECTION_..._EDIT')` dengan pengecekan `(version.status === 'DRAFT' || version.status === 'REJECTED')`.

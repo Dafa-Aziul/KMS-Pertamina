@@ -7,7 +7,7 @@ Menjelaskan arsitektur, matriks hak akses, katalog langkah (*steps*), serta meka
 - **Prinsip Utama:**
   - **RBAC & Context-Aware:** Langkah panduan otomatis menyesuaikan **izin dinamis (PBAC)** dari `useAuth()` serta konteks halaman (`app.user_access` dan status versi di halaman Detail Aplikasi).
   - **Non-Destructive:** Tidak membuka modal atau memindahkan tab secara paksa; hanya menyorot elemen yang benar-benar tampil di DOM (`rect.width > 0 && rect.height > 0`).
-  - **Client-Only & Isolated Persistence:** Berjalan murni di browser (`import.meta.client`) dan menyimpan status *seen* di `localStorage` terpisah per `user.id`.
+  - **DB-Backed Hybrid Persistence:** Menyimpan status *seen* lintas perangkat ke database melalui `PATCH /auth/tour-progress` + `user.completed_tours` (`GET /auth/me`), dengan `localStorage` terpisah per `user.id` sebagai cache fallback instan.
 
 ---
 
@@ -18,19 +18,21 @@ sequenceDiagram
     actor U as Pengguna (Vue 3 SPA)
     participant PG as Halaman Aktif (/dashboard, dll.)
     participant PT as useProductTour Composable
-    participant LS as LocalStorage (Browser)
+    participant API as Backend (/auth/tour-progress)
+    participant LS as LocalStorage (Fallback Cache)
     participant DJ as Driver.js Instance
 
     PG->>PG: Tunggu initial data settled (isLoading === false)
     PG->>PT: triggerAutoTour(tourKey, context)
-    PT->>LS: Cek key kms_tour_seen_v1:<userId>:<tourKey>
+    PT->>PT: Cek user.completed_tours (dari GET /auth/me)<br/>lalu fallback ke localStorage kms_tour_seen_v1:<userId>:<tourKey>
 
-    alt Belum pernah dilihat & tidak ada modal terbuka
+    alt Belum pernah dilihat & tidak ada modal/panel terbuka
         PT->>PT: Filter steps: when(ctx) === true & DOM rect > 0x0
         PT->>DJ: driver({ popoverClass: 'kms-driver-popover', steps }).drive()
-        U->>DJ: Klik Lanjut / Kembali / Selesai / Tutup (X)
+        U->>DJ: Klik Lanjut / Kembali / Lewati / Selesai / Tutup (X)
         DJ->>PT: onDestroyed()
         PT->>LS: Simpan '1' ke kms_tour_seen_v1:<userId>:<tourKey>
+        PT->>API: PATCH /api/v1/auth/tour-progress { action: 'complete', tour_key }
     else Sudah pernah dilihat / ada modal terbuka
         PT-->>PG: Lewati auto-start (tunggu klik manual jika dibutuhkan)
     end
@@ -43,6 +45,7 @@ sequenceDiagram
     Note over U,LS: Reset semua panduan
     U->>PT: Klik "Reset Semua Panduan" di Dropdown Profil
     PT->>LS: Hapus seluruh key kms_tour_seen_v1:<userId>:*
+    PT->>API: PATCH /api/v1/auth/tour-progress { action: 'reset' }
 ```
 
 ---
@@ -140,9 +143,12 @@ Menyesuaikan `app.user_access` dan status versi aktif (`DRAFT` / `IN_REVIEW` / `
 
 ## 5. Persistensi & Penanganan Edge Case
 
-- **Kunci `localStorage`**: `kms_tour_seen_v1:<userId>:<tourKey>` bernilai `'1'`.
-  - Menggunakan `user.id` sehingga jika dua akun berbeda login bergantian di browser yang sama, status onboarding masing-masing tetap terpisah.
-  - Dicatat pada `onDestroyed` milik `driver.js` (mencakup selesai, klik tombol tutup, tekan `Escape`, maupun klik area gelap).
+- **Sinkronisasi Hybrid DB + `localStorage` (`frontend/app/composables/useProductTour.ts`)**:
+  - **Sumber utama lintas perangkat**: `user.completed_tours` yang dikembalikan oleh `GET /auth/me` (dan `POST /auth/login`).
+  - **Simpan selesai (`markTourSeen`)**: Langsung menulis `'1'` ke `localStorage` (`kms_tour_seen_v1:<userId>:<tourKey>`), memperbarui `user.completed_tours` secara optimistik, lalu mengirim `PATCH /api/v1/auth/tour-progress` dengan payload `{ action: 'complete', tour_key }` (kunci valid: `dashboard`, `projects`, `project-detail`, `application-detail`, `approvals`, `audit`, `functions`, `roles`, `users`, `global`).
+  - **Reset semua panduan (`resetAllTours`)**: Menghapus seluruh key `kms_tour_seen_v1:<userId>:*` di `localStorage`, mengosongkan `user.completed_tours`, lalu memanggil `PATCH /api/v1/auth/tour-progress` dengan payload `{ action: 'reset' }`.
+  - **Fallback offline/jaringan**: Jika panggilan API gagal, status tetap aman tersimpan di `localStorage` per `user.id` sehingga akun berbeda di browser yang sama tetap terpisah.
+  - Dicatat pada `onDestroyed` milik `driver.js` (mencakup selesai, klik tombol **Lewati**, tutup, tekan `Escape`, maupun klik area gelap; dilewati bila `opts.reason` bernilai `'api'` atau `'replaced'`).
 - **Guard Skeleton & Modal**:
   - Auto-start hanya berjalan setelah `isLoading === false` (dan di Application Detail setelah `app !== null`), diikuti `nextTick()` + jeda singkat agar elemen benar-benar stabil.
   - Jika ada modal aktif (`document.querySelector('[role="dialog"], .kms-modal-panel')`), auto-start dibatalkan agar tidak bentrok dengan dialog form.

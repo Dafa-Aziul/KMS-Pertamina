@@ -14,13 +14,16 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
 |---|---|---|---|---|
 | **Bulk (1–10)** | `GET` | `/sections` | `VERSION_VIEW` | Ambil seluruh 10 section sekaligus dalam 1 request |
 | **1 · About** | `POST` \| `PUT` | `/about` | `DOC_SECTION_ABOUT_EDIT` | Upsert ringkasan (`overview`, `objective`, `target_user`) |
-| **2 · Info** | `POST` \| `PUT` | `/information` | `DOC_SECTION_INFO_EDIT` | Upsert info umum (`status`, `first_developed`, `total_users`, `developer`) |
+| **2 · Info** | `POST` \| `PUT` | `/information` | `DOC_SECTION_INFO_EDIT` | Upsert info umum + 20 field standar PREMCO |
 | **3 · Links** | `POST` | `/links` | `DOC_SECTION_LINKS_EDIT` | Tambah 1 link baru (atau batch replace jika kirim `{ items: [...] }`) |
 | **3 · Links** | `PUT` | `/links` | `DOC_SECTION_LINKS_EDIT` | Batch replace seluruh daftar links (`{ items: [...] }`) |
 | **3 · Links** | `DELETE` | `/links/:linkId` | `DOC_SECTION_LINKS_EDIT` | Hapus 1 link |
 | **4 · Roles** | `POST` | `/roles` | `DOC_SECTION_ROLES_EDIT` | Tambah 1 role pengguna di dalam aplikasi (atau batch jika `{ items }`) |
 | **4 · Roles** | `PUT` | `/roles` | `DOC_SECTION_ROLES_EDIT` | Batch upsert/replace daftar role aplikasi (`{ items: [...] }`) |
 | **4 · Roles** | `DELETE` | `/roles/:roleId` | `DOC_SECTION_ROLES_EDIT` | Hapus 1 role aplikasi |
+| **4a · Role Use Cases** | `GET` | `/role-usecases` | `VERSION_VIEW` | Daftar lampiran diagram Use Case |
+| **4a · Role Use Cases** | `POST` | `/role-usecases` | `DOC_SECTION_ROLES_EDIT` | Upload diagram Use Case (`multipart/form-data` field `files`, maks 10 file, 15 MB/file, PNG/JPG/WEBP/PDF) |
+| **4a · Role Use Cases** | `DELETE` | `/role-usecases/:attachmentId` | `DOC_SECTION_ROLES_EDIT` | Hapus 1 lampiran Use Case |
 | **5 · Features** | `POST` | `/features` | `DOC_SECTION_FEATURES_EDIT` | Tambah fitur baru + mapping `role_ids` |
 | **5 · Features** | `PUT` | `/features/:featureId` | `DOC_SECTION_FEATURES_EDIT` | Edit fitur + replace mapping `role_ids` |
 | **5 · Features** | `DELETE` | `/features/:featureId` | `DOC_SECTION_FEATURES_EDIT` | Hapus fitur beserta seluruh gambar flows & screens-nya |
@@ -84,6 +87,7 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
           "created_at": "2026-10-28T02:06:00.000Z"
         }
       ],
+      "role_use_cases": [],
       "features": [
         {
           "id": "ft-11111111-2222-3333-4444-555555555555",
@@ -123,6 +127,7 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
         }
       ],
       "architecture": [],
+      "architecture_diagrams": [],
       "tech_stacks": [],
       "history": [],
       "team": [],
@@ -167,15 +172,52 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
 - **Tujuan:** Menyimpan metadata informasi umum aplikasi pada versi tersebut (singleton 1:1 per versi; `POST` dan `PUT` identik).
 - **Permission:** `DOC_SECTION_INFO_EDIT`
 
-#### Request Body (Semua Opsional)
+#### Request Body (Semua Opsional — 5 Field Operasional + 20 Field PREMCO)
+
+##### Field Operasional Dasar (5 field)
 
 | Field | Tipe | Wajib? | Aturan Validasi |
 |---|---|---|---|
 | `status` | `string \| null` | Tidak | Maks 50 karakter (contoh: `"Production"`, `"Pilot"`) |
-| `first_developed` | `string \| null` | Tidak | Format `YYYY-MM-DD` atau ISO-8601 datetime |
+| `first_developed` | `string \| null` | Tidak | Format `YYYY`, `YYYY-MM-DD`, atau ISO-8601 datetime |
 | `last_updated` | `string \| null` | Tidak | Format `YYYY-MM-DD` atau ISO-8601 datetime (default: waktu sekarang) |
 | `total_users` | `string \| null` | Tidak | Maks 50 karakter (contoh: `"1.200 Pegawai"`) |
 | `developer` | `string \| null` | Tidak | Maks 150 karakter (contoh: `"PT Pertamina (Persero) - IT Digital"`) |
+
+##### Field Identitas Dokumen & Kodifikasi PREMCO (9 field)
+
+| Field | Tipe | Wajib? | Aturan Validasi |
+|---|---|---|---|
+| `solution_design_no` | `string \| null` | Tidak | Maks 100 karakter |
+| `rfc_number` | `string \| null` | Tidak | Maks 100 karakter |
+| `work_order_number` | `string \| null` | Tidak | Maks 100 karakter |
+| `document_classification` | `string \| null` | Tidak | Maks 100 karakter (mis. `"Internal"`) |
+| `dev_system_type` | `string \| null` | Tidak | Maks 50 karakter (mis. `"NON ERP"`, `"ERP"`) |
+| `business_relationship_no` | `string \| null` | Tidak | Maks 100 karakter |
+| `business_it_solution_no` | `string \| null` | Tidak | Maks 100 karakter |
+| `value_chain` | `string \| null` | Tidak | Maks 150 karakter |
+| `application_landscape` | `string \| null` | Tidak | Maks 150 karakter |
+
+##### Field Demografi PREMCO (4 field)
+
+| Field | Tipe | Wajib? | Aturan Validasi |
+|---|---|---|---|
+| `business_requestor` | `string \| null` | Tidak | Maks 150 karakter |
+| `business_user` | `string \| null` | Tidak | Maks 255 karakter |
+| `value_rp` | `string \| null` | Tidak | Maks 100 karakter |
+| `coverage_area` | `string \| null` | Tidak | Maks 150 karakter |
+
+##### Field Akses & Security Checklist PREMCO (7 field)
+
+| Field | Tipe | Wajib? | Aturan Validasi |
+|---|---|---|---|
+| `access_internal` | `string \| null` | Tidak | Maks 20 karakter (mis. `"YES"` / `"NO"`) |
+| `access_internal_remark` | `string \| null` | Tidak | Text bebas |
+| `access_published_internet` | `string \| null` | Tidak | Maks 20 karakter (mis. `"YES"` / `"NO"`) |
+| `access_published_internet_remark` | `string \| null` | Tidak | Text bebas |
+| `security_penetration_test` | `string \| null` | Tidak | Text bebas |
+| `security_secure_coding` | `string \| null` | Tidak | Text bebas |
+| `security_reverse_proxy` | `string \| null` | Tidak | Text bebas |
 
 #### Contoh Request
 
@@ -283,6 +325,11 @@ Semua path di bawah ini diawali dengan `/api/v1/applications/:appId/versions/:ve
 }
 ```
 
+#### Lampiran Diagram Use Case (`/role-usecases`)
+- `GET .../role-usecases` (`VERSION_VIEW`): Mengambil daftar `RoleUseCaseAttachmentDto` (`id`, `application_version_id`, `title`, `file_name`, `file_url`, `mime_type`, `file_size`, `file_hash`, `created_at`).
+- `POST .../role-usecases` (`DOC_SECTION_ROLES_EDIT`): Upload **`multipart/form-data`** field **`files`** (maks **10 file**, **15 MB/file**, format **PNG, JPG, WEBP, atau PDF**), opsional field `title`. Disimpan di Public `/storage/public/applications/:appId/versions/:versionId/role-usecases/...`.
+- `DELETE .../role-usecases/:attachmentId` (`DOC_SECTION_ROLES_EDIT`): Menghapus record dan file fisik. Error `400 FILES_REQUIRED` jika tidak ada file, `404 ROLE_ATTACHMENT_NOT_FOUND` jika ID tidak ditemukan.
+
 ---
 
 ### Section 5 · Features, Flows, & Screens (`/features`)
@@ -319,7 +366,7 @@ Menghapus fitur beserta seluruh record dan file gambar `flows` serta `screens` d
 
 #### 5.3 `POST .../features/:featureId/flows` — Tambah Diagram Alur Fitur (Flow)
 - **Content-Type:** `multipart/form-data` (direkomendasikan, dengan file gambar di field **`image`**) atau `application/json` (jika sudah punya `preview_url`).
-- **Batas File Gambar:** Maks **10 MB**, format `.jpg`, `.jpeg`, `.png`, `.webp`, `.svg`.
+- **Batas File Gambar:** Maks **10 MB**, format **`.jpg`, `.jpeg`, `.png`, `.webp`** (**tanpa `.svg`**).
 
 | Field | Tipe | Wajib? | Aturan Validasi |
 |---|---|---|---|
@@ -335,7 +382,7 @@ Menghapus record flow dan menghapus file gambarnya dari disk.
 
 #### 5.5 `POST .../features/:featureId/screens` — Tambah Mockup Layar Fitur (Screen)
 - **Content-Type:** `multipart/form-data` (field file: **`image`**) atau `application/json` (`image_url`).
-- **Batas File Gambar:** Maks **10 MB**, format `.jpg`, `.jpeg`, `.png`, `.webp`, `.svg`.
+- **Batas File Gambar:** Maks **10 MB**, format **`.jpg`, `.jpeg`, `.png`, `.webp`** (**tanpa `.svg`**).
 
 | Field | Tipe | Wajib? | Aturan Validasi |
 |---|---|---|---|

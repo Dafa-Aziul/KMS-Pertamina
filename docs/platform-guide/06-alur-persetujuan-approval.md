@@ -7,55 +7,51 @@ target_route: "/approvals"
 # Panduan Fitur: Alur Persetujuan Berjenjang (Approval Workflow)
 
 ## 1. Ikhtisar Alur Persetujuan KMS
-KMS menerapkan alur persetujuan bertingkat yang ketat (*Sequential Multi-Tier Approval Workflow*) hingga 4 tier (`PIC` → `PIC Project` → `Manager` → `VP`, berhenti di `approval_tier_target` aplikasi) sebelum dokumentasi versi aplikasi dapat dipublikasikan ke seluruh organisasi. Wewenang persetujuan di setiap tier bersifat **Strict Assignment** (terikat langsung pada pejabat yang ditunjuk pada aplikasi/proyek, tanpa bypass `SUPER_ADMIN` dan tanpa konfigurasi manual di Role Management).
+KMS menerapkan alur persetujuan bertingkat (*Sequential Multi-Tier Approval Workflow*) hingga 4 tier (`PIC` → `PIC Project` → `Manager` → `VP`, berhenti pada `approval_tier_target` aplikasi) sebelum versi dokumentasi dapat dipublikasikan. Wewenang persetujuan bersifat **Strict Assignment**: terikat langsung pada pejabat yang ditugaskan di aplikasi/proyek, tanpa bypass `SUPER_ADMIN` dan tanpa konfigurasi manual di Role Management.
 
 ## 2. Urutan Tingkatan Persetujuan (Sequential Approval Tiers)
-Alur peninjauan dilakukan secara berurutan:
 1. **Pengajuan Review (`Submit for Review`)**:
-   - Setelah melengkapi seluruh 10 seksi versi `DRAFT` (dan seluruh pejabat pada rantai persetujuan hingga `approval_tier_target` sudah ditugaskan di proyek/aplikasi), **PIC Utama**, **anggota pengembang aplikasi (`user_applications`)**, **PIC Project**, atau **Super Admin** dapat mengklik tombol **"Ajukan Review"** (*Submit for Review*).
-   - Status versi berubah dari `DRAFT` menjadi `IN_REVIEW` (submit **tidak** otomatis menyetujui Tier 1 PIC). Notifikasi langsung dikirimkan kepada **PIC Utama** (Tier 1).
-2. **Tier 1 — PIC Utama (`app.pic_id`)**:
-   - PIC Utama aplikasi memeriksa kesiapan keseluruhan dokumentasi sebelum meneruskannya ke pimpinan proyek.
-3. **Tier 2 — PIC Project (`project.pic_project_id`)**:
-   - PIC Project bertugas memeriksa kelengkapan teknis, konsistensi API, arsitektur, dan fitur aplikasi.
-4. **Tier 3 — Manager (`project.manager_id`)**:
-   - Manager yang ditunjuk pada proyek meninjau aspek keselarasan proses bisnis, alokasi tim, dan standar integrasi sistem.
-5. **Tier 4 — Vice President / VP (`project.vp_id`)**:
-   - VP yang ditunjuk pada proyek memberikan peninjauan akhir dan otorisasi strategis level eksekutif.
+   - Setelah melengkapi 10 seksi versi `DRAFT` atau memperbaiki versi `REJECTED` (dan seluruh pejabat pada rantai persetujuan hingga `approval_tier_target` telah ditugaskan), **PIC Utama**, **anggota pengembang aplikasi (`user_applications`)**, **PIC Project**, atau **Super Admin** dapat mengklik **"Ajukan Review"**.
+   - Status versi berubah menjadi **`IN_REVIEW`** (pengajuan **tidak** otomatis menyetujui Tier 1 `PIC`). Notifikasi `APPROVAL_REQUIRED` (atau `VERSION_RESUBMITTED` saat pengajuan ulang) langsung dikirim ke **PIC Utama** (Tier 1).
+2. **Tier 1 — PIC Utama (`app.pic_id`)**: Memeriksa kesiapan dokumentasi sebelum diteruskan ke pimpinan proyek.
+3. **Tier 2 — PIC Project (`project.pic_project_id`)**: Memeriksa kelengkapan teknis, API, arsitektur, dan fitur.
+4. **Tier 3 — Manager (`project.manager_id`)**: Meninjau keselarasan proses bisnis, alokasi tim, dan standar integrasi.
+5. **Tier 4 — Vice President / VP (`project.vp_id`)**: Memberikan otorisasi akhir tingkat eksekutif.
 
 > [!NOTE]
-> Jika target approval aplikasi (`approval_tier_target`) diset lebih rendah dari VP (misal `PIC_PROJECT` atau `MANAGER`), maka begitu tier target tersebut menyetujui, versi **langsung otomatis berstatus `PUBLISHED`**.
+> Jika `approval_tier_target` diset lebih rendah dari `VP` (misalnya `PIC`, `PIC_PROJECT`, atau `MANAGER`), maka begitu tier target tersebut menyetujui, versi **langsung otomatis berstatus `PUBLISHED`**.
 
 ## 3. Tata Cara Menyetujui Pengajuan (Approve)
-Menu **Approval Inbox** (`/approvals`) selalu tersedia di bilah navigasi samping bagi seluruh pengguna yang login, dan daftar antreannya otomatis menyesuaikan penugasan masing-masing:
-1. Masuk ke menu **"Approval Inbox"** (`/approvals`) pada bilah navigasi samping.
-2. Buka tab **"Menunggu Persetujuan Saya"** (giliran Anda saat ini) atau tab **"Terkait Saya"** untuk memantau pengajuan yang melibatkan Anda pada rantai approval *(khusus Super Admin, tab kedua menampilkan seluruh pengajuan `IN_REVIEW` secara read-only untuk pemantauan)*.
-3. Klik pada baris pengajuan atau buka tab **Approval** di halaman detail aplikasi untuk memeriksa seluruh isi 10 seksi, diagram arsitektur, dan dokumen pendukung.
-4. Klik tombol **"Setujui"** (Approve) — tombol ini hanya aktif bagi pejabat yang ditugaskan tepat pada tier yang sedang menunggu (`app.pic_id`, `project.pic_project_id`, `project.manager_id`, atau `project.vp_id`).
-5. Pada jendela dialog konfirmasi:
-   - Tuliskan catatan persetujuan (opsional).
-   - Klik konfirmasi persetujuan.
-6. **Mekanisme Otomatis Backend**:
-   - Sistem menyimpan catatan persetujuan dengan status `APPROVED`.
-   - Sistem membubuhkan tanda tangan digital **HMAC-SHA256** dan hash snapshot Canonical JSON untuk menjamin bukti audit bahwa konten tidak mengalami perubahan setelah Anda setujui.
-   - Jika masih ada tingkatan approver berikutnya, sistem secara otomatis mengaktifkan giliran review untuk tingkatan selanjutnya dan mengirimkan notifikasi real-time via SSE hanya kepada pejabat yang ditugaskan pada tier berikutnya.
-   - Jika Anda adalah approver pada tier target terakhir (`approval_tier_target`), sistem mengeksekusi **Transisi Publikasi Otomatis (Auto-Publish)**.
+Menu **Approval Inbox** (`/approvals`) selalu tampil bagi seluruh pengguna yang login:
+1. Buka menu **"Approval Inbox"** (`/approvals`) di sidebar.
+2. Pilih tab **"Menunggu Persetujuan Saya"** (giliran Anda saat ini) atau tab **"Terkait Saya"** *(khusus Super Admin, tab pemantauan menampilkan seluruh pengajuan `IN_REVIEW` secara read-only)*.
+3. Klik pengajuan atau buka tab **Approval** pada halaman Detail Aplikasi untuk meninjau 10 seksi, diagram, dan dokumen.
+4. Klik **"Setujui"** — tombol hanya aktif bagi pejabat yang ditugaskan tepat pada tier yang sedang menunggu.
+5. Masukkan catatan persetujuan (opsional) lalu konfirmasi.
+6. **Proses Otomatis Backend**:
+   - Mencatat status `APPROVED` dengan tanda tangan digital **HMAC-SHA256** dan hash snapshot Canonical JSON.
+   - Jika masih ada tier berikutnya, giliran review aktif dan notifikasi real-time dikirim ke pejabat tier berikutnya.
+   - Jika Anda adalah tier target terakhir, sistem langsung menjalankan **Auto-Publish** (`PUBLISHED`).
 
 ## 4. Transisi Publikasi Otomatis (Auto-Publish Transition)
-Ketika approver pada tier target terakhir menyetujui pengajuan versi:
-1. Status versi aplikasi langsung diperbarui dari `IN_REVIEW` menjadi **`PUBLISHED`**.
-2. Kolom `is_active` versi diatur menjadi `true`, sementara versi Published yang lama (jika ada) diarsipkan menjadi `is_active = false`.
-3. Seluruh pengguna KMS kini dapat melihat versi baru ini sebagai referensi resmi.
-4. Backend secara otomatis mengirimkan tugas ke antrean latar belakang (*AI Ingestion Queue*) untuk mengekstrak dan mengindeks seluruh 10 seksi dan dokumen versi ini ke dalam database vektor LanceDB, sehingga Asisten AI langsung memiliki pengetahuan terbaru.
-5. Notifikasi real-time dikirimkan ke seluruh tim proyek dan PIC bahwa versi telah resmi tayang.
+Ketika approver pada tier target terakhir menyetujui:
+1. Status versi berubah dari `IN_REVIEW` menjadi **`PUBLISHED`** (`is_active = true`), sementara versi Published lama diarsipkan (`is_active = false`).
+2. Versi baru menjadi acuan resmi KMS, Virtual Mindmap, dan antrean pengindeksan AI (*AI Ingestion Queue*) ke LanceDB.
+3. Notifikasi `VERSION_PUBLISHED` dikirimkan secara real-time ke seluruh pihak terkait.
 
 ## 5. Tata Cara Menolak Pengajuan (Reject)
-Jika approver menemukan kekurangan, kesalahan arsitektur, atau ketidaksesuaian data:
-1. Pada halaman detail persetujuan di `/approvals`, klik tombol **"Tolak"** (Reject).
-2. **Catatan Alasan Penolakan (Wajib Diisi)**:
-   - Tuliskan rincian poin-poin yang harus diperbaiki oleh pengembang secara jelas pada kolom catatan penolakan.
-3. Klik tombol **"Konfirmasi Penolakan"**.
-4. **Akibat Penolakan**:
-   - Status persetujuan dicatat sebagai `REJECTED`.
-   - Status versi aplikasi kembali menjadi `REJECTED` / revisi sehingga PIC dapat mengedit kembali 10 seksi terkait.
-   - Sistem mengirimkan notifikasi pemberitahuan penolakan beserta catatan revisinya langsung ke PIC pengembang.
+1. Pada halaman `/approvals` atau panel Approval di Detail Aplikasi, klik **"Tolak"**.
+2. Isi **alasan penolakan** (*rejection remarks*) secara jelas — kolom ini wajib diisi.
+3. Klik **"Konfirmasi Penolakan"**.
+4. Status versi berubah menjadi **`REJECTED`** agar dapat langsung diedit kembali dan diajukan ulang (*resubmit*), dan notifikasi `VERSION_REJECTED` dikirim ke PIC.
+
+## 6. Pemeriksaan Integritas Pra-Persetujuan (Silent Tamper Check)
+Saat approver **Tier 2 ke atas** (`PIC_PROJECT`, `MANAGER`, atau `VP`) membuka modal tindakan persetujuan, antarmuka otomatis menjalankan pemeriksaan integritas senyap (`GET /approvals/:versionId/verify?notify=false`):
+- Pemeriksaan ini membandingkan hash snapshot Canonical JSON dan checksum SHA-256 berkas fisik terhadap tanda tangan tier sebelumnya **tanpa** memicu notifikasi palsu selama pengecekan pra-persetujuan.
+- Jika terdeteksi ketidaksesuaian (`is_verified: false`), modal menampilkan **peringatan keamanan**, menahan tombol persetujuan, dan mengarahkan approver untuk menolak versi atau memeriksa tab **Audit Kriptografi**.
+- Pengecekan otoritatif tetap dijalankan ulang di backend saat aksi `Approve` dikirim (`TAMPER_DETECTED`).
+
+## 7. Halaman Audit & Verifikasi Kriptografi (`/approvals/audit`)
+Pengguna dengan izin `APPROVAL_VIEW_LOGS` atau `APPROVAL_VERIFY_INTEGRITY` (serta Super Admin) dapat mengakses menu **"Audit & Verifikasi Kriptografi"** (`/approvals/audit`):
+- Menampilkan jejak audit permanen yang tidak dapat diubah (*immutable*) untuk seluruh aksi `APPROVED` dan `REJECTED` beserta filter aksi.
+- Menyediakan tombol **Verifikasi Integritas** (`GET /approvals/:versionId/verify`) untuk membandingkan `recorded_content_hash` dengan `live_content_hash` serta status keutuhan berkas fisik secara langsung.

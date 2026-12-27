@@ -7,9 +7,10 @@ Modul pengelolaan siklus hidup versi dokumentasi aplikasi (`DRAFT` → `IN_REVIE
 | Method | Path | Guard / Permission | Fungsi |
 |---|---|---|---|
 | `GET` | `/applications/:appId/versions` | `authGuard` · `VERSION_VIEW` · `requireResourceAccess('application')` | Daftar semua versi milik satu aplikasi (paginated) |
+| `GET` | `/applications/:appId/versions/compare` | `authGuard` · `VERSION_VIEW` · `requireResourceAccess('application')` | Bandingkan diff seluruh 10 section antara dua versi (`?base=<uuid>&target=<uuid>`) |
 | `GET` | `/applications/:appId/versions/:versionId` | `authGuard` · `VERSION_VIEW` · `requireResourceAccess('application')` | Detail satu versi beserta riwayat `approval_logs` kriptografi |
 | `POST` | `/applications/:appId/versions` | `authGuard` · `VERSION_CREATE` · `requireResourceAccess('application')` | Buat versi `DRAFT` baru dengan men-deep-clone seluruh 10 section + file dari versi aktif (`is_active: true`) |
-| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard` · `VERSION_SUBMIT` · `requireResourceAccess('application')` | Ajukan versi `DRAFT` / `REJECTED` ke tahap `IN_REVIEW` (sekaligus menandatangani Tier 1 `PIC`) |
+| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard` · `requireResourceAccess('application')` *(tanpa middleware `VERSION_SUBMIT`)* | Ajukan versi `DRAFT` / `REJECTED` murni ke status `IN_REVIEW` menunggu Tier 1 `PIC` (tanpa auto-approve) |
 | `DELETE` | `/applications/:appId/versions/:versionId` | `authGuard` · `VERSION_DELETE` · `requireResourceAccess('application')` | Hapus versi yang masih berstatus `DRAFT` atau `REJECTED` |
 
 ---
@@ -63,6 +64,93 @@ Modul pengelolaan siklus hidup versi dokumentasi aplikasi (`DRAFT` → `IN_REVIE
   }
 }
 ```
+
+---
+
+### `GET /applications/:appId/versions/compare` — Bandingkan Dua Versi Dokumentasi
+
+- **Tujuan:** Menghitung diff terstruktur antar dua versi pada aplikasi yang sama untuk seluruh 10 section dokumentasi (termasuk `role_use_cases` dan `architecture_diagrams`).
+- **Auth/Guard:** `authGuard` · permission `VERSION_VIEW` · `requireResourceAccess('application')`
+
+#### Query Parameters
+
+| Nama | Tipe | Wajib? | Aturan |
+|---|---|---|---|
+| `base` | `string (UUID)` | Ya | ID versi awal/pembanding |
+| `target` | `string (UUID)` | Ya | ID versi tujuan (harus berbeda dari `base`) |
+
+#### Contoh Response Sukses (`200 OK`)
+
+```json
+{
+  "success": true,
+  "message": "Perbandingan antar versi berhasil dihitung.",
+  "data": {
+    "base_version": { "id": "v1...", "version_number": "1.0.0", "status": "PUBLISHED" },
+    "target_version": { "id": "v2...", "version_number": "1.1.0", "status": "DRAFT" },
+    "summary": {
+      "total_added": 2,
+      "total_modified": 1,
+      "total_removed": 0,
+      "changed_sections": ["about", "features"],
+      "by_section": {
+        "about": { "added": 0, "modified": 1, "removed": 0, "unchanged": 0 },
+        "information": { "added": 0, "modified": 0, "removed": 0, "unchanged": 1 },
+        "links": { "added": 0, "modified": 0, "removed": 0, "unchanged": 1 },
+        "roles": { "added": 0, "modified": 0, "removed": 0, "unchanged": 1 },
+        "features": { "added": 2, "modified": 0, "removed": 0, "unchanged": 1 },
+        "architecture": { "added": 0, "modified": 0, "removed": 0, "unchanged": 0 },
+        "tech_stacks": { "added": 0, "modified": 0, "removed": 0, "unchanged": 2 },
+        "history": { "added": 0, "modified": 0, "removed": 0, "unchanged": 1 },
+        "team": { "added": 0, "modified": 0, "removed": 0, "unchanged": 2 },
+        "documents": { "added": 0, "modified": 0, "removed": 0, "unchanged": 1 }
+      }
+    },
+    "sections": {
+      "about": {
+        "status": "MODIFIED",
+        "summary": { "added": 0, "modified": 1, "removed": 0, "unchanged": 0 },
+        "changed_fields": [
+          { "field": "overview", "label": "Overview", "before": "...", "after": "..." }
+        ]
+      },
+      "information": { "status": "UNCHANGED", "summary": {}, "changed_fields": [] },
+      "links": { "summary": {}, "items": [] },
+      "roles": { "summary": {}, "items": [] },
+      "role_use_cases": { "summary": {}, "items": [] },
+      "features": {
+        "summary": { "added": 2, "modified": 0, "removed": 0, "unchanged": 1 },
+        "items": [
+          {
+            "key": "sso login",
+            "label": "SSO Login",
+            "status": "ADDED",
+            "target_id": "ft-..."
+          }
+        ]
+      },
+      "architecture": { "summary": {}, "items": [] },
+      "architecture_diagrams": { "summary": {}, "items": [] },
+      "tech_stacks": { "summary": {}, "items": [] },
+      "history": { "summary": {}, "items": [] },
+      "team": { "summary": {}, "items": [] },
+      "documents": { "summary": {}, "items": [] }
+    }
+  }
+}
+```
+
+#### Catatan Perilaku Diff
+- `ObjectSectionDiff` (`about`, `information`) berisi `status` (`ADDED` | `MODIFIED` | `REMOVED` | `UNCHANGED`), `summary`, dan `changed_fields`.
+- `ListSectionDiff` (10 daftar lainnya) mencocokkan item berdasarkan *natural key* ternormalisasi (bukan UUID hasil clone). Artinya mengganti nama suatu item akan tampil sebagai pasangan `REMOVED` + `ADDED`.
+
+#### Error yang Mungkin
+
+| HTTP | `error` | Kapan Terjadi |
+|---|---|---|
+| `400` | `MISSING_VERSION_PARAMS` | Parameter query `base` atau `target` kosong |
+| `400` | `SAME_VERSION_COMPARE` | `base` dan `target` bernilai sama |
+| `404` | `VERSION_NOT_FOUND` | Salah satu versi tidak ditemukan pada aplikasi ini |
 
 ---
 
@@ -152,7 +240,7 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 
 | HTTP | `error` | Kapan Terjadi |
 |---|---|---|
-| `400` | `ACTIVE_DRAFT_EXISTS` | Masih ada versi lain di aplikasi ini yang berstatus `DRAFT` atau `IN_REVIEW` (aturan **Single Pipeline**) |
+| `400` | `ACTIVE_DRAFT_EXISTS` | Masih ada versi lain di aplikasi ini yang berstatus `DRAFT`, `IN_REVIEW`, atau `REJECTED` (aturan **Single Pipeline**) |
 | `409` | `VERSION_ALREADY_EXISTS` | `version_number` sudah pernah dipakai di aplikasi ini |
 | `422` | `VALIDATION_ERROR` | Format `version_number` bukan `X.Y.Z` atau `change_note` < 5 karakter |
 
@@ -186,7 +274,7 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 ```json
 {
   "success": true,
-  "message": "Versi dokumen berhasil diajukan untuk peninjauan (menunggu persetujuan Tier 1 PIC).",
+  "message": "Versi dokumen berhasil diajukan untuk peninjauan (IN_REVIEW) dan menunggu persetujuan Tier 1 (PIC).",
   "data": {
     "id": "v2222222-3333-4444-5555-666666666666",
     "application_id": "cccccccc-dddd-eeee-ffff-000000000000",
@@ -212,7 +300,8 @@ Mengembalikan objek `VersionItemDto` dari versi `DRAFT` yang baru dibuat.
 | `400` | `INVALID_VERSION_STATE` | Versi sudah `IN_REVIEW` atau `PUBLISHED` |
 | `403` | `FORBIDDEN` | Pemanggil bukan `app.pic_id`, anggota `user_applications`, `project.pic_project_id`, maupun Super Admin |
 | `404` | `VERSION_NOT_FOUND` | Versi tidak ditemukan |
-| `422` | `INCOMPLETE_SECTIONS` / `INCOMPLETE_APPROVAL_CHAIN` | Masih ada seksi dokumentasi yang kosong atau pejabat pada rantai approval sampai `approval_tier_target` belum ditugaskan |
+| `400` | `DOCUMENTATION_INCOMPLETE` | Masih ada seksi dari 10 seksi dokumentasi yang belum lengkap (`details.missing_sections`) |
+| `422` | `INCOMPLETE_APPROVAL_CHAIN` | Pejabat pada rantai approval sampai `approval_tier_target` belum ditugaskan |
 
 ---
 

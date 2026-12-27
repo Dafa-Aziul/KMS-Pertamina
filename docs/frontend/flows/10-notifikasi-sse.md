@@ -120,55 +120,88 @@ export const sseClient = new NotificationSSEClient();
 
 ## 5. Matriks Navigasi Rute Frontend Berdasarkan Reference UUIDs (12 Tipe Notifikasi)
 
-Backend **tidak** meng-hardcode path URL di dalam database. Setiap item notifikasi menyediakan konteks UUID eksplisit (`reference_type`, `reference_id`, `project_id`, `application_id`, `version_id`) agar Frontend bebas menentukan rute dan tab tujuan:
+Backend **tidak** meng-hardcode path URL di dalam database. Setiap item notifikasi menyediakan konteks UUID eksplisit (`reference_type`, `reference_id`, `project_id`, `application_id`, `version_id`) yang dipetakan oleh `frontend/app/utils/notification-resolver.ts`:
 
-| No | `type` | `reference_type` | UUID yang Tersedia | Rekomendasi Halaman / Rute Frontend |
+| No | `type` | `reference_type` | UUID yang Tersedia | Rute Frontend (`resolveNotificationRoute`) |
 |---|---|---|---|---|
-| **1–5** | `VERSION_SUBMITTED`, `VERSION_RESUBMITTED`, `APPROVAL_REQUIRED`, `VERSION_APPROVED`, `VERSION_REJECTED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}/versions/${version_id}?tab=approval` |
-| **6–7** | `VERSION_PUBLISHED`, `VERSION_DRAFT_CREATED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}/versions/${version_id}` |
-| **8** | `DOCUMENT_UPLOADED` | `DOCUMENT` | `project_id`, `application_id`, `version_id`, `reference_id` (docId) | `/applications/${application_id}/versions/${version_id}?tab=documents` |
-| **9** | `PROJECT_ASSIGNED` | `PROJECT` | `project_id` | `/projects/${project_id}` |
-| **10** | `APPLICATION_ASSIGNED`, `APPLICATION_STATUS_CHANGED` | `APPLICATION` | `project_id`, `application_id` | `/applications/${application_id}` |
-| **11** | `PROJECT_UNASSIGNED`, `APPLICATION_UNASSIGNED` | `PROJECT` / `APPLICATION` | `project_id`, `application_id` | **Jangan redirect ke detail** (user sudah kehilangan akses dan akan terkena `403 FORBIDDEN_RESOURCE`). Cukup tandai dibaca atau arahkan ke `/projects` / `/applications`. |
-| **12** | `SECURITY_TAMPER_ALERT` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}/versions/${version_id}?tab=verify` |
+| **1** | `APPROVAL_REQUIRED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/approvals` |
+| **2** | `VERSION_RESUBMITTED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/approvals` |
+| **3** | `VERSION_APPROVED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}?version_id=${version_id}&tab=verify` |
+| **4** | `VERSION_REJECTED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}?version_id=${version_id}&tab=verify` |
+| **5** | `VERSION_PUBLISHED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}?version_id=${version_id}` |
+| **6** | `VERSION_DRAFT_CREATED` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}?version_id=${version_id}&tab=about` |
+| **7** | `DOCUMENT_UPLOADED_BY_MEMBER` | `DOCUMENT` | `project_id`, `application_id`, `version_id`, `reference_id` (docId) | `/applications/${application_id}?version_id=${version_id}&tab=documents` |
+| **8** | `PROJECT_ASSIGNED` | `PROJECT` | `project_id` | `/projects/${project_id}` |
+| **9** | `APPLICATION_ASSIGNED` | `APPLICATION` | `project_id`, `application_id` | `/applications/${application_id}` |
+| **10** | `RESOURCE_UNASSIGNED` | `PROJECT` / `APPLICATION` | `project_id` atau `application_id` | Jika `reference_type === 'PROJECT'` atau `project_id` ada: `/projects`; selain itu `null` (hindari `403 FORBIDDEN_RESOURCE`). |
+| **11** | `APPLICATION_STATUS_CHANGED` | `APPLICATION` | `project_id`, `application_id` | `/applications/${application_id}` |
+| **12** | `SECURITY_TAMPER_ALERT` | `VERSION` | `project_id`, `application_id`, `version_id` | `/applications/${application_id}?version_id=${version_id}&tab=verify` |
 
 ```ts
-export function resolveNotificationRoute(notif: NotificationItemDto): string | null {
-  switch (notif.type) {
-    case 'PROJECT_UNASSIGNED':
-      return '/projects';
-    case 'APPLICATION_UNASSIGNED':
-      return '/applications';
-    case 'PROJECT_ASSIGNED':
-      return notif.project_id ? `/projects/${notif.project_id}` : '/projects';
-    case 'APPLICATION_ASSIGNED':
-    case 'APPLICATION_STATUS_CHANGED':
-      return notif.application_id ? `/applications/${notif.application_id}` : '/applications';
-    case 'DOCUMENT_UPLOADED':
-    case 'DOCUMENT_UPLOADED_BY_MEMBER':
-      return notif.application_id && notif.version_id
-        ? `/applications/${notif.application_id}/versions/${notif.version_id}?tab=documents`
-        : null;
-    case 'SECURITY_TAMPER_ALERT':
-      return notif.application_id && notif.version_id
-        ? `/applications/${notif.application_id}/versions/${notif.version_id}?tab=verify`
-        : '/approvals';
-    case 'VERSION_SUBMITTED':
-    case 'VERSION_RESUBMITTED':
-    case 'APPROVAL_REQUIRED':
-    case 'VERSION_APPROVED':
-    case 'VERSION_REJECTED':
-      return notif.application_id && notif.version_id
-        ? `/applications/${notif.application_id}/versions/${notif.version_id}?tab=approval`
-        : '/approvals';
-    case 'VERSION_PUBLISHED':
-    case 'VERSION_DRAFT_CREATED':
-      return notif.application_id && notif.version_id
-        ? `/applications/${notif.application_id}/versions/${notif.version_id}`
-        : null;
-    default:
-      return null;
+// frontend/app/utils/notification-resolver.ts
+export interface ResolvedNotificationRoute {
+  path: string;
+  query?: Record<string, string>;
+}
+
+export function resolveNotificationRoute(notif: NotificationItem): ResolvedNotificationRoute | null {
+  if (!notif) return null;
+
+  // 1. Akses dicabut: hindari redirect ke halaman detail (mencegah 403 Forbidden)
+  if (notif.type === 'RESOURCE_UNASSIGNED') {
+    if (notif.reference_type === 'PROJECT' || notif.project_id) {
+      return { path: '/projects' };
+    }
+    return null;
   }
+
+  // 2. Prioritas 1: version_id tersedia
+  if (notif.version_id) {
+    if (notif.application_id) {
+      const query: Record<string, string> = {
+        version_id: notif.version_id,
+      };
+
+      switch (notif.type) {
+        case 'DOCUMENT_UPLOADED_BY_MEMBER':
+          query.tab = 'documents';
+          break;
+        case 'APPROVAL_REQUIRED':
+        case 'VERSION_RESUBMITTED':
+          return { path: '/approvals' };
+        case 'VERSION_APPROVED':
+        case 'VERSION_REJECTED':
+        case 'SECURITY_TAMPER_ALERT':
+          query.tab = 'verify';
+          break;
+        case 'VERSION_DRAFT_CREATED':
+          query.tab = 'about';
+          break;
+        case 'VERSION_PUBLISHED':
+        default:
+          break;
+      }
+
+      return {
+        path: `/applications/${encodeURIComponent(notif.application_id)}`,
+        query,
+      };
+    }
+
+    return null;
+  }
+
+  // 3. Prioritas 2: Hanya application_id tersedia
+  if (notif.application_id) {
+    return { path: `/applications/${encodeURIComponent(notif.application_id)}` };
+  }
+
+  // 4. Prioritas 3: Hanya project_id tersedia
+  if (notif.project_id) {
+    return { path: `/projects/${encodeURIComponent(notif.project_id)}` };
+  }
+
+  return null;
 }
 ```
 

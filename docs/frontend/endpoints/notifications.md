@@ -6,7 +6,7 @@ Modul notifikasi hybrid yang menggabungkan penyimpanan persisten di MySQL (`noti
 
 | Method | Path | Guard | Fungsi |
 |---|---|---|---|
-| `GET` | `/notifications/stream` | `authGuard` | Buka koneksi live stream **Server-Sent Events (`text/event-stream`)** |
+| `GET` | `/notifications/stream` | `authGuard` *(bebas rate limit)* | Buka koneksi live stream **Server-Sent Events (`text/event-stream`)** |
 | `GET` | `/notifications` | `authGuard` | Ambil daftar notifikasi user (paginated) beserta `unread_count` |
 | `PATCH` | `/notifications/read-all` | `authGuard` | Tandai seluruh notifikasi milik user sebagai sudah dibaca (`is_read: true`) |
 | `PATCH` | `/notifications/:notificationId/read` | `authGuard` | Tandai 1 notifikasi sebagai sudah dibaca |
