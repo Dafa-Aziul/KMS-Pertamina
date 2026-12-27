@@ -1,7 +1,7 @@
 # 🤖 KMS AI Knowledge Assistant — Architecture & Integration Manual (`docs/AI_CHATBOT_ARCHITECTURE.md`)
 
 **Target Systems:** Enterprise Knowledge Management System (KMS) Backend & Frontend  
-**Technology Stack:** Google Gemini API (`@google/genai`), LanceDB Embedded Vector Store (`@lancedb/lancedb`), Node.js Express, TypeScript, Vue 3 / Nuxt 4  
+**Technology Stack:** Google Gemini API (`@google/genai`) / OpenRouter / Local Fallback, LanceDB Embedded Vector Store (`@lancedb/lancedb`), Node.js Express, TypeScript, Vue 3 / Nuxt 4  
 **Version:** 2.0.0-PROD  
 
 ---
@@ -29,7 +29,7 @@ Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang k
 │ LAYER 1: CLIENT & PRESENTATION LAYER (Vue 3 / Nuxt 4 SPA)                    │
 │ • Floating Chat Widget (Pertamina Blue #0066B3, Corporate UI)                │
 │ • ReadableStream SSE Parser (fetch API + credentials: 'include')             │
-│ • LocalStorage Manager (Sliding Window 4 msgs, FIFO auto-pruning maks 50)    │
+│ • SessionStorage per-user (kms_ai_chat_history_v1_${userId}, AbortCtrl)    │
 │ • Frontend-Driven Citation Router Resolver                                   │
 └──────────────────────────────────────┬───────────────────────────────────────┘
                                        │ HTTP POST /api/v1/ai/chat
@@ -55,7 +55,7 @@ Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang k
 │ • RBAC-Scoped LRU Cache (TTL 15 menit) │ │ • In-Memory Sequential FIFO Queue │
 │ • Cosine Similarity Search (Top-K = 5) │ │ • Serializer 10 Seksi Database    │
 │ • Dynamic Live RBAC Context Injection  │ │ • Document Parser (unpdf/mammoth) │
-│ • Similarity Gate (Score >= 0.55)      │ │ • Text Chunker (600 chars, 80 ovl)│
+│ • Similarity Gate (Score >= 0.40 cloud / >= 0.05 local)      │ │ • Text Chunker (600 chars, 80 ovl)│
 │ • Deduplikasi Sumber & Indexing [1],[2]│ │ • Delete-Then-Insert per app_id   │
 │ • 3-Layer Prompt Guardrails            │ │                                   │
 └──────────────────┬─────────────────────┘ └───────────────┬───────────────────┘
@@ -65,7 +65,7 @@ Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang k
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ LAYER 5: AI PROVIDER ABSTRACTION LAYER (`AiProvider`)                        │
 │ • Adapter Unified: embedBatch(), embedQuery(), streamChat()                  │
-│ • Cloud API: Google Gemini (gemini-embedding-001 & gemini-3.8-flash)         │
+│ • Cloud API: Google Gemini (gemini-embedding-001 & gemini-2.5-flash)         │
 │ • Live RBAC Matrix Injection (Real-time DB query, bypasses LRU query cache)  │
 │ • Fallback Otomatis: Local N-Gram Hashing Vectorizer jika API Key kosong     │
 │ • Parameter deterministik: temperature = 0.1 (Anti-Halusinasi)               │
@@ -74,9 +74,9 @@ Berbeda dengan chatbot umum, sistem ini memiliki karakteristik enterprise yang k
                                        ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ LAYER 6: STORAGE & PERSISTENCE LAYER                                         │
-│ • Relasional Utama: MySQL 8.0+ via Prisma ORM (24 Tabel KMS)                 │
+│ • Relasional Utama: MySQL 8.0+ via Prisma ORM (26 Tabel KMS)                 │
 │ • Vector Store: LanceDB Embedded (./storage/vectors/ - Zero Docker)          │
-│ • File Storage: Local Disk (./storage/documents/applications/{app_id}/)      │
+│ • File Storage: Local Disk (./storage/private/applications/{appId}/versions/{versionId}/documents/)      │
 │ • Observability: Append-only JSONL Log (./storage/logs/ai-audit.jsonl)       │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -174,12 +174,16 @@ Tambahkan variabel berikut pada file `backend/.env`:
 ```env
 # AI & Vector Store Configuration
 GEMINI_API_KEY="AIzaSy..."                        # Google AI Studio API Key
-AI_PROVIDER="gemini"                              # 'gemini' atau 'local'
+OPENROUTER_API_KEY="sk-or-..."                    # OpenRouter API Key (opsional jika AI_PROVIDER="openrouter")
+OPENROUTER_BASE_URL="https://openrouter.ai/api/v1"
+AI_PROVIDER="gemini"                              # 'gemini' | 'openrouter' | 'local'
 AI_EMBEDDING_MODEL="gemini-embedding-001"         # Model Embedding 768 dimensi
-AI_CHAT_MODEL="gemini-3.8-flash"                  # Model Chat LLM
+AI_CHAT_MODEL="gemini-2.5-flash"                  # Model Chat LLM
 VECTOR_STORAGE_PATH="./storage/vectors"           # Lokasi penyimpanan database LanceDB
 AI_AUDIT_LOG_PATH="./storage/logs/ai-audit.jsonl" # Berkas log audit query & knowledge gap
 ```
+
+> **Catatan Otorisasi Endpoint Re-index:** `POST /api/v1/ai/reindex` (full re-index) diproteksi **`requireSuperAdmin`** + `aiReindexLimiter` (5 req/15 menit), sedangkan `POST /api/v1/ai/reindex/:appId` diproteksi `requireResourceAccess('application')` + `requirePermission('APPLICATION_UPDATE')` + `aiReindexLimiter`.
 
 ---
 

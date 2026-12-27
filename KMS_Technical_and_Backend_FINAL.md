@@ -15,25 +15,26 @@ All backend code, configurations, and queries in this repository **MUST strictly
 
 | Architectural Layer | Approved Technology | Prohibited Alternatives (DO NOT USE) | Rationale / Enforced Standard |
 |---|---|---|---|
-| **Runtime Environment** | Node.js v20+ / v24+ LTS | Deno, Bun, Python, Go | Enterprise stability, LTS predictability |
-| **Language** | TypeScript (Strict Mode) | Plain JavaScript, untyped `any` | Compile-time safety and type contracts |
-| **Framework** | Express.js (`express` v4/v5) | Fastify, NestJS, Koa, Hono | Minimalist, unopinionated, high observability |
+| **Runtime Environment** | Node.js v20+ / v24+ LTS (+ Python 3.x Sidecar for `auto_doc/`) | Deno, Bun, Go | Enterprise stability; Python FastAPI sidecar isolated for `.docx` SDD/UAT generation |
+| **Language** | TypeScript (Strict Mode, mandatory `@/*` path aliases) | Plain JavaScript, untyped `any`, relative `./`/`../` imports | Compile-time safety and clean module boundaries |
+| **Framework** | Express.js (`express` v4.21+) | Fastify, NestJS, Koa, Hono | Minimalist, unopinionated, high observability |
 | **Database Engine** | MySQL 8.0+ / MariaDB 10.5+ | PostgreSQL, SQLite, MongoDB | User ecosystem fit (XAMPP / Laragon / Cloud RDS) |
 | **Primary Key Standard** | UUID v4 (`VARCHAR(36)`) | Auto-increment `INT`/`BIGINT` | Prevents ID enumeration; enables safe distributed seeding |
 | **ORM** | Prisma ORM (`@prisma/client`) | TypeORM, Drizzle, Sequelize, Raw SQL | Type-safe queries, migration tracking, transactions |
-| **Authentication** | HttpOnly Secure Cookie + JWT | LocalStorage token, Session Store | Defense-in-depth against XSS and token exfiltration |
+| **Authentication** | HttpOnly Secure Cookie + JWT (`HS256`) | LocalStorage token, Session Store | Defense-in-depth against XSS and token exfiltration |
 | **Password Hashing** | `bcryptjs` (Pure JS) | `argon2` / `bcrypt` (C++ native) | Prevents node-gyp / MSBuild build failures on Windows |
 | **Cryptography** | Node.js native `crypto` module | External crypto libraries | Deterministic SHA-256 & HMAC-SHA256 signatures |
 | **File Storage** | Local Disk Storage (Entity-First: `./storage/public` & `./storage/private`) | AWS S3, GCS, Cloudinary | Local enterprise compliance, no external cloud dependencies |
 | **Vector Store** | LanceDB Embedded (`@lancedb/lancedb` at `./storage/vectors`) | Qdrant Docker, pgvector, Chroma | In-process, ultra-fast (Rust/Arrow), zero Docker/external setup |
-| **AI LLM & Embeddings** | Google Gemini API (`@google/genai`: `gemini-embedding-001` & `gemini-3.8-flash`) | LangChain bloat, hardcoded proprietary SDKs | Clean adapter abstraction, deterministic temperature 0.1, SSE streaming |
-| **API Documentation** | Swagger UI (`swagger-ui-express`, `yamljs`) | Manual HTML docs, Postman collections | Standardized OpenAPI specification mounted at `/api-docs` |
+| **AI LLM & Embeddings** | Multi-Provider (`AI_PROVIDER: gemini \| openrouter \| local`; default Google `@google/genai`: `gemini-embedding-001` & `gemini-2.5-flash`) | LangChain bloat, hardcoded proprietary SDKs | Clean adapter abstraction, deterministic temperature, SSE streaming |
+| **Auto-Doc Sidecar** | Python FastAPI (`auto_doc/`, via `AUTO_DOC_SERVICE_URL`) | Blocking Node.js Office rendering | Isolated async SDD/UAT `.docx` generation, SolDes parsing, & 10-section export |
+| **API Documentation** | Swagger UI (`swagger-ui-express`) | Manual HTML docs, Postman collections | Standardized OpenAPI specification mounted at `/api-docs` |
 
 ---
 
 ## 2. Visual Entity Relationship Diagram (Mermaid ERD)
 
-The KMS database consists of **24 distinct physical tables**. The Virtual Mindmap has **NO physical table**; it is a derived view aggregated dynamically from sections 4, 5, 7, and 10.
+The KMS database consists of **26 distinct physical tables**. All enums are modeled as `String @db.VarChar(...)` in `prisma/schema.prisma`, and the documentation foreign key across all 10 sections is `application_version_id`. The Virtual Mindmap has **NO physical table**; it is a derived view aggregated dynamically from sections 4, 5, 7, and 10.
 
 ```mermaid
 erDiagram
@@ -42,24 +43,28 @@ erDiagram
     roles ||--o{ users : "assigned_to"
     roles ||--o{ role_permissions : "granted"
     permissions ||--o{ role_permissions : "includes"
+    users ||--o{ projects : "pic_project_manager_vp"
+    users ||--o{ applications : "pic_of"
     users ||--o{ user_applications : "assigned_to"
     applications ||--o{ user_applications : "manages"
     projects ||--o{ applications : "contains"
     applications ||--o{ application_versions : "versions"
     application_versions ||--o{ version_approval_logs : "audit_trail"
     users ||--o{ version_approval_logs : "approves"
+    users ||--o{ notifications : "receives_or_triggers"
 
     application_versions ||--o| application_about : "has_one"
     application_versions ||--o| application_information : "has_one"
     application_versions ||--o{ application_links : "has_many"
     application_versions ||--o{ application_roles : "defines"
+    application_versions ||--o{ application_role_attachments : "role_usecases"
     application_versions ||--o{ application_features : "provides"
-    application_features ||--o{ application_features : "sub_features"
     application_roles ||--o{ role_feature_access : "allowed"
     application_features ||--o{ role_feature_access : "accessed_by"
     application_features ||--o{ feature_flows : "has_flows"
     application_features ||--o{ feature_screens : "has_screens"
     application_versions ||--o{ application_architecture_layers : "layered_by"
+    application_versions ||--o{ application_architecture_diagrams : "arch_diagrams"
     application_versions ||--o{ application_technology_stack : "built_with"
     application_versions ||--o{ application_development_history : "logs_history"
     application_versions ||--o{ application_team_developers : "developed_by"
@@ -68,9 +73,9 @@ erDiagram
 
 ---
 
-## 3. Complete 24-Table Data Dictionary (MySQL 8.0+ Optimized)
+## 3. Complete 26-Table Data Dictionary (MySQL 8.0+ Optimized)
 
-All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs use UUIDv4 `VARCHAR(36)`.
+All IDs use UUIDv4 `VARCHAR(36)`. All status/category/tier fields are `VARCHAR` columns in Prisma (`prisma/schema.prisma`) rather than native MySQL ENUM types.
 
 ### 3.1. Core Organizational & Governance Tables
 
@@ -78,51 +83,52 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `name` | `VARCHAR(150)` | NOT NULL | Function name (e.g., "IT Digital Development") |
-| `code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Identifier code (e.g., "IT-DIGITAL") |
+| `name` | `VARCHAR(100)` | NOT NULL, UNIQUE | Function name (e.g., "IT Digital Development") |
 | `description` | `TEXT` | NULL | Overview and organizational scope |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `updated_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
 #### 2. `projects` (Project Initiative Master)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `function_id` | `VARCHAR(36)` | NOT NULL, FK(`functions.id`) | Owning division |
-| `name` | `VARCHAR(200)` | NOT NULL | Project name |
-| `code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Unique project code (e.g., "PRJ-KMS") |
+| `project_name` | `VARCHAR(150)` | NOT NULL | Project name |
+| `function_id` | `VARCHAR(36)` | NOT NULL, FK(`functions.id`) | Owning division (`onDelete: Restrict`) |
+| `pic_project_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Tier 2 PIC Project leader |
+| `manager_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Tier 3 Department Manager |
+| `vp_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Tier 4 Vice President |
 | `description` | `TEXT` | NULL | Project objective |
-| `status` | `VARCHAR(50)` | NOT NULL, DEFAULT 'ACTIVE' | `ACTIVE`, `ON_HOLD`, `ARCHIVED` |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `image_url` | `VARCHAR(255)` | NULL | Cover image path (`storage/public/projects/{id}/...`) |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `updated_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
 #### 3. `applications` (Application Master Entity)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `project_id` | `VARCHAR(36)` | NOT NULL, FK(`projects.id`) | Parent project |
+| `project_id` | `VARCHAR(36)` | NOT NULL, FK(`projects.id`) | Parent project (`onDelete: Cascade`) |
 | `application_name` | `VARCHAR(150)` | NOT NULL | Official application name |
 | `application_type` | `VARCHAR(50)` | NOT NULL | `WEB_APPLICATION`, `MOBILE_APPLICATION`, `BACKEND_SERVICE`, `INTEGRATION_SYSTEM` |
-| `pic_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Single Responsible Lead Developer / Submitter |
+| `pic_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Single Responsible Lead Developer / Tier 1 PIC |
 | `approval_tier_target` | `VARCHAR(30)` | NOT NULL, DEFAULT 'PIC_PROJECT' | Publishing target: `PIC`, `PIC_PROJECT`, `MANAGER`, `VP` |
 | `description` | `TEXT` | NULL | High-level application summary |
 | `development_status` | `VARCHAR(30)` | NOT NULL, DEFAULT 'DEVELOPMENT' | `DEVELOPMENT`, `PRODUCTION`, `MAINTENANCE`, `DEPRECATED` |
 | `image_url` | `VARCHAR(255)` | NULL | Relative path to uploaded application icon |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `updated_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
 #### 4. `application_versions` (Version Snapshot Container)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `application_id` | `VARCHAR(36)` | NOT NULL, FK(`applications.id`) | Parent application |
+| `application_id` | `VARCHAR(36)` | NOT NULL, FK(`applications.id`) | Parent application (`@@unique([application_id, version_number])`) |
 | `version_number` | `VARCHAR(30)` | NOT NULL | Semantic version string (e.g., "1.0.0", "1.1.0") |
 | `status` | `VARCHAR(30)` | NOT NULL, DEFAULT 'DRAFT' | `DRAFT`, `IN_REVIEW`, `PUBLISHED`, `REJECTED` |
 | `is_active` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | `true` only for the single active published version |
 | `change_note` | `TEXT` | NULL | Changelog and release summary |
 | `created_by` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | Creator user ID |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `updated_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
 ---
 
@@ -132,29 +138,29 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `name` | `VARCHAR(100)` | NOT NULL | Role display name |
-| `role_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Unique code: `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_PIC_PROJECT`, `ROLE_DEVELOPER` |
+| `role_name` | `VARCHAR(100)` | NOT NULL | Role display name |
+| `role_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | e.g., `ROLE_SUPER_ADMIN`, `ROLE_VP`, `ROLE_MANAGER`, `ROLE_PIC_PROJECT`, `ROLE_DEVELOPER` |
 | `description` | `TEXT` | NULL | Role scope explanation |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `is_system` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | Protects built-in roles from deletion |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `updated_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
-#### 6. `permissions` (Granular Master Permissions)
+#### 6. `permissions` (Granular Master Permissions — 39 Active)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `name` | `VARCHAR(100)` | NOT NULL | Human-readable name |
-| `permission_code` | `VARCHAR(100)` | NOT NULL, UNIQUE | Code: e.g. `FUNCTION_CREATE`, `VERSION_PUBLISH` |
-| `module_group` | `VARCHAR(50)` | NOT NULL | `FUNCTION`, `PROJECT`, `APPLICATION`, `VERSION`, `APPROVAL`, `RBAC` |
+| `permission_code` | `VARCHAR(100)` | NOT NULL, UNIQUE | Code: e.g. `FUNCTION_CREATE`, `VERSION_SUBMIT` |
+| `permission_name` | `VARCHAR(150)` | NOT NULL | Human-readable name |
+| `module` | `VARCHAR(50)` | NOT NULL | `FUNCTION`, `PROJECT`, `APPLICATION`, `VERSION`, `APPROVAL`, `DOCS`, `RBAC` |
+| `type` | `VARCHAR(30)` | NOT NULL | `READ`, `WRITE`, `ACTION` |
 | `description` | `TEXT` | NULL | Permission intent |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 
 #### 7. `role_permissions` (Pivot: Role to Permission)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `role_id` | `VARCHAR(36)` | NOT NULL, FK(`roles.id`) | Target role |
+| `role_id` | `VARCHAR(36)` | NOT NULL, FK(`roles.id`) | Target role (`@@unique([role_id, permission_id])`) |
 | `permission_id` | `VARCHAR(36)` | NOT NULL, FK(`permissions.id`) | Granted permission |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 
 #### 8. `users` (User Accounts)
 | Column Name | Data Type | Constraints | Description |
@@ -162,121 +168,132 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `function_id` | `VARCHAR(36)` | NOT NULL, FK(`functions.id`) | Home division |
 | `role_id` | `VARCHAR(36)` | NOT NULL, FK(`roles.id`) | Assigned RBAC role |
-| `full_name` | `VARCHAR(150)` | NOT NULL | User's full name |
+| `name` | `VARCHAR(150)` | NOT NULL | User's full name |
 | `email` | `VARCHAR(150)` | NOT NULL, UNIQUE | Corporate email address |
-| `password_hash` | `VARCHAR(255)` | NOT NULL | Pure JS `bcryptjs` hash |
-| `is_active` | `BOOLEAN` | NOT NULL, DEFAULT TRUE | Account state |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `password` | `VARCHAR(255)` | NOT NULL | Pure JS `bcryptjs` hash |
+| `job_title` | `VARCHAR(100)` | NULL | Organizational title |
+| `status` | `VARCHAR(20)` | NOT NULL, DEFAULT 'ACTIVE' | `ACTIVE` / `INACTIVE` (checked at 0 ms via `PermissionCache.isUserInactive`) |
+| `completed_tours` | `JSON` | NULL | DB-backed Interactive Product Tour completion state |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `updated_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp updated |
 
 #### 9. `user_applications` (Pivot: Application Resource Scope)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `user_id` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | Assigned user |
+| `user_id` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | Assigned user (`@@unique([user_id, application_id])`) |
 | `application_id` | `VARCHAR(36)` | NOT NULL, FK(`applications.id`) | Assigned application |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `assigned_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp assigned |
 
 ---
 
 ### 3.3. Approval Engine & Cryptographic Audit Table
 
-#### 11. `version_approval_logs` (Sequential Approvals & Audit Trail)
+#### 10. `version_approval_logs` (Sequential Approvals & Audit Trail)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Target version |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Target version |
+| `tier_level` | `VARCHAR(30)` | NOT NULL | `PIC`, `PIC_PROJECT`, `MANAGER`, `VP` |
 | `approver_id` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | User performing action |
-| `approval_tier` | `VARCHAR(50)` | NOT NULL | `PIC`, `PIC_PROJECT`, `MANAGER`, `VP` |
-| `action` | `VARCHAR(50)` | NOT NULL | `APPROVED`, `REJECTED` |
-| `approval_code` | `VARCHAR(100)` | NOT NULL, UNIQUE | Generated audit code: `APV-YYYYMMDD-UUID` |
+| `action` | `VARCHAR(30)` | NOT NULL | `APPROVED`, `REJECTED` |
+| `approval_code` | `VARCHAR(50)` | NOT NULL, UNIQUE | Generated audit code: `APR-YYYYMMDD-HEX8` |
 | `content_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 hash of canonical snapshot |
 | `signature_hash` | `VARCHAR(128)` | NOT NULL | HMAC-SHA256 signature using `APP_CRYPTO_SECRET` |
-| `notes` | `TEXT` | NULL | Approver comments or rejection reasons |
 | `ip_address` | `VARCHAR(45)` | NOT NULL | Client IP address for non-repudiation |
 | `user_agent` | `TEXT` | NOT NULL | Client user agent string |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp signed |
+| `comments` | `TEXT` | NULL | Approver comments or rejection reasons |
+| `action_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp signed |
 
 ---
 
-### 3.4. The 10 Documentation Section Tables (Scoped to `version_id`)
+### 3.4. The 10 Documentation Section Tables (15 Physical Tables, Scoped to `application_version_id`)
 
-#### 12. `application_about` (Section 1)
+#### 11. `application_about` (Section 1)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, UNIQUE, FK(`application_versions.id`) | Scoped version |
-| `summary` | `TEXT` | NOT NULL | Executive summary |
-| `business_value` | `TEXT` | NULL | Expected business benefits |
-| `scope_included` | `TEXT` | NULL | In-scope functional boundaries |
-| `scope_excluded` | `TEXT` | NULL | Out-of-scope boundaries |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, UNIQUE, FK | Scoped version |
+| `overview` | `TEXT` | NOT NULL | Executive overview |
+| `objective` | `TEXT` | NOT NULL | System objective |
+| `target_user` | `TEXT` | NOT NULL | Intended user groups |
+| `created_at` / `updated_at` | `DATETIME` | NOT NULL | Audit timestamps |
 
-#### 13. `application_information` (Section 2)
+#### 12. `application_information` (Section 2 — Incl. 18 PREMCO Fields)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, UNIQUE, FK(`application_versions.id`) | Scoped version |
-| `repo_url` | `VARCHAR(255)` | NULL | Git repository URL |
-| `host_type` | `VARCHAR(100)` | NULL | Hosting model (On-Premise, AWS, Azure, GCP) |
-| `server_ip` | `VARCHAR(100)` | NULL | Server IP or hostname |
-| `database_type` | `VARCHAR(100)` | NULL | Engine type (e.g., MySQL 8.0) |
-| `database_host` | `VARCHAR(100)` | NULL | Database host address |
-| `database_name` | `VARCHAR(100)` | NULL | Physical schema name |
-| `app_port` | `INT` | NULL | Network application port |
-| `environment` | `VARCHAR(50)` | NOT NULL, DEFAULT 'DEV' | `DEV`, `STAGING`, `PROD` |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-| `updated_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp updated |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, UNIQUE, FK | Scoped version |
+| `status` | `VARCHAR(50)` | NULL | Operational status |
+| `first_developed` / `last_updated` | `DATE` | NULL | Lifecycle dates |
+| `total_users` | `VARCHAR(50)` | NULL | Estimated user count |
+| `developer` | `VARCHAR(150)` | NULL | Developer / vendor name |
+| `solution_design_no`, `rfc_number`, `work_order_number`, `document_classification`, `dev_system_type`, `business_relationship_no`, `business_it_solution_no`, `value_chain`, `application_landscape` | `VARCHAR` | NULL | PREMCO Document Identity & Codification fields |
+| `business_requestor`, `business_user`, `value_rp`, `coverage_area` | `VARCHAR` | NULL | PREMCO Demographics fields |
+| `access_internal`, `access_internal_remark`, `access_published_internet`, `access_published_internet_remark`, `security_penetration_test`, `security_secure_coding`, `security_reverse_proxy` | `VARCHAR` / `TEXT` | NULL | PREMCO How to Access & Application Security Checklist fields |
+| `created_at` / `updated_at` | `DATETIME` | NOT NULL | Audit timestamps |
 
-#### 14. `application_links` (Section 3)
+#### 13. `application_links` (Section 3)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
-| `title` | `VARCHAR(150)` | NOT NULL | Link title (e.g., "Figma Design") |
-| `url` | `VARCHAR(500)` | NOT NULL | Target destination URL |
-| `link_type` | `VARCHAR(50)` | NOT NULL | `FIGMA`, `SWAGGER`, `POSTMAN`, `CI_CD`, `PRODUCTION`, `DOCUMENTATION` |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
+| `link_type` | `VARCHAR(50)` | NOT NULL | Link category |
+| `label` | `VARCHAR(100)` | NOT NULL | Link label (e.g., "Figma Design") |
+| `url` | `VARCHAR(255)` | NOT NULL | Target destination URL |
+| `created_at` / `updated_at` | `DATETIME` | NOT NULL | Audit timestamps |
 
-#### 15. `application_roles` (Section 4 — Mindmap Branch: Users)
+#### 14. `application_roles` (Section 4 — Mindmap Branch: Users)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
 | `role_name` | `VARCHAR(100)` | NOT NULL | Functional actor name |
+| `access_level` | `VARCHAR(100)` | NULL | Actor access level |
 | `description` | `TEXT` | NULL | Responsibilities and capabilities |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `created_at` / `updated_at` | `DATETIME` | NOT NULL | Audit timestamps |
+
+#### 15. `application_role_attachments` (Section 4 — Role Use Case Attachments)
+| Column Name | Data Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
+| `title` | `VARCHAR(150)` | NOT NULL | Attachment title |
+| `file_name` | `VARCHAR(255)` | NOT NULL | Stored/original filename |
+| `file_url` | `VARCHAR(255)` | NOT NULL | Public/served file path |
+| `mime_type` | `VARCHAR(100)` | NOT NULL | MIME content type |
+| `file_size` | `BIGINT` | NOT NULL | Size in bytes |
+| `file_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 checksum |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
 
 #### 16. `application_features` (Section 5 — Mindmap Branch: Features)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
-| `parent_id` | `VARCHAR(36)` | NULL, FK(`application_features.id`) | Parent feature ID (Self-relation) |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
 | `feature_name` | `VARCHAR(150)` | NOT NULL | Feature title |
-| `description` | `TEXT` | NULL | Functional behavior and specs |
-| `complexity` | `VARCHAR(50)` | NOT NULL, DEFAULT 'MEDIUM' | `LOW`, `MEDIUM`, `HIGH` |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `description` | `TEXT` | NOT NULL | Functional behavior and specs |
+| `build_date` / `last_updated` | `DATE` | NULL | Feature build/update dates |
 
 #### 17. `role_feature_access` (Sub-Section 5.1 — Access Matrix)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `role_id` | `VARCHAR(36)` | NOT NULL, FK(`application_roles.id`) | Functional role |
+| `role_id` | `VARCHAR(36)` | NOT NULL, FK(`application_roles.id`) | Functional role (`@@unique([role_id, feature_id])`) |
 | `feature_id` | `VARCHAR(36)` | NOT NULL, FK(`application_features.id`) | Feature accessible |
-| `can_access` | `BOOLEAN` | NOT NULL, DEFAULT TRUE | Access flag |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
 
 #### 18. `feature_flows` (Sub-Section 5.2 — Business Flows)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `feature_id` | `VARCHAR(36)` | NOT NULL, FK(`application_features.id`) | Target feature |
-| `step_order` | `INT` | NOT NULL | Sequential execution order |
-| `title` | `VARCHAR(150)` | NOT NULL | Step title |
-| `description` | `TEXT` | NOT NULL | Flow logic details |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `flow_name` | `VARCHAR(150)` | NOT NULL | Flow title |
+| `flow_type` | `VARCHAR(50)` | NOT NULL | Flow diagram category |
+| `source_url` | `VARCHAR(255)` | NULL | Optional external source URL |
+| `preview_url` | `VARCHAR(255)` | NOT NULL | Stored flow preview image URL |
+| `description` | `TEXT` | NULL | Flow notes |
+| `created_at` / `updated_at` | `DATETIME` | NOT NULL | Audit timestamps |
 
 #### 19. `feature_screens` (Sub-Section 5.3 — Screen Mockups)
 | Column Name | Data Type | Constraints | Description |
@@ -284,66 +301,97 @@ All timestamps use `DATETIME(3)` with default `CURRENT_TIMESTAMP(3)`. All IDs us
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
 | `feature_id` | `VARCHAR(36)` | NOT NULL, FK(`application_features.id`) | Target feature |
 | `screen_name` | `VARCHAR(150)` | NOT NULL | Screen identifier |
-| `screen_url` | `VARCHAR(500)` | NOT NULL | URL or path to mockup image |
 | `description` | `TEXT` | NULL | Screen layout notes |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `image_url` | `VARCHAR(255)` | NOT NULL | Path to uploaded screen image |
+| `created_at` / `updated_at` | `DATETIME` | NOT NULL | Audit timestamps |
 
 #### 20. `application_architecture_layers` (Section 6)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
 | `layer_order` | `INT` | NOT NULL | Architectural tier order |
-| `layer_name` | `VARCHAR(100)` | NOT NULL | Layer name (e.g. Presentation, Data Layer) |
+| `layer_name` | `VARCHAR(100)` | NOT NULL | Layer name (e.g., Presentation, Data Layer) |
+| `layer_type` | `VARCHAR(50)` | NOT NULL | Layer classification |
 | `description` | `TEXT` | NULL | Layer responsibilities |
-| `technology_used` | `VARCHAR(200)` | NULL | Technologies employed in layer |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
 
-#### 21. `application_technology_stack` (Section 7 — Mindmap Branch: Technology)
+#### 21. `application_architecture_diagrams` (Section 6 — Diagram / ERD Gallery)
 | Column Name | Data Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
-| `tech_category` | `VARCHAR(50)` | NOT NULL | `LANGUAGE`, `FRAMEWORK`, `DATABASE`, `CACHE`, `DEVOPS`, `SECURITY` |
-| `tech_name` | `VARCHAR(100)` | NOT NULL | Technology name (e.g. TypeScript, Express) |
-| `version_string` | `VARCHAR(50)` | NULL | Semantic version (e.g. "5.4.2") |
-| `purpose` | `TEXT` | NULL | Architectural role |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-
-#### 22. `application_development_history` (Section 8)
-| Column Name | Data Type | Constraints | Description |
-|---|---|---|---|
-| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
-| `event_date` | `DATETIME(3)` | NOT NULL | Timestamp of event |
-| `title` | `VARCHAR(200)` | NOT NULL | Event title |
-| `description` | `TEXT` | NOT NULL | Technical details |
-| `category` | `VARCHAR(50)` | NOT NULL | `FEATURE_RELEASE`, `BUGFIX`, `INFRASTRUCTURE_MIGRATION`, `SECURITY_PATCH` |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-
-#### 23. `application_team_developers` (Section 9)
-| Column Name | Data Type | Constraints | Description |
-|---|---|---|---|
-| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
-| `user_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Optional internal user reference |
-| `full_name` | `VARCHAR(150)` | NOT NULL | Developer full name |
-| `role_title` | `VARCHAR(100)` | NOT NULL | Technical role (Tech Lead, Senior Backend, etc.) |
-| `email` | `VARCHAR(150)` | NULL | Contact email |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
-
-#### 24. `application_documents` (Section 10 — Mindmap Branch: Documents)
-| Column Name | Data Type | Constraints | Description |
-|---|---|---|---|
-| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
-| `version_id` | `VARCHAR(36)` | NOT NULL, FK(`application_versions.id`) | Scoped version |
-| `document_type` | `VARCHAR(50)` | NOT NULL | `BRD`, `FSD`, `SOP`, `USER_MANUAL`, `ARCHITECTURE_DIAGRAM` |
-| `file_name` | `VARCHAR(255)` | NOT NULL | Original uploaded filename |
-| `file_path` | `VARCHAR(500)` | NOT NULL | Physical disk storage path |
-| `file_size_bytes` | `BIGINT` | NOT NULL | Physical file size in bytes |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
+| `diagram_type` | `VARCHAR(50)` | NOT NULL, DEFAULT 'SYSTEM_ARCHITECTURE' | e.g., `SYSTEM_ARCHITECTURE`, `ERD` |
+| `title` | `VARCHAR(150)` | NOT NULL | Diagram title |
+| `file_name` | `VARCHAR(255)` | NOT NULL | Original/stored filename |
+| `file_url` | `VARCHAR(255)` | NOT NULL | Served diagram image URL |
 | `mime_type` | `VARCHAR(100)` | NOT NULL | MIME content type |
+| `file_size` | `BIGINT` | NOT NULL | Size in bytes |
+| `file_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 checksum |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
+
+#### 22. `application_technology_stack` (Section 7 — Mindmap Branch: Technology)
+| Column Name | Data Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
+| `category` | `VARCHAR(100)` | NOT NULL | Technology category (e.g., Language, Framework, Database) |
+| `technology_name` | `VARCHAR(100)` | NOT NULL | Technology name |
+| `value` | `TEXT` | NULL | Version string, notes, or role |
+
+#### 23. `application_development_history` (Section 8)
+| Column Name | Data Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
+| `history_date` | `DATE` | NOT NULL | Event date |
+| `title` | `VARCHAR(150)` | NOT NULL | Event title |
+| `description` | `TEXT` | NOT NULL | Technical details |
+
+#### 24. `application_team_developers` (Section 9)
+| Column Name | Data Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
+| `role` | `VARCHAR(100)` | NOT NULL | Technical role (Tech Lead, BE, FE, QA) |
+| `name` | `VARCHAR(150)` | NOT NULL | Developer full name |
+| `contact` | `VARCHAR(150)` | NULL | Email or contact info |
+
+#### 25. `application_documents` (Section 10 — Mindmap Branch: Documents)
+| Column Name | Data Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
+| `application_version_id` | `VARCHAR(36)` | NOT NULL, FK | Scoped version |
+| `document_name` | `VARCHAR(150)` | NOT NULL | Display document name |
+| `category` | `VARCHAR(100)` | NOT NULL | e.g., `BRD`, `FSD`, `SDD`, `UAT`, `SOP` |
+| `version_number` | `VARCHAR(30)` | NOT NULL | Document version string |
+| `summary` | `TEXT` | NULL | Document summary |
+| `total_pages` | `INT` | NULL | Optional page count |
+| `file_name` | `VARCHAR(255)` | NOT NULL | Stored filename |
+| `file_path` | `VARCHAR(255)` | NOT NULL | Physical disk storage path |
 | `file_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 file stream checksum |
-| `created_at` | `DATETIME(3)` | NOT NULL, DEFAULT NOW | Timestamp created |
+| `file_extension` | `VARCHAR(20)` | NOT NULL | File extension |
+| `file_size` | `BIGINT` | NOT NULL | Physical file size in bytes |
+| `last_updated` | `DATETIME` | NOT NULL, DEFAULT NOW | Last updated timestamp |
+
+---
+
+### 3.5. Real-Time Notification Table (DB + SSE)
+
+#### 26. `notifications` (Hybrid Notification Persistence)
+| Column Name | Data Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `VARCHAR(36)` | PRIMARY KEY | Unique UUID v4 |
+| `user_id` | `VARCHAR(36)` | NOT NULL, FK(`users.id`) | Recipient user (`UserNotifications`) |
+| `actor_id` | `VARCHAR(36)` | NULL, FK(`users.id`) | Triggering actor (`NotificationActor`) |
+| `type` | `VARCHAR(50)` | NOT NULL | One of 12 `NOTIFICATION_TYPES` |
+| `title` | `VARCHAR(200)` | NOT NULL | Notification headline |
+| `message` | `TEXT` | NOT NULL | Notification body |
+| `reference_type` | `VARCHAR(50)` | NULL | `VERSION`, `APPLICATION`, or `PROJECT` |
+| `reference_id` | `VARCHAR(36)` | NULL | Primary reference UUID |
+| `project_id` / `application_id` / `version_id` | `VARCHAR(36)` | NULL | Deep-link routing UUIDs |
+| `is_read` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | Read flag |
+| `read_at` / `deleted_at` | `DATETIME` | NULL | Read & Soft Delete timestamps |
+| `created_at` | `DATETIME` | NOT NULL, DEFAULT NOW | Timestamp created |
 
 ---
 
@@ -489,10 +537,9 @@ model application_versions {
   id                    String                            @id @default(uuid()) @db.VarChar(36)
   application_id        String                            @db.VarChar(36)
   version_number        String                            @db.VarChar(20)
-  release_notes         String?                           @db.Text
-  status                VersionStatus                     @default(DRAFT)
+  change_note           String?                           @db.Text
+  status                String                            @default("DRAFT") @db.VarChar(20)
   is_active             Boolean                           @default(false)
-  published_at          DateTime?
   created_by            String                            @db.VarChar(36)
   created_at            DateTime                          @default(now())
   updated_at            DateTime                          @updated_at
@@ -926,8 +973,7 @@ export async function getApplicationsPaginated(params: PaginationParams, filters
   // Multi-column search filter (MySQL case-insensitive)
   if (params.search) {
     where.OR = [
-      { name: { contains: params.search } },
-      { app_code: { contains: params.search } },
+      { application_name: { contains: params.search } },
       { description: { contains: params.search } }
     ];
   }
@@ -940,7 +986,7 @@ export async function getApplicationsPaginated(params: PaginationParams, filters
       take: params.take,
       orderBy: { [params.sortBy]: params.sortOrder },
       include: {
-        project: { select: { id: true, name: true, code: true } },
+        project: { select: { id: true, project_name: true } },
         versions: {
           where: { is_active: true },
           select: { id: true, version_number: true, status: true }
@@ -971,17 +1017,22 @@ flowchart LR
     G3 -->|User Assigned to Project/App| CTL[Controller -> Service]
 ```
 
-### 7.1. Guard 1: Authentication Guard (`src/middlewares/auth.middleware.ts`)
-Validates the HttpOnly cookie `kms_token` and extracts the session.
+### 7.1. Guard 1: Authentication Guard (`backend/src/middlewares/auth.middleware.ts`)
+Validates the HttpOnly cookie (`AUTH_COOKIE_NAME`) with `HS256`, checks `PermissionCache.isUserInactive` (`403 ACCOUNT_DEACTIVATED`) and `PermissionCache.isTokenStale` (`401 SESSION_INVALIDATED`), and attaches `req.user`.
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { ApiResponse } from '../utils/api-response';
+import { env } from '@/config/env';
+import { ApiResponse } from '@/utils/api-response';
+import { AUTH_COOKIE_NAME, getAuthClearCookieOptions } from '@/utils/auth-cookie';
+import { PermissionCache } from '@/utils/permission-cache';
+import type { UserApplicationAccessDto } from '@/helpers/rbac.helper';
 
 export interface UserSession {
   userId: string;
   email: string;
+  name: string;
   roleId: string;
   roleCode: string;
   functionId: string;
@@ -991,142 +1042,150 @@ declare global {
   namespace Express {
     interface Request {
       user?: UserSession;
+      appAccess?: UserApplicationAccessDto;
     }
   }
 }
 
-export function authGuard(req: Request, res: Response, next: NextFunction) {
-  const token = req.cookies?.kms_token;
-
+export function authGuard(req: Request, res: Response, next: NextFunction): void {
+  const token = req.cookies?.[AUTH_COOKIE_NAME];
   if (!token) {
-    return ApiResponse.error(res, 'Authentication required. No session cookie found.', 'UNAUTHORIZED', 401);
+    ApiResponse.error(res, 'Autentikasi diperlukan. Silakan login terlebih dahulu.', 'UNAUTHORIZED', 401);
+    return;
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as UserSession;
+    const decoded = jwt.verify(token, env.JWT_SECRET, {
+      algorithms: ['HS256']
+    }) as UserSession & { iat?: number };
+
+    if (PermissionCache.isUserInactive(decoded.userId)) {
+      res.clearCookie(AUTH_COOKIE_NAME, getAuthClearCookieOptions());
+      ApiResponse.error(res, 'Akun pengguna Anda telah dinonaktifkan. Silakan hubungi Administrator.', 'ACCOUNT_DEACTIVATED', 403);
+      return;
+    }
+
+    if (PermissionCache.isTokenStale(decoded.userId, decoded.iat)) {
+      res.clearCookie(AUTH_COOKIE_NAME, getAuthClearCookieOptions());
+      ApiResponse.error(res, 'Hak akses atau divisi Anda telah diperbarui. Silakan login kembali.', 'SESSION_INVALIDATED', 401);
+      return;
+    }
+
     req.user = decoded;
     next();
-  } catch (err) {
-    return ApiResponse.error(res, 'Invalid or expired session token.', 'INVALID_TOKEN', 401);
+  } catch {
+    ApiResponse.error(res, 'Sesi login tidak valid atau telah kedaluwarsa. Silakan login kembali.', 'INVALID_TOKEN', 401);
   }
 }
 ```
 
-### 7.2. Guard 2: Permission Guard (`src/middlewares/permission.middleware.ts`)
-Enforces Action-Level PBAC with **0 ms DB latency** via In-Memory `PermissionCache`. `ROLE_SUPER_ADMIN` programmatic bypass.
+### 7.2. Guard 2: Permission Guard (`backend/src/middlewares/permission.middleware.ts`)
+Enforces Action-Level PBAC with **0 ms DB latency** via In-Memory `PermissionCache`, plus contextual checks from `req.appAccess` (`VIEWER`, `MEMBER`, `is_pic`, `is_pic_project`).
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
-import PermissionCache from '../utils/permission-cache';
-import { ApiResponse } from '../utils/api-response';
+import { PermissionCache } from '@/utils/permission-cache';
+import { ApiResponse } from '@/utils/api-response';
+import { SYSTEM_ROLES } from '@/constants/status';
+import {
+  CONTEXTUAL_PIC_EXCLUSIVE_PERMISSIONS,
+  CONTEXTUAL_PIC_GRANTED_PERMISSIONS,
+  CONTEXTUAL_VIEWER_BLOCKED_PERMISSIONS
+} from '@/helpers/rbac.helper';
 
 export function requirePermission(permissionCode: string) {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {
-      return ApiResponse.error(res, 'Unauthorized.', 'UNAUTHORIZED', 401);
+      ApiResponse.error(res, 'Autentikasi diperlukan sebelum memeriksa izin akses.', 'UNAUTHORIZED', 401);
+      return;
     }
-
-    // 1. Super Admin Programmatic Bypass
-    if (req.user.roleCode === 'ROLE_SUPER_ADMIN') {
-      return next();
+    if (req.user.roleCode === SYSTEM_ROLES.SUPER_ADMIN) {
+      next();
+      return;
     }
-
-    // 2. High-Performance In-Memory Check (0 ms DB Latency)
-    const hasPermission = PermissionCache.hasPermission(req.user.roleId, permissionCode);
-    if (!hasPermission) {
-      return ApiResponse.error(res, 'Access denied. Missing required permission.', 'FORBIDDEN', 403);
+    if (req.appAccess) {
+      if (
+        req.appAccess.effective_role_in_app === 'VIEWER' &&
+        CONTEXTUAL_VIEWER_BLOCKED_PERMISSIONS.has(permissionCode)
+      ) {
+        ApiResponse.error(res, 'Akses ditolak. Anda hanya memiliki akses baca pada aplikasi ini.', 'FORBIDDEN', 403);
+        return;
+      }
+      if (
+        CONTEXTUAL_PIC_EXCLUSIVE_PERMISSIONS.has(permissionCode) &&
+        (req.appAccess.effective_role_in_app === 'MEMBER' || req.appAccess.effective_role_in_app === 'VIEWER')
+      ) {
+        ApiResponse.error(res, 'Akses ditolak. Hanya PIC Utama atau pimpinan proyek yang berwenang.', 'FORBIDDEN', 403);
+        return;
+      }
+      if (
+        (req.appAccess.is_pic || req.appAccess.is_pic_project) &&
+        CONTEXTUAL_PIC_GRANTED_PERMISSIONS.has(permissionCode)
+      ) {
+        next();
+        return;
+      }
     }
-
+    if (!PermissionCache.hasPermission(req.user.roleId, permissionCode)) {
+      ApiResponse.error(res, 'Akses ditolak. Anda tidak memiliki izin untuk melakukan aksi ini.', 'FORBIDDEN', 403);
+      return;
+    }
     next();
   };
 }
 ```
 
-### 7.3. Guard 3: Resource Access Guard (`src/middlewares/resource.middleware.ts`)
-Enforces 4-Tier Hierarchical Resource Scoping: VP $\rightarrow$ Manager $\rightarrow$ PIC Project $\rightarrow$ PIC.
+### 7.3. Guard 3: Resource Access Guard (`backend/src/middlewares/resource.middleware.ts`)
+Enforces 4-Tier Hierarchical Resource Scoping, builds `req.appAccess` via `RbacHelper.buildUserApplicationAccess`, allows custom roles division-level read access, and grants parent project visibility when assigned to any child application.
 
 ```typescript
 import { Request, Response, NextFunction } from 'express';
-import { prisma } from '../config/database';
-import { ApiResponse } from '../utils/api-response';
+import { prisma } from '@/config/database';
+import { ApiResponse } from '@/utils/api-response';
+import { SYSTEM_ROLES } from '@/constants/status';
+import { RbacHelper } from '@/helpers/rbac.helper';
 
 export function requireResourceAccess(targetType: 'project' | 'application') {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    if (!req.user) return ApiResponse.error(res, 'Unauthorized.', 'UNAUTHORIZED', 401);
-
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.user) {
+      ApiResponse.error(res, 'Autentikasi diperlukan sebelum memeriksa otorisasi sumber daya.', 'UNAUTHORIZED', 401);
+      return;
+    }
     const { userId, roleCode, functionId } = req.user;
 
-    // 1. Super Admin & VP Bypass (Cross-function & cross-project)
-    if (roleCode === 'ROLE_SUPER_ADMIN' || roleCode === 'ROLE_VP') {
-      return next();
-    }
-
-    // ==========================================
-    // RESOURCE SCOPE: APPLICATION
-    // ==========================================
     if (targetType === 'application') {
       const appId = req.params.appId;
-      if (!appId) return ApiResponse.error(res, 'Application ID missing.', 'BAD_REQUEST', 400);
-
+      if (!appId) {
+        ApiResponse.error(res, 'ID aplikasi wajib disertakan.', 'BAD_REQUEST', 400);
+        return;
+      }
       const app = await prisma.applications.findUnique({
         where: { id: appId },
-        select: { id: true, project_id: true, project: { select: { function_id: true } } }
+        select: {
+          id: true, pic_id: true, project_id: true,
+          project: { select: { function_id: true, pic_project_id: true, manager_id: true, vp_id: true } },
+          members: { where: { user_id: userId }, select: { user_id: true } }
+        }
       });
-
-      if (!app) return ApiResponse.error(res, 'Application not found.', 'NOT_FOUND', 404);
-
-      // 2. Manager Rule: Unlocks all applications inside their own Division/Function
-      if (roleCode === 'ROLE_MANAGER') {
-        if (app.project.function_id === functionId) return next();
-        return ApiResponse.error(res, 'Application does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
+      if (!app) {
+        ApiResponse.error(res, 'Aplikasi tidak ditemukan.', 'NOT_FOUND', 404);
+        return;
       }
+      const appAccess = RbacHelper.buildUserApplicationAccess(app, req.user);
+      req.appAccess = appAccess;
 
-      // 3. Project Structural Leaders (PIC Project / Manager / VP of parent project)
-      if (app.project.pic_project_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) return next();
+      if (roleCode === SYSTEM_ROLES.SUPER_ADMIN || roleCode === SYSTEM_ROLES.VP) { next(); return; }
+      if (roleCode === SYSTEM_ROLES.MANAGER && app.project.function_id === functionId) { next(); return; }
+      if (app.project.pic_project_id === userId || app.project.manager_id === userId || app.project.vp_id === userId) { next(); return; }
+      if (appAccess.is_pic || appAccess.is_member) { next(); return; }
+      if (roleCode !== SYSTEM_ROLES.DEVELOPER && roleCode !== SYSTEM_ROLES.PIC_PROJECT && req.method === 'GET' && app.project.function_id === functionId) { next(); return; }
 
-      // 4. Contextual PIC or Application Member Rule
-      if (app.pic_id === userId) return next();
-      const appAssignment = await prisma.user_applications.findUnique({
-        where: { user_id_application_id: { user_id: userId, application_id: appId } }
-      });
-      if (appAssignment) return next();
-
-      return ApiResponse.error(res, 'You do not have access to this application.', 'FORBIDDEN_RESOURCE', 403);
+      ApiResponse.error(res, 'Anda tidak memiliki hak akses ke aplikasi ini.', 'FORBIDDEN_RESOURCE', 403);
+      return;
     }
-
-    // ==========================================
-    // RESOURCE SCOPE: PROJECT
-    // ==========================================
-    if (targetType === 'project') {
-      const projectId = req.params.projectId;
-      if (!projectId) return ApiResponse.error(res, 'Project ID missing.', 'BAD_REQUEST', 400);
-
-      const project = await prisma.projects.findUnique({
-        where: { id: projectId },
-        select: { id: true, function_id: true, pic_project_id: true, manager_id: true, vp_id: true }
-      });
-
-      if (!project) return ApiResponse.error(res, 'Project not found.', 'NOT_FOUND', 404);
-
-      // 2. Manager Rule: Unlocks all projects inside their own Division/Function
-      if (roleCode === 'ROLE_MANAGER') {
-        if (project.function_id === functionId) return next();
-        return ApiResponse.error(res, 'Project does not belong to your division.', 'FORBIDDEN_RESOURCE', 403);
-      }
-
-      // 3. Project Structural Leader Rule
-      if (project.pic_project_id === userId || project.manager_id === userId || project.vp_id === userId) return next();
-
-      // 4. Application PIC / Member Rule (automatic parent project visibility)
-      const hasAppInProject = await prisma.applications.findFirst({
-        where: { project_id: projectId, OR: [{ pic_id: userId }, { members: { some: { user_id: userId } } }] },
-        select: { id: true }
-      });
-      if (hasAppInProject) return next();
-
-      return ApiResponse.error(res, 'You do not have access to this project.', 'FORBIDDEN_RESOURCE', 403);
-    }
-
+    // Project scope: allows SUPER_ADMIN/VP, MANAGER (own function_id or manager_id),
+    // structural leaders (pic_project_id/manager_id/vp_id), custom roles in division,
+    // and any user assigned to a child application via pic_id or user_applications.
     next();
   };
 }
@@ -1214,8 +1273,8 @@ The standard database seed maps initial permissions across the 5 system roles as
 | **`ROLE_SUPER_ADMIN`** | All 39 active permissions | Programmatic master-key bypass for PBAC modules (excluding 4-tier approval actions, which require explicit assignment). Sole default manager of Users and Roles. |
 | **`ROLE_VP`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY` | Executive Cross-Function Visibility & Tier 4 Approver (when assigned to `projects.vp_id`). Zero access to `/users` or `/roles` by default. |
 | **`ROLE_MANAGER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `PROJECT_CREATE`, `PROJECT_UPDATE`, `APPLICATION_*`, `VERSION_*`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | Strict division-level management of Projects and Applications (`AND`-combined filters prevent `?function_id=` bypass). Tier 3 Approver (when assigned to `projects.manager_id`). Zero access to `/users` or `/roles` by default. |
-| **`ROLE_PIC_PROJECT`** | `PROJECT_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_*`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects or move outside own division. Manages child applications under assigned projects. Tier 2 Approver (when assigned to `projects.pic_project_id`). |
-| **`ROLE_DEVELOPER`** | `FUNCTION_VIEW`, `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Application technical contributor. Assigned members & `applications.pic_id` can submit for review (`can_submit_version`); Tier 1 Approver when `applications.pic_id === userId`. |
+| **`ROLE_PIC_PROJECT`** | `PROJECT_VIEW`, `APPLICATION_VIEW`, `APPLICATION_CREATE`, `APPLICATION_UPDATE`, `APPLICATION_ASSIGN_USER`, `VERSION_VIEW`, `VERSION_CREATE`, `VERSION_SUBMIT`, `APPROVAL_VIEW_LOGS`, `APPROVAL_VERIFY_INTEGRITY`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**; cannot create projects or move outside own division. Manages child applications under assigned projects. Tier 2 Approver (when assigned to `projects.pic_project_id`). |
+| **`ROLE_DEVELOPER`** | `PROJECT_VIEW`, `APPLICATION_VIEW`, `VERSION_VIEW`, `APPROVAL_VIEW_LOGS`, `DOC_SECTION_*` | **Project View-Only (`PROJECT_VIEW`)**. Does **not** include `FUNCTION_VIEW` or `APPROVAL_VERIFY_INTEGRITY` in the default seed. Assigned members & `applications.pic_id` can submit for review (`can_submit_version`); Tier 1 Approver when `applications.pic_id === userId`. |
 
 ---
 
@@ -1642,8 +1701,7 @@ export async function processApprovalAction(
         where: { id: versionId },
         data: {
           status: 'PUBLISHED',
-          is_active: true,
-          published_at: new Date()
+          is_active: true
         }
       });
 
@@ -1779,7 +1837,7 @@ export async function verifyVersionIntegrity(versionId: string) {
     stored_hash: latestLog.content_hash,
     computed_hash: currentContentHash,
     is_valid: isMatch,
-    verification_status: isMatch ? 'INTEGRITY_VERIFIED' : 'DATA_TAMPERED'
+    verification_status: isMatch ? 'INTEGRITY_VERIFIED' : 'TAMPER_DETECTED'
   };
 }
 ```
@@ -1942,80 +2000,116 @@ Mounted at base URL `/api/v1`:
 ### 10.1. Authentication (`/api/v1/auth`)
 | Method | Route | Guards | Request Body | Response Envelope |
 |---|---|---|---|---|
-| `POST` | `/auth/login` | Public | `{ email, password }` | `{ success: true, data: { user } }` + Sets HttpOnly Cookie `kms_token` |
+| `POST` | `/auth/login` | Public (+ rate limiters) | `{ email, password }` | `{ success: true, data: { user } }` + Sets HttpOnly Cookie |
 | `POST` | `/auth/logout` | `authGuard` | None | `{ success: true, message: 'Logged out' }` + Clears Cookie |
-| `GET` | `/auth/me` | `authGuard` | None | `{ success: true, data: { user, permissions } }` |
+| `GET` | `/auth/me` | `authGuard` | None | `{ success: true, data: { user, permissions } }` (incl. `completed_tours`) |
+| `PATCH` | `/auth/change-password` | `authGuard` (+ `passwordChangeLimiter`) | `{ current_password, new_password }` | Change own account password |
+| `PATCH` | `/auth/tour-progress` | `authGuard` | `{ tour_key, completed }` / progress payload | Persist Driver.js Interactive Product Tour state in `users.completed_tours` |
 
-### 10.2. Global Unified Omnibox Search (`/api/v1/search`)
+### 10.2. Executive Dashboard & Real-Time Notifications (`/api/v1/dashboard`, `/api/v1/notifications`)
 | Method | Route | Guards | Query Parameters | Description |
 |---|---|---|---|---|
-| `GET` | `/search` | `authGuard` | `?q=keyword&limit=5` | Multi-entity instant search (Apps, Projects, Features, Documents) |
+| `GET` | `/dashboard` & `/dashboard/summary` | `authGuard` | None | On-the-fly scoped executive KPI & activity summary |
+| `GET` | `/notifications/stream` | `authGuard` (no rate limit) | None | Long-lived Server-Sent Events (SSE) stream via `SseManager` |
+| `GET` | `/notifications` | `authGuard` | `?page=1&limit=10&...` | List user notifications (12 types, soft-delete aware) |
+| `PATCH` | `/notifications/read-all` | `authGuard` | None | Mark all unread notifications as read |
+| `PATCH` | `/notifications/:notificationId/read` | `authGuard` | None | Mark single notification as read |
+| `PATCH` | `/notifications/:notificationId/restore` | `authGuard` | None | Restore soft-deleted notification |
+| `DELETE` | `/notifications/:notificationId` | `authGuard` | None | Soft-delete notification (`deleted_at`) |
 
-### 10.3. Functions & Projects (`/api/v1/functions`, `/api/v1/projects`)
+### 10.3. Global Unified Omnibox Search (`/api/v1/search`)
+| Method | Route | Guards | Query Parameters | Description |
+|---|---|---|---|---|
+| `GET` | `/search` | `authGuard` | `?q=keyword&limit=5` | RBAC-scoped instant search across up to 7 entities (Apps, Projects, Features, Documents, Functions, Roles, Users) |
+
+### 10.4. Functions & Projects (`/api/v1/functions`, `/api/v1/projects`)
 | Method | Route | Guards | Query Parameters | Description |
 |---|---|---|---|---|
 | `GET` | `/functions` | `authGuard`, `requirePermission('FUNCTION_VIEW')` | `?page=1&limit=10&search=&sortBy=name&sortOrder=asc` | List paginated functions |
+| `GET` | `/functions/:functionId` | `authGuard`, `requirePermission('FUNCTION_VIEW')` | None | Get division detail |
 | `POST` | `/functions` | `authGuard`, `requirePermission('FUNCTION_CREATE')` | None | Create new division |
-| `GET` | `/projects` | `authGuard`, `requirePermission('PROJECT_VIEW')` | `?page=1&limit=10&search=&function_id=&status=&sortBy=created_at&sortOrder=desc` | List scoped projects with pagination & filters |
-| `POST` | `/projects` | `authGuard`, `requirePermission('PROJECT_CREATE')` | None | Create new project |
+| `PUT` | `/functions/:functionId` | `authGuard`, `requirePermission('FUNCTION_UPDATE')` | None | Update division |
+| `DELETE` | `/functions/:functionId` | `authGuard`, `requirePermission('FUNCTION_DELETE')` | None | Delete division (restricted if projects/users exist) |
+| `GET` | `/projects` | `authGuard`, `requirePermission('PROJECT_VIEW')` | `?page=1&limit=10&search=&function_id=&sortBy=created_at&sortOrder=desc` | List scoped projects (`AND`-combined division scope) |
+| `GET` | `/projects/:projectId` | `authGuard`, `requirePermission('PROJECT_VIEW')`, `requireResourceAccess('project')` | None | Get project detail & structural leaders |
+| `POST` | `/projects` | `authGuard`, `requirePermission('PROJECT_CREATE')`, `uploadImage('project-image').single('image')` | None | Create project (direct cover image upload via `image`) |
+| `PUT` | `/projects/:projectId` | `authGuard`, `requirePermission('PROJECT_UPDATE')`, `requireResourceAccess('project')`, `uploadImage('project-image').single('image')` | None | Update project metadata/leaders/cover image |
+| `DELETE` | `/projects/:projectId` | `authGuard`, `requirePermission('PROJECT_DELETE')`, `requireResourceAccess('project')` | None | Delete project |
 
-### 10.4. Applications (`/applications`)
+### 10.5. Applications & Versions (`/api/v1/applications`, `/api/v1/approvals`)
 | Method | Route | Guards | Query Parameters | Description |
 |---|---|---|---|---|
-| `GET` | `/applications` | `authGuard`, `requirePermission('APPLICATION_VIEW')` | `?page=1&limit=10&search=&project_id=&application_type=&development_status=&sortBy=created_at&sortOrder=desc` | List accessible applications (4-tier scoped + strict assignment) |
-| `POST` | `/applications` | `authGuard`, `requirePermission('APPLICATION_CREATE')` | None | Create application (supports direct logo upload via multipart `icon`), auto-sync PIC to `user_applications`, & auto-init Version `1.0.0` DRAFT in atomic tx |
-| `GET` | `/applications/:appId` | `authGuard`, `requirePermission('APPLICATION_VIEW')`, `requireResourceAccess('application')` | None | Get application details, members, & active published version |
-| `PUT` | `/applications/:appId` | `authGuard`, `requirePermission('APPLICATION_UPDATE')`, `requireResourceAccess('application')` | None | Update application metadata, development status, or PIC |
-| `DELETE` | `/applications/:appId` | `authGuard`, `requirePermission('APPLICATION_DELETE')`, `requireResourceAccess('application')` | None | Delete application (only if no versions or draft only) |
-| `POST` | `/applications/:appId/users` | `authGuard`, `requirePermission('APPLICATION_ASSIGN_USER')`, `requireResourceAccess('application')` | None | Assign team members / collaborators to application |
-| `DELETE` | `/applications/:appId/users/:userId` | `authGuard`, `requirePermission('APPLICATION_ASSIGN_USER')`, `requireResourceAccess('application')` | None | Remove team member / collaborator from application |
-| `POST` | `/applications/:appId/upload-icon` | `authGuard`, `requirePermission('APPLICATION_UPDATE')`, `requireResourceAccess('application')`, `uploadImage('app-icon')` | None | Upload application icon (`storage/public/applications/:appId/icon/`) |
+| `GET` | `/applications` | `authGuard`, `requirePermission('APPLICATION_VIEW')` | `?page=1&limit=10&search=&project_id=&application_type=&development_status=` | List accessible applications (4-tier scoped) |
+| `POST` | `/applications` | `authGuard`, `requirePermission('APPLICATION_CREATE')`, `uploadImage('app-icon').single('icon')` | None | Create application (direct `icon` upload), auto-sync PIC, & auto-init Version `1.0.0` DRAFT |
+| `GET` | `/applications/:appId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_VIEW')` | None | Get application details, `user_access`, members, & active version |
+| `PUT` | `/applications/:appId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_UPDATE')`, `uploadImage('app-icon').single('icon')` | None | Update application metadata, status, PIC, or icon |
+| `DELETE` | `/applications/:appId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_DELETE')` | None | Delete application |
+| `POST` | `/applications/:appId/users` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_ASSIGN_USER')` | None | Assign team members / collaborators |
+| `DELETE` | `/applications/:appId/users/:userId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_ASSIGN_USER')` | None | Remove team member / collaborator |
+| `GET` | `/applications/:appId/mindmap` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_VIEW')` | None | Derived 4-branch Virtual Mindmap (active/latest version) |
+| `GET` | `/applications/:appId/versions` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('VERSION_VIEW')` | `?page=1&limit=10&status=&search=` | List versions |
+| `GET` | `/applications/:appId/versions/compare` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('VERSION_VIEW')` | `?base=:baseId&target=:targetId` | Compute 10-section diff between two versions (`VersionDiffHelper`) |
+| `GET` | `/applications/:appId/versions/:versionId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('VERSION_VIEW')` | None | Get version detail & approval logs |
+| `POST` | `/applications/:appId/versions` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('VERSION_CREATE')` | None | **Add Version** (`version_number`, `change_note`; `FOR UPDATE` lock + batch `createMany` deep-clone) |
+| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard`, `requireResourceAccess('application')` | None | Submit `DRAFT`/`REJECTED` -> `IN_REVIEW` (`SUPER_ADMIN`, `PIC`, `PIC_PROJECT`, `isMember`; no auto-approve Tier 1) |
+| `DELETE` | `/applications/:appId/versions/:versionId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('VERSION_DELETE')` | None | Delete `DRAFT`/`REJECTED` version |
+| `GET` | `/approvals/pending` | `authGuard` (chain-scoped) | `?mode=my_turn\|all_in_review&page=1&limit=10` | Approval Inbox (Super Admin monitors `all_in_review` read-only) |
+| `GET` | `/approvals` | `authGuard`, `requirePermission('APPROVAL_VIEW_LOGS')` | `?page=1&limit=10&tier_level=&action=` | View approval audit logs |
+| `POST` | `/approvals/:versionId/action` | `authGuard`, `ApprovalHelper.verifyApproverAuthority` | None | Approve/Reject via Strict Assignment (no Super Admin bypass; checks `TAMPER_DETECTED`) |
+| `GET` | `/approvals/:versionId/verify` | `authGuard`, `requirePermission('APPROVAL_VERIFY_INTEGRITY')` | None | **On-Demand** Cryptographic Verification (`INTEGRITY_VALID` / `TAMPER_DETECTED`) |
 
-### 10.5. Versions & Approvals (`/applications/:appId/versions`, `/approvals`)
+### 10.6. 10 Documentation Sections, Auto-Doc, SolDes Import, & Export (`/api/v1/applications/:appId/versions/:versionId`)
+All routes inherit `authGuard` and `requireResourceAccess('application')`. Mutations on `IN_REVIEW`/`PUBLISHED` versions return `422 IMMUTABLE_VERSION`.
+
+| Area | Routes | Guards / Uploads |
+|---|---|---|
+| **Bulk & Mindmap** | `GET /sections`, `GET /mindmap` | `VERSION_VIEW` / `APPLICATION_VIEW` |
+| **Sec 1: About** | `POST /about`, `PUT /about` | `DOC_SECTION_ABOUT_EDIT` |
+| **Sec 2: Information** | `POST /information`, `PUT /information` | `DOC_SECTION_INFO_EDIT` (incl. 18 PREMCO fields) |
+| **Sec 3: Links** | `POST /links`, `PUT /links`, `DELETE /links/:linkId` | `DOC_SECTION_LINKS_EDIT` |
+| **Sec 4: Roles & Use Cases** | `POST /roles`, `PUT /roles`, `DELETE /roles/:roleId`, `GET /role-usecases`, `POST /role-usecases` (up to 10 `files`), `DELETE /role-usecases/:attachmentId` | `DOC_SECTION_ROLES_EDIT` / `VERSION_VIEW` |
+| **Sec 5: Features, Flows & Screens** | `POST /features`, `PUT /features/:featureId`, `DELETE /features/:featureId`, `POST /features/:featureId/flows` (`image`), `DELETE /features/:featureId/flows/:flowId`, `POST /features/:featureId/screens` (`image`), `DELETE /features/:featureId/screens/:screenId` | `DOC_SECTION_FEATURES_EDIT` |
+| **Sec 6: Architecture & Diagrams** | `POST /architecture`, `PUT /architecture`, `DELETE /architecture/:layerId`, `GET /architecture-diagrams`, `POST /architecture-diagrams` (up to 10 `files`), `DELETE /architecture-diagrams/:diagramId` | `DOC_SECTION_ARCH_EDIT` / `VERSION_VIEW` |
+| **Sec 7: Tech Stack** | `POST /tech-stacks`, `PUT /tech-stacks`, `DELETE /tech-stacks/:techId` | `DOC_SECTION_TECH_EDIT` |
+| **Sec 8: History** | `POST /history`, `PUT /history`, `DELETE /history/:historyId` | `DOC_SECTION_HISTORY_EDIT` |
+| **Sec 9: Team** | `POST /team`, `PUT /team`, `DELETE /team/:memberId` | `DOC_SECTION_TEAM_EDIT` |
+| **Sec 10: Documents** | `GET /documents`, `POST /documents` (`file`), `GET /documents/:docId/download`, `DELETE /documents/:docId` | `VERSION_VIEW` / `DOC_SECTION_FILES_UPLOAD` / `DOC_SECTION_FILES_DELETE` |
+| **Auto-Doc Sidecar** | `POST /documents/auto-generate` (200 MB JSON limit), `GET /documents/auto-generate/:jobId` | `DOC_SECTION_FILES_UPLOAD` |
+| **SolDes Import (Flow 1)** | `POST /soldes/parse` (`file`), `GET /soldes/parse/:jobId`, `POST /soldes/apply` | `DOC_SECTION_FILES_UPLOAD` / `VERSION_VIEW` |
+| **KMS `.docx` Export (Flow 2)** | `POST /documents/generate-from-sections`, `GET /documents/generate-from-sections/:jobId`, `GET /documents/generate-from-sections/:jobId/download` | `VERSION_VIEW` |
+
+### 10.7. Users & RBAC (`/api/v1/users`, `/api/v1/roles`)
+*Protected by Guard 1 (`authGuard`) and Guard 2 (`requirePermission`), except `/users/options` which requires only `authGuard`.*
+
 | Method | Route | Guards | Query Parameters | Description |
 |---|---|---|---|---|
-| `GET` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | `?page=1&limit=10&status=&search=` | List versions for application |
-| `GET` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_VIEW')`, `requireResourceAccess('application')` | None | Get single version metadata & status |
-| `POST` | `/applications/:appId/versions` | `authGuard`, `requirePermission('VERSION_CREATE')`, `requireResourceAccess('application')` | None | **Add Version** (Manual SemVer + change note; atomic deep-clone; rejected if existing draft/review active) |
-| `POST` | `/applications/:appId/versions/:versionId/submit` | `authGuard`, `requireResourceAccess('application')` | None | Submit draft to `IN_REVIEW` (PIC, Member, PIC Project, or Super Admin; validates 10 sections + approval chain; does NOT auto-approve PIC) |
-| `DELETE` | `/applications/:appId/versions/:versionId` | `authGuard`, `requirePermission('VERSION_DELETE')`, `requireResourceAccess('application')` | None | Delete DRAFT version (PUBLISHED versions permanently locked) |
-| `GET` | `/approvals/pending` | `authGuard` (chain-scoped) | `?mode=my_turn\|all_in_review&page=1&limit=10` | Approval Inbox (`my_turn` or `Terkait Saya`; Super Admin monitors all `IN_REVIEW` read-only) |
-| `GET` | `/approvals` | `authGuard`, `requirePermission('APPROVAL_VIEW_LOGS')` | `?page=1&limit=10&approval_tier=&action=` | View approval audit logs |
-| `POST` | `/approvals/:versionId/action` | `authGuard`, `ApprovalHelper.verifyApproverAuthority` | None | Approve or Reject via Strict Assignment (`pic_id` / `pic_project_id` / `manager_id` / `vp_id`; no Super Admin bypass) |
-| `GET` | `/approvals/:versionId/verify` | `authGuard`, `requirePermission('APPROVAL_VERIFY_INTEGRITY')` | None | **On-Demand** Cryptographic Verification |
-| `GET` | `/applications/:appId/versions/:versionId/mindmap` | `authGuard`, `requirePermission('APPLICATION_VIEW')`, `requireResourceAccess('application')` | None | Derived 4-branch Virtual Mindmap |
-
-### 10.6. Users & RBAC (`/api/v1/users`, `/api/v1/roles`)
-
-*Note: All User and Role management endpoints operate globally and are protected by Guard 1 (`authGuard`) and Guard 2 (`requirePermission`). They do NOT use Guard 3. Access is blocked by default for non-admin roles unless explicitly granted by Super Admin.*
-
-| Method | Route | Guards | Query Parameters | Description |
-|---|---|---|---|---|
-| `GET` | `/users` | `authGuard`, `requirePermission('USER_VIEW')` | `?page=1&limit=10&search=&role_id=&function_id=&is_active=` | List users with filtering, sorting, & search |
-| `POST` | `/users` | `authGuard`, `requirePermission('USER_CREATE')` | None | Create new user account |
+| `GET` | `/users/options` | `authGuard` | Optional filters | Lightweight active user picker list for assignment dropdowns |
+| `GET` | `/users` | `authGuard`, `requirePermission('USER_VIEW')` | `?page=1&limit=10&search=&role_id=&function_id=&status=` | List users with filtering, sorting, & search |
+| `POST` | `/users` | `authGuard`, `requirePermission('USER_CREATE')` | None | Create new user account (defaults to `status = 'ACTIVE'`) |
 | `GET` | `/users/:userId` | `authGuard`, `requirePermission('USER_VIEW')` | None | Get specific user account profile |
-| `PUT` | `/users/:userId` | `authGuard`, `requirePermission('USER_UPDATE')` | None | Update user profile, division, role, or status |
+| `PUT` | `/users/:userId` | `authGuard`, `requirePermission('USER_UPDATE')` | None | Update user profile, division, role, or `ACTIVE`/`INACTIVE` status |
+| `POST` | `/users/:userId/applications` | `authGuard`, `requirePermission('USER_UPDATE')` | None | Sync user's assigned applications (`user_applications`) |
 | `DELETE` | `/users/:userId` | `authGuard`, `requirePermission('USER_DELETE')` | None | Deactivate or delete user account |
+| `GET` | `/roles/permissions` | `authGuard`, `requirePermission('ROLE_VIEW')` | None | Fetch the 39 active master permissions catalog |
 | `GET` | `/roles` | `authGuard`, `requirePermission('ROLE_VIEW')` | None | List roles and granted permissions |
-| `POST` | `/roles` | `authGuard`, `requirePermission('ROLE_CREATE')` | None | Create custom enterprise role (Unified All-in-One: accepts name, code, desc, & permission_codes) |
+| `POST` | `/roles` | `authGuard`, `requirePermission('ROLE_CREATE')` | None | Create custom enterprise role (Unified All-in-One) |
 | `GET` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_VIEW')` | None | Get role details with currently mapped permissions |
-| `PUT` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_UPDATE')` | None | Update role name, description, and/or permissions simultaneously (Unified All-in-One) |
-| `PUT` | `/roles/:roleId/permissions` | `authGuard`, `requirePermission('ROLE_UPDATE_PERMISSIONS')` | None | Dynamically mutate role permissions (triggers `PermissionCache.refresh()`) |
+| `PUT` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_UPDATE')` | None | Update role metadata & permissions simultaneously |
+| `PUT` | `/roles/:roleId/permissions` | `authGuard`, `requirePermission('ROLE_UPDATE_PERMISSIONS')` | None | Dynamically mutate role permissions (`PermissionCache.refresh()` post-commit) |
 | `DELETE` | `/roles/:roleId` | `authGuard`, `requirePermission('ROLE_DELETE')` | None | Delete custom enterprise role |
 
-### 10.7. AI Knowledge Assistant (`/api/v1/ai`)
-
+### 10.8. AI Knowledge Assistant (`/api/v1/ai`)
 | Method | Route | Guards | Rate Limit | Description |
 |---|---|---|---|---|
-| `POST` | `/ai/chat` | `authGuard` | 15 req/min | Stream AI response with numbered citations `[1]`, `[2]` via SSE (`text/event-stream`). Strict RBAC vector filtering |
-| `POST` | `/ai/reindex` | `authGuard`, `requirePermission('APPLICATION_UPDATE')` | Standard | Enqueue all active `PUBLISHED` versions across the system for background vector indexing |
-| `POST` | `/ai/reindex/:appId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_UPDATE')` | Standard | Enqueue active `PUBLISHED` version of a specific application for vector indexing |
+| `POST` | `/ai/chat` | `authGuard` | `aiChatLimiter` | Stream AI response with numbered citations `[1]`, `[2]` via SSE (`text/event-stream`). Strict RBAC vector filtering |
+| `POST` | `/ai/reindex` | `authGuard`, `requireSuperAdmin` | `aiReindexLimiter` | Reindex all active `PUBLISHED` versions + `PLATFORM_GUIDE` chunks globally (`ROLE_SUPER_ADMIN` only) |
+| `POST` | `/ai/reindex/:appId` | `authGuard`, `requireResourceAccess('application')`, `requirePermission('APPLICATION_UPDATE')` | `aiReindexLimiter` | Enqueue active `PUBLISHED` version of a specific application for vector indexing |
 
 ---
 
 ## 11. Developer CLI Runbook & Scripts
 
-Standard commands executed in `d:\Magang\KMS`:
+Standard commands executed in `d:\Magang\KMS\backend`:
 
 ```bash
 # 1. Install dependencies
@@ -2024,7 +2118,7 @@ npm install
 # 2. Generate Prisma Client
 npx prisma generate
 
-# 3. Run database migrations (creates 24 tables in MySQL)
+# 3. Run database migrations (creates 26 tables in MySQL)
 npx prisma migrate dev --name init_kms_v2
 
 # 4. Seed database (Super Admin, Roles, Master Permissions)
@@ -2045,23 +2139,24 @@ npm run start
 ## 12. Hybrid RAG AI Assistant Architecture & Ingestion Pipeline
 
 ### 12.1. Dual-Pipeline Overview
-1. **Ingestion Pipeline (Write Path):** Triggered asynchronously on version transition to `PUBLISHED` in `ApprovalService` (or via manual re-index). Serializes 10 documentation sections from MySQL and parses attached files (`.pdf` via `unpdf`, `.docx` via `mammoth`), chunks text with overlap, batches embeddings via Google Gemini (`gemini-embedding-001`), and executes an atomic *Delete-Then-Insert* in LanceDB.
-2. **Retrieval & Generation Pipeline (Read Path):** Resolves authorized `app_id`s for `req.user` via `ResourceScopeHelper`. Searches LanceDB with `.where("app_id IN (...)")` and cosine similarity threshold (`>= 0.55`). Feeds top chunks into a 3-layer guardrailed prompt and streams the response kata per kata via Server-Sent Events (SSE).
+1. **Ingestion Pipeline (Write Path):** Triggered asynchronously on version transition to `PUBLISHED` in `ApprovalService` (or via manual re-index). Serializes 10 documentation sections from MySQL, parses attached files (`.pdf` via `unpdf`, `.docx` via `mammoth`), and indexes official `PLATFORM_GUIDE` documents. Chunks text with overlap, batches embeddings (default `gemini-embedding-001`), and executes an atomic *Delete-Then-Insert* in LanceDB.
+2. **Retrieval & Generation Pipeline (Read Path):** Resolves authorized `app_id`s for `req.user` via `ResourceScopeHelper`. Searches LanceDB with `.where("app_id IN (...)")`, merges role-filtered `PLATFORM_GUIDE` chunks, applies adaptive cosine similarity threshold (**`>= 0.40`** with cloud embeddings / **`>= 0.05`** with local fallback), feeds top chunks into a 3-layer XML-sandboxed prompt, and streams via SSE using the configured `AI_PROVIDER` (`gemini` default `gemini-2.5-flash` | `openrouter` | `local`).
 
 ### 12.2. Vector Storage Table Schema (`kms_knowledge_chunks`)
 Located at `./storage/vectors` via `@lancedb/lancedb`:
 - `id`: `VARCHAR(36)` (Chunk UUID)
-- `vector`: `FLOAT32[768]` (Embedding vector)
+- `vector`: `FLOAT32[N]` (Embedding vector)
 - `text`: `TEXT` (Chunk text with Contextual Header)
 - `project_id`, `app_id`, `app_name`, `version_id`, `version_number`: Entity metadata
-- `source_type`: `'SECTION' | 'DOCUMENT'`
-- `section_tab`: Tab discriminator (`'about' | 'information' | 'links' | 'roles' | 'features' | 'architecture' | 'tech_stacks' | 'history' | 'team' | 'documents'`)
-- `document_id`: Document UUID if attachment (empty if section)
+- `source_type` / `reference_type`: `'SECTION' | 'DOCUMENT' | 'PLATFORM_GUIDE'`
+- `section_tab`: Tab discriminator (`'about' | 'information' | 'links' | 'roles' | 'features' | 'architecture' | 'tech_stacks' | 'history' | 'team' | 'documents'`) or route path for `PLATFORM_GUIDE`
+- `document_id`: Document UUID if attachment, allowed roles CSV if `PLATFORM_GUIDE`, or empty string
 - `source_label`: Display label for citation cards
 
 ### 12.3. Safety Guardrails & Resilience
-- **Similarity Score Gate:** Queries with maximum similarity `< 0.55` are refused politely without invoking the LLM (zero token wastage).
+- **Adaptive Similarity Score Gate:** `AiRagHelper.getSimilarityThreshold()` returns `0.40` when `GEMINI_API_KEY` is configured (cloud embeddings) and `0.05` for local fallback. Queries below threshold are refused politely without invoking the LLM.
 - **Mixed-Intent Separation:** System prompt answers KMS questions from context and rejects external coding requests.
-- **Sequential Ingestion Queue:** In-memory FIFO worker with deduplication and 500 ms cooldown prevents memory spikes and API rate limiting.
-- **RBAC-Scoped Cache:** In-memory LRU cache (TTL 15 min) keyed by `SHA256(query + allowedAppIds)`.
-- **JSONL Observability:** Logs all queries, scores, and detects `KNOWLEDGE_GAP` to `./storage/logs/ai-audit.jsonl`.
+- **Sequential Ingestion Queue:** In-memory FIFO worker with deduplication and cooldown prevents memory spikes and API rate limiting.
+- **Role- & RBAC-Scoped Cache:** In-memory LRU cache (TTL 15 min, max 200 entries) keyed by `SHA256(normalizedQuery || ROLE:${roleCode}|SCOPE:${sortedAllowedAppIds | ALL})` via `AiQueryCache.buildKey`. Live RBAC/permission inquiries bypass the cache so DB role edits reflect immediately.
+- **Multi-Provider Support:** Configured via `AI_PROVIDER` (`gemini` | `openrouter` | `local`), `AI_CHAT_MODEL` (default `gemini-2.5-flash`), `AI_EMBEDDING_MODEL` (default `gemini-embedding-001`), and `OPENROUTER_BASE_URL`.
+- **JSONL Observability:** Logs all queries, scores, and `KNOWLEDGE_GAP` / `BLOCKED_OOT` events to `./storage/logs/ai-audit.jsonl`.
