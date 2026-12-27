@@ -71,14 +71,8 @@ export interface ApiResponse<T = any> {
 
 export function useApi() {
   let authUser: Ref<any> | null = null
-  let authPermissions: Ref<string[]> | null = null
-  let sseConnected: Ref<boolean> | null = null
-  let pendingApprovalsCount: Ref<number> | null = null
   try {
     authUser = useState<any>('auth_user', () => null)
-    authPermissions = useState<string[]>('auth_permissions', () => [])
-    sseConnected = useState<boolean>('notifications_sse_connected', () => false)
-    pendingApprovalsCount = useState<number>('global_pending_approvals_count', () => 0)
   } catch {
     // Allow useApi() fallback if invoked outside Nuxt context
   }

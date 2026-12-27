@@ -425,29 +425,28 @@ class LLMService:
         )
 
     def _generate_with_gemini(self, parsed_repo_context: dict, target_doc_type: str) -> dict:
-        from google.genai import types
+        from app.services.gemini_config import build_gemini_json_config, resolve_gemini_model
 
         prompt_text = (
             "Berikut adalah metadata repositori (Contract A):\n"
             f"{format_contract_a(parsed_repo_context)}\n\n"
             f"Jenis dokumen yang diminta saat ini (target_doc_type): {target_doc_type}"
         )
-        model_name = MODEL if "gemini" in MODEL.lower() else "gemini-3.8-flash"
+        model_name = resolve_gemini_model()
         gemini_max_tokens = max(MAX_OUTPUT_TOKENS, 65536)
-        gen_config_kwargs = {
-            "system_instruction": SYSTEM_PROMPT,
-            "response_mime_type": "application/json",
-            "response_schema": DocumentContent,
-            "temperature": 0.1,
-            "max_output_tokens": gemini_max_tokens,
-        }
-        if hasattr(types, "ThinkingConfig"):
-            gen_config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=2048)
+        gen_config = build_gemini_json_config(
+            model_name=model_name,
+            system_instruction=SYSTEM_PROMPT,
+            schema_cls=DocumentContent,
+            max_output_tokens=gemini_max_tokens,
+            temperature=0.1,
+            thinking_budget_25=2048,
+        )
 
         response = self.gemini_client.models.generate_content(
             model=model_name,
             contents=prompt_text,
-            config=types.GenerateContentConfig(**gen_config_kwargs),
+            config=gen_config,
         )
         candidates = getattr(response, "candidates", None) or []
         finish_reason = str(getattr(candidates[0], "finish_reason", "")) if candidates else ""

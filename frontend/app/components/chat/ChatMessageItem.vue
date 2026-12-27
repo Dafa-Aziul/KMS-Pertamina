@@ -1,9 +1,10 @@
 <script lang="ts">
-import { marked } from 'marked'
+import { Marked } from 'marked'
 
-marked.setOptions({
+const chatMarkdown = new Marked({
   gfm: true,
   breaks: true,
+  async: false,
 })
 </script>
 
@@ -25,7 +26,7 @@ const emit = defineEmits<{
 const renderedHtml = computed(() => {
   if (!props.message.content) return ''
   try {
-    let rawHtml = marked.parse(props.message.content) as string
+    let rawHtml = chatMarkdown.parse(props.message.content) as string
     const validIndices = new Set((props.message.citations || []).map((c) => c.index))
     rawHtml = injectCitationBadges(rawHtml, validIndices)
     return sanitizeHtml(rawHtml)

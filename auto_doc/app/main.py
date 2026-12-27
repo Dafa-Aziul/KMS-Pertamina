@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
 
@@ -18,44 +19,26 @@ from app.api.routes_template import router as template_router
 from app.core import config
 from app.services import job_store, soldes_job_store
 
-app = FastAPI(title="Auto Document Generator")
 
-# Tabel job dibuat saat import, bukan di event startup: TestClient dan sebagian
-# jalur deploy tidak selalu menjalankan startup hook, dan tabel yang belum ada
-# baru ketahuan sebagai OperationalError di dalam background task — di mana tidak
-# ada request yang bisa menampung errornya. init_db() aman dipanggil berkali-kali.
-job_store.init_db()
-soldes_job_store.init_db()
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    job_store.init_db()
+    soldes_job_store.init_db()
+    job_store.reap_stale_jobs()
+    soldes_job_store.reap_stale_jobs()
+    job_store.purge_expired_documents()
+    soldes_job_store.purge_expired_jobs()
+    yield
 
-# Pungut job yang macet di `running`/`queued` dari proses SEBELUMNYA yang mati
-# saat job jalan (deploy/crash/OOM). Di sini — bukan di event startup — dengan
-# alasan yang sama seperti init_db di atas: TestClient & sebagian jalur deploy
-# tak menjalankan startup hook. Idempoten; di DB tanpa job basi ini no-op.
-job_store.reap_stale_jobs()
-soldes_job_store.reap_stale_jobs()
 
-# Bersihkan docx yang kedaluwarsa (lihat DOCUMENT_TTL_SECONDS). Alasan & titik
-# panggil yang sama dengan reaper di atas: nol scheduler, cuma satu sapuan murah
-# di tempat yang memang sudah dijalankan.
-job_store.purge_expired_documents()
-soldes_job_store.purge_expired_jobs()
+app = FastAPI(title="Auto Document Generator", lifespan=lifespan)
 
-# Kerangka frontend (frontend/) dipanggil dari origin terpisah (dibuka
-# langsung sebagai file atau lewat dev server), jadi butuh CORS.
-# allow_origins="*" hanya untuk kebutuhan development; persempit sebelum
-# dipakai di produksi.
+# Konfigurasi CORS (default '*' untuk dev; batasi via CORS_ALLOWED_ORIGINS di produksi).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=config.CORS_ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
-    # `allow_headers` mengizinkan header REQUEST; ini yang mengizinkan JavaScript
-    # MEMBACA header response. Dua hal berbeda, dan tanpa baris ini browser
-    # menyembunyikan Content-Disposition secara diam-diam: server mengirim
-    # "Solution_Design_Document.docx", frontend tidak bisa membacanya, lalu jatuh
-    # ke nama cadangan — jadi SETIAP pengguna mengunduh "dokumen.docx".
-    # Tidak ada error, tidak ada peringatan; cuma nama file yang tidak berguna.
-    # Ketahuan di gladi bersih demo, dari nama file yang terunduh.
     expose_headers=["Content-Disposition"],
 )
 
