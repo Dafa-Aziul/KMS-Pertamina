@@ -44,7 +44,7 @@ export function useApprovalIntegrityCheck() {
   }
 
   const setTamperWarningFromError = (err: any) => {
-    const code = err?.data?.error_code || err?.error_code || err?.errorConstant
+    const code = err?.code || err?.data?.error_code || err?.error_code || err?.errorConstant
     if (code !== 'TAMPER_DETECTED') return false
 
     const details = err?.data?.details || err?.details || {}

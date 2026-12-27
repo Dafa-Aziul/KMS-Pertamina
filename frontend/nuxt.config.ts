@@ -10,6 +10,11 @@ export default defineNuxtConfig({
       'tailwindcss/nesting': false,
     },
   },
+  vite: {
+    optimizeDeps: {
+      include: ['dompurify', 'marked'],
+    },
+  },
   runtimeConfig: {
     public: {
       apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:5000/api/v1',

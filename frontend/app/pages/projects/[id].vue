@@ -14,6 +14,7 @@ import StatusBadge from '~/components/ui/StatusBadge.vue'
 import ImageUpload from '~/components/ui/ImageUpload.vue'
 import ConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { assetUrl } from '~/composables/useApi'
+import { queryKeys } from '~/constants/queryKeys'
 import {
   useFormValidation,
   validateRequired,
@@ -97,13 +98,18 @@ const loadUserOptions = async () => {
   }
 }
 
+let loadProjectReqSeq = 0
+
 const loadProject = async () => {
+  const seq = ++loadProjectReqSeq
   isLoading.value = true
   error.value = null
   try {
     const res = await fetchApi<any>(`/projects/${route.params.id}`)
+    if (seq !== loadProjectReqSeq) return
     project.value = res.data
   } catch (err: any) {
+    if (seq !== loadProjectReqSeq) return
     if (err?.status === 403 || err?.status === 404) {
       showError({
         statusCode: err.status,
@@ -114,13 +120,12 @@ const loadProject = async () => {
     }
     error.value = { status: err.status, message: err.message }
   } finally {
-    isLoading.value = false
+    if (seq === loadProjectReqSeq) {
+      isLoading.value = false
+    }
   }
 }
 
-// -------------------------------------------------------------------
-// CRUD: EDIT PROJECT
-// -------------------------------------------------------------------
 const createAppValidation = useFormValidation()
 
 const openEditProjectModal = async () => {
@@ -128,14 +133,19 @@ const openEditProjectModal = async () => {
   isEditProjectOpen.value = true
 }
 
+const invalidateProjectCaches = () => {
+  const qc = (useNuxtApp() as any).$queryClient
+  if (!qc?.invalidateQueries) return
+  qc.invalidateQueries({ queryKey: queryKeys.projects.all })
+  qc.invalidateQueries({ queryKey: queryKeys.dashboard.all })
+}
+
 const handleProjectSaved = async (payload: { mode: 'create' | 'edit'; projectName: string }) => {
   toast.success('Proyek Berhasil Diperbarui', `Informasi proyek "${payload.projectName}" telah disimpan.`)
+  invalidateProjectCaches()
   await loadProject()
 }
 
-// -------------------------------------------------------------------
-// CRUD: DELETE PROJECT
-// -------------------------------------------------------------------
 const openDeleteProjectModal = () => {
   deleteProjectError.value = ''
   isDeleteProjectOpen.value = true
@@ -150,6 +160,7 @@ const handleDeleteProject = async () => {
       method: 'DELETE',
     })
     isDeleteProjectOpen.value = false
+    invalidateProjectCaches()
     toast.success('Proyek Berhasil Dihapus', `Proyek "${pName}" telah berhasil dihapus dari sistem.`)
     await navigateTo('/projects')
   } catch (err: any) {
@@ -160,9 +171,6 @@ const handleDeleteProject = async () => {
   }
 }
 
-// -------------------------------------------------------------------
-// CRUD: CREATE APP
-// -------------------------------------------------------------------
 const openCreateAppModal = async () => {
   await loadUserOptions()
   appIconFile.value = null
@@ -230,6 +238,7 @@ const handleCreateApp = async () => {
     })
 
     toast.success('Aplikasi Berhasil Dibuat', `Aplikasi "${appForm.application_name}" telah ditambahkan ke proyek ini.`)
+    invalidateProjectCaches()
     isCreateAppOpen.value = false
     await loadProject()
   } catch (err: any) {
@@ -240,9 +249,6 @@ const handleCreateApp = async () => {
   }
 }
 
-// -------------------------------------------------------------------
-// CRUD: DELETE APP
-// -------------------------------------------------------------------
 const appToDelete = ref<{ id: string; name: string } | null>(null)
 const isDeletingApp = ref(false)
 const deleteAppError = ref('')
@@ -262,6 +268,7 @@ const confirmDeleteApp = async () => {
       method: 'DELETE',
     })
     toast.success('Aplikasi Dihapus', `Aplikasi "${target.name}" berhasil dihapus.`)
+    invalidateProjectCaches()
     appToDelete.value = null
     await loadProject()
   } catch (err: any) {
@@ -271,9 +278,6 @@ const confirmDeleteApp = async () => {
   }
 }
 
-// -------------------------------------------------------------------
-// CRUD: ADD & REMOVE MEMBERS
-// -------------------------------------------------------------------
 
 
 watch(
@@ -492,9 +496,6 @@ onMounted(loadProject)
       </div>
     </template>
 
-    <!-- ============================================================= -->
-    <!-- MODAL: EDIT PROYEK (Lazy Unified ProjectFormModal) -->
-    <!-- ============================================================= -->
     <LazyProjectsProjectFormModal
       v-if="isEditProjectOpen"
       :open="isEditProjectOpen"
@@ -506,9 +507,6 @@ onMounted(loadProject)
       @saved="handleProjectSaved"
     />
 
-    <!-- ============================================================= -->
-    <!-- MODAL: HAPUS PROYEK (DELETE /projects/:id) -->
-    <!-- ============================================================= -->
     <ConfirmModal
       :open="isDeleteProjectOpen"
       title="Hapus Proyek"
@@ -526,7 +524,6 @@ onMounted(loadProject)
       </p>
     </ConfirmModal>
 
-    <!-- MODAL: KONFIRMASI HAPUS APLIKASI -->
     <ConfirmModal
       :open="Boolean(appToDelete)"
       title="Hapus Aplikasi"
@@ -545,9 +542,6 @@ onMounted(loadProject)
 
 
 
-    <!-- ============================================================= -->
-    <!-- MODAL: TAMBAH APLIKASI (POST /applications) -->
-    <!-- ============================================================= -->
     <Teleport to="body">
       <Transition name="kms-modal">
         <div

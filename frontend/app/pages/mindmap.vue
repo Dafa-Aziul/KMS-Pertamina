@@ -8,7 +8,7 @@ const errorMessage = ref('')
 onMounted(async () => {
   const appId = (route.query.appId as string) || ''
   if (appId) {
-    return navigateTo(`/applications/${appId}?tab=mindmap`, { replace: true })
+    return navigateTo(`/applications/${encodeURIComponent(appId)}?tab=mindmap`, { replace: true })
   }
 
   // Fallback: If no appId query param provided, resolve first application or redirect to projects

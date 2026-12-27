@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import ToastContainer from '~/components/ui/ToastContainer.vue'
 
-const { fetchCurrentUser } = useAuth()
+const { user, isChecking, fetchCurrentUser } = useAuth()
 
 onMounted(async () => {
-  await fetchCurrentUser()
+  if (isChecking.value && !user.value) {
+    await fetchCurrentUser()
+  }
 })
 </script>
 

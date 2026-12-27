@@ -1,6 +1,14 @@
+<script lang="ts">
+import { marked } from 'marked'
+
+marked.setOptions({
+  gfm: true,
+  breaks: true,
+})
+</script>
+
 <script setup lang="ts">
 import { computed, ref, onUnmounted } from 'vue'
-import { marked } from 'marked'
 import { FileText, Layers, ExternalLink, Bot, BookOpen } from 'lucide-vue-next'
 import type { ChatMessage, AiCitationDto } from '~/types/chat'
 import { sanitizeHtml, injectCitationBadges } from '~/utils/sanitize'
@@ -13,11 +21,6 @@ const emit = defineEmits<{
   (e: 'citation-click', cite: AiCitationDto): void
   (e: 'open-sources', citations: AiCitationDto[]): void
 }>()
-
-marked.setOptions({
-  gfm: true,
-  breaks: true,
-})
 
 const renderedHtml = computed(() => {
   if (!props.message.content) return ''
@@ -99,7 +102,7 @@ onUnmounted(() => {
     class="flex flex-col w-full text-[13px]"
     :class="message.role === 'user' ? 'items-end' : 'items-start'"
   >
-    <!-- USER MESSAGE BUBBLE -->
+    <!-- Pesan user -->
     <div
       v-if="message.role === 'user'"
       class="max-w-[82%] bg-[#0066B3] text-white rounded-xl px-3 py-2 text-[12.5px] leading-relaxed break-words"
@@ -110,7 +113,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- AI ASSISTANT RESPONSE -->
+    <!-- Respon asisten AI -->
     <div
       v-else
       class="w-full text-[#172B45] text-[12.5px] leading-relaxed break-words py-0.5"

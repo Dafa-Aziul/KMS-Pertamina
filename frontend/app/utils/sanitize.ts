@@ -84,8 +84,8 @@ export function sanitizeHtml(html: string): string {
         'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote',
         'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'span', 'hr'
       ],
-      ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'class', 'data-cite-index'],
+      ALLOWED_ATTR: ['href', 'title', 'rel', 'class', 'data-cite-index'],
     })
   }
-  return html
+  return escapeHtml(html)
 }

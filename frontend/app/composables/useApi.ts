@@ -1,5 +1,4 @@
-import { closeGlobalSse } from '~/composables/useNotifications'
-import { destroyActiveTourInstance } from '~/composables/useProductTour'
+import { clearAllClientSessionState } from '~/composables/useSessionCleanup'
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1'
 
@@ -141,12 +140,8 @@ export function useApi() {
         !isHandlingSessionExpiry
       ) {
         isHandlingSessionExpiry = true
-        closeGlobalSse()
-        destroyActiveTourInstance()
-        if (authUser) authUser.value = null
-        if (authPermissions) authPermissions.value = []
-        if (sseConnected) sseConnected.value = false
-        if (pendingApprovalsCount) pendingApprovalsCount.value = 0
+        const currentUserId = authUser?.value?.id
+        clearAllClientSessionState(currentUserId)
         try {
           const toast = useToast()
           const code = errorData.error
@@ -247,12 +242,14 @@ export function useApi() {
 
   const downloadApiFile = async (pathOrUrl: string, filename: string): Promise<void> => {
     const baseUrl = getApiBaseUrl()
+    const apiOrigin = new URL(baseUrl).origin
     const url = /^https?:\/\//.test(pathOrUrl)
       ? pathOrUrl
       : `${baseUrl}${pathOrUrl.startsWith('/') ? pathOrUrl : '/' + pathOrUrl}`
+    const isSameApiOrigin = new URL(url).origin === apiOrigin
     try {
       const blob = await $fetch<Blob>(url, {
-        credentials: 'include',
+        credentials: isSameApiOrigin ? 'include' : 'omit',
         responseType: 'blob',
       })
       triggerBlobDownload(blob, filename)
