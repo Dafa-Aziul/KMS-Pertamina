@@ -57,8 +57,24 @@ export class PermissionCache {
     }
   }
 
+  private static readonly MAX_INVALIDATION_ENTRIES = 10_000;
+  private static readonly INVALIDATION_TTL_SEC = 24 * 60 * 60;
+
   static invalidateUserSession(userId: string): void {
-    this.userInvalidBefore.set(userId, Math.floor(Date.now() / 1000));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const cutoff = nowSec - this.INVALIDATION_TTL_SEC;
+    for (const [uid, ts] of this.userInvalidBefore.entries()) {
+      if (ts < cutoff) {
+        this.userInvalidBefore.delete(uid);
+      }
+    }
+    this.userInvalidBefore.delete(userId);
+    while (this.userInvalidBefore.size >= this.MAX_INVALIDATION_ENTRIES) {
+      const oldestKey = this.userInvalidBefore.keys().next().value;
+      if (!oldestKey) break;
+      this.userInvalidBefore.delete(oldestKey);
+    }
+    this.userInvalidBefore.set(userId, nowSec);
   }
 
   static isTokenStale(userId: string, iatSeconds?: number): boolean {

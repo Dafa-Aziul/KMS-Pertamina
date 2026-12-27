@@ -10,6 +10,11 @@ import { VERSION_STATUS } from '@/constants/status';
 import { AiProvider } from '@/utils/ai-provider';
 import { VectorStore, KmsKnowledgeChunkRecord } from '@/utils/vector-store';
 import { AiQueryCache } from '@/utils/ai-cache';
+import { resolveSafeStoragePath } from '@/utils/file-hash';
+import {
+  resolvePlatformGuideDir,
+  parsePlatformGuideMarkdown
+} from '@/utils/platform-guide-loader';
 
 interface RawSectionSeed {
   source_type: 'SECTION' | 'DOCUMENT';
@@ -59,10 +64,8 @@ export class AiIngestionHelper {
     filePath: string,
     fileExtension: string
   ): Promise<string> {
-    const normalized = filePath.replace(/^\/+/, '');
-    const fullPath = path.join(process.cwd(), normalized);
-
-    if (!fs.existsSync(fullPath)) {
+    const fullPath = resolveSafeStoragePath(filePath, 'storage/private');
+    if (!fullPath || !fs.existsSync(fullPath)) {
       return '';
     }
 
@@ -374,11 +377,7 @@ export class AiIngestionHelper {
     guides_indexed: number;
     chunks_indexed: number;
   }> {
-    const candidateDirs = [
-      path.resolve(process.cwd(), 'docs/platform-guide'),
-      path.resolve(process.cwd(), '../docs/platform-guide')
-    ];
-    const guideDir = candidateDirs.find((d) => fs.existsSync(d));
+    const guideDir = resolvePlatformGuideDir();
 
     if (!guideDir) {
       console.warn('[AiIngestionHelper] platform-guide directory not found at candidate paths.');
@@ -414,31 +413,10 @@ export class AiIngestionHelper {
     const rawChunks: Array<Omit<KmsKnowledgeChunkRecord, 'vector'>> = [];
 
     for (const { file, raw } of fileContents) {
-
-      const match = raw.match(/^---\s*([\s\S]*?)\s*---\s*([\s\S]*)$/);
-      let title = path.basename(file, '.md').replace(/^\d+-/, '').replace(/-/g, ' ');
-      let allowedRoles = ['ALL'];
-      let targetRoute = '/';
-      let body = raw;
-
-      if (match) {
-        const yamlContent = match[1];
-        body = match[2].trim();
-
-        const titleMatch = yamlContent.match(/title:\s*["']?([^"'\n\r]+)["']?/);
-        if (titleMatch) title = titleMatch[1].trim();
-
-        const routeMatch = yamlContent.match(/target_route:\s*["']?([^"'\n\r]+)["']?/);
-        if (routeMatch) targetRoute = routeMatch[1].trim();
-
-        const rolesMatch = yamlContent.match(/allowed_roles:\s*\[(.*?)\]/);
-        if (rolesMatch) {
-          allowedRoles = rolesMatch[1]
-            .split(',')
-            .map((r) => r.replace(/["'\s]/g, ''))
-            .filter(Boolean);
-        }
-      }
+      const { title, allowedRoles, targetRoute, content: body } = parsePlatformGuideMarkdown(
+        file,
+        raw
+      );
 
       const slices = this.splitTextIntoChunks(body, 600, 80);
       const rolesStr = allowedRoles.join(', ');
