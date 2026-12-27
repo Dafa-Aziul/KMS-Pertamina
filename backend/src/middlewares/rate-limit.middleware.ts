@@ -52,7 +52,7 @@ function createTierLimiter(config: TierLimiterConfig): RateLimitRequestHandler {
   return rateLimit({
     windowMs: config.windowMs,
     limit: config.limit,
-    standardHeaders: true,
+    standardHeaders: 'draft-7',
     legacyHeaders: false,
     skipSuccessfulRequests: config.skipSuccessfulRequests ?? false,
     skip: shouldSkipRateLimit,

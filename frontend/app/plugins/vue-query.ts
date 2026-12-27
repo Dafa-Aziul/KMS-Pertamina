@@ -1,6 +1,9 @@
 import { VueQueryPlugin, QueryClient, dehydrate, hydrate } from '@tanstack/vue-query'
+import type { DehydratedState, VueQueryPluginOptions } from '@tanstack/vue-query'
 
 export default defineNuxtPlugin((nuxtApp) => {
+  const vueQueryState = useState<DehydratedState | null>('vue-query', () => null)
+
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -16,13 +19,14 @@ export default defineNuxtPlugin((nuxtApp) => {
       },
     },
   })
+  const options: VueQueryPluginOptions = { queryClient }
 
-  nuxtApp.vueApp.use(VueQueryPlugin, { queryClient })
+  nuxtApp.vueApp.use(VueQueryPlugin, options)
 
   if (import.meta.server) {
     nuxtApp.hooks.hook('app:rendered', () => {
       try {
-        nuxtApp.payload.vueQueryState = dehydrate(queryClient, {
+        vueQueryState.value = dehydrate(queryClient, {
           shouldDehydrateQuery: (query) => query.state.status === 'success',
         })
       } catch {
@@ -31,12 +35,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     })
   }
 
-  if (import.meta.client) {
-    nuxtApp.hooks.hook('app:created', () => {
-      if (nuxtApp.payload.vueQueryState) {
-        hydrate(queryClient, nuxtApp.payload.vueQueryState)
-      }
-    })
+  if (import.meta.client && vueQueryState.value !== null) {
+    hydrate(queryClient, vueQueryState.value)
   }
 
   return {

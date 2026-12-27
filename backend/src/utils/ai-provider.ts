@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
 import crypto from 'crypto';
 import { env } from '@/config/env';
 
@@ -151,6 +151,21 @@ export class AiProvider {
     yield* this.streamGeminiChat(systemInstruction, sandboxedPrompt, abortSignal);
   }
 
+  static buildGeminiThinkingConfig(model: string): ThinkingConfig | undefined {
+    const lower = model.trim().toLowerCase();
+    if (lower.startsWith('gemini-3')) {
+      return {
+        thinkingLevel: lower.includes('flash') ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW
+      };
+    }
+    if (lower.startsWith('gemini-2.5-')) {
+      return {
+        thinkingBudget: lower.includes('pro') ? 128 : 0
+      };
+    }
+    return undefined;
+  }
+
   /**
    * Streams chat completions from Google Gemini with graceful fallback across Gemini models.
    */
@@ -177,6 +192,11 @@ export class AiProvider {
     let streamSucceeded = false;
 
     for (const model of modelsToTry) {
+      if (abortSignal?.aborted) {
+        return;
+      }
+
+      const thinkingConfig = this.buildGeminiThinkingConfig(model);
       try {
         const responseStream = await client.models.generateContentStream({
           model,
@@ -184,15 +204,14 @@ export class AiProvider {
           config: {
             systemInstruction,
             temperature: 0.1,
-            thinkingConfig: {
-              thinkingBudget: 0
-            }
+            ...(thinkingConfig ? { thinkingConfig } : {}),
+            ...(abortSignal ? { abortSignal } : {})
           }
         });
 
         for await (const chunk of responseStream) {
           if (abortSignal?.aborted) {
-            break;
+            return;
           }
           if (chunk.text) {
             yield chunk.text;
@@ -201,6 +220,9 @@ export class AiProvider {
         streamSucceeded = true;
         break;
       } catch (streamErr) {
+        if (abortSignal?.aborted) {
+          return;
+        }
         console.warn(`[AiProvider] Gemini model '${model}' stream failed, attempting next fallback:`, streamErr);
       }
     }
